@@ -1,0 +1,42 @@
+{
+    "devDependencies": {
+        "@commitlint/cli": "^20.1.0",
+        "@commitlint/config-conventional": "^20.0.0",
+        "@typescript-eslint/eslint-plugin": "^8.46.2",
+        "@typescript-eslint/parser": "^8.46.2",
+        "commitizen": "^4.3.1",
+        "cz-conventional-changelog": "^3.3.0",
+        "eslint": "^9.38.0",
+        "eslint-config-prettier": "^10.1.8",
+        "eslint-plugin-prettier": "^5.5.4",
+        "husky": "^9.1.7",
+        "lint-staged": "^16.2.6",
+        "prettier": "^3.6.2"
+    },
+    "scripts": {
+        "start": "nest start",
+        "start:dev": "nest start --watch",
+        "build": "nest build",
+        "lint": "eslint 'src/**/*.{ts,js}'",
+        "format": "npx prettier **/*.{js,ts,jsx,tsx,json,md,yml,yaml} --write",
+        "format:check": "prettier --check 'src/**/*.{ts,js,json,md}'",
+        "test": "jest --passWithNoTests",
+        "commit": "cz",
+        "prepare": "husky"
+    },
+    "lint-staged": {
+        "**/*.{ts,js,json,md,yml,yaml,sh,Dockerfile,puml}": "prettier --write"
+    },
+    "dependencies": {
+        "@nestjs/common": "^11.1.8",
+        "@nestjs/core": "^11.1.8",
+        "@nestjs/platform-express": "^11.1.8",
+        "reflect-metadata": "^0.2.2",
+        "rxjs": "^7.8.2"
+    },
+    "config": {
+        "commitizen": {
+            "path": "./node_modules/cz-conventional-changelog"
+        }
+    }
+}
