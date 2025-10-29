@@ -1,0 +1,201 @@
+@startuml AgendaFlow
+
+title AgendaFlow - Modelo de Domínio (Versão MVP v2)
+
+' ===================================
+' Interfaces (Capacidades)
+' ===================================
+interface ICliente {
+    +canCreateScheduling()
+    +canEvaluateService()
+    +canCancelService()
+}
+
+interface IProfissional {
+    +canReceiveScheduling()
+    +canCreateService()
+    +canSetAvailability()
+    +canConfirmAppointment()
+}
+
+' ===================================
+' Entidades de Usuário 
+' ===================================
+class Usuario {
+    +id: UUID
+    +nome: string
+    +email: string
+    +telefone: string
+    +fotoPerfil: string
+    +status: ENUM{ Ativo, Suspenso, Pendente_Validacao }
+    +preferencias: string
+}
+
+class Credencial {
+    +id: UUID
+    +usuarioId: UUID
+    +hashSenha: string
+    +salt: string
+    +metodoAuth: ENUM{ password, oauth, google, facebook }
+    +ultimoLogin: datatime
+    +tentativasFalhas: int
+    +bloqueadoAte: datetime
+}
+
+class Cliente implements ICliente {
+    +id: UUID
+    +usuarioId: UUID
+    --
+    +canCreateScheduling()
+    +canEvaluateService()
+    +canCancelService()
+}
+
+class Profissional implements IProfissional {
+    +id: UUID
+    +usuarioId: UUID
+    +avaliacaoMedia: number
+    +especialidade: string
+    +descricao: string
+    --
+    +canReceiveScheduling()
+    +canCreateService()
+    +canSetAvailability()
+    +canConfirmAppointment()
+}
+
+' ===================================
+' Entidades de Localização (Com Herança)
+' ===================================
+' Tornamos a classe base ABSTRATA e removemos o ENUM "tipo"
+abstract class LocalAtendimento {
+    +id: UUID
+    ' +tipo: ENUM -> REMOVIDO (Redundante)
+    +localizacao: Localizacao
+    +telefone: string
+}
+
+class Estabelecimento extends LocalAtendimento {
+    +nome: string
+     +descricao: string
+}
+
+class Domicilio extends LocalAtendimento {
+}
+
+class Localizacao {
+    +rua: string
+    +bairro: string
+    +cidade: string
+    +estado: string
+    +latitude: float
+    +longitude: float
+}
+
+
+' ===================================
+' Entidades de Agendamento (Core)
+' ===================================
+class Servico {
+    +id: UUID
+    +nome: string
+    +descricao: string
+    +duracao: int
+    +preco: decimal
+    '+categoria: CategoriaServico
+    --
+    +calculatePrice()
+}
+
+class CategoriaServico {
+    +id: UUID
+    +nome: string
+}
+
+class Midia {
+    +id: UUID
+    +url: string
+    +descricao: string
+}
+
+class Disponibilidade {
+    +id: UUID
+    +profissionalId: UUID
+    +dataInicio: datetime
+    +dataFim: datetime
+    +status: ENUM{ Livre, Reservado }
+}
+
+' Agendamento é o "Aggregate Root"
+class Agendamento {
+    +id: UUID
+    +dataHora: datetime
+    +status: ENUM{ Pendente, Confirmado, Concluido, Reagendado, Cancelado }
+    +recorrente: boolean
+    +compareceu: boolean
+    +motivoCancelamento: string?
+    +localAtendimentoId: UUID
+    --
+    +registerStatusChange()
+}
+
+' ===================================
+' Entidades de Suporte
+' ===================================
+
+class Pedido {
+    +id: UUID
+    +dataCriacao: datetime
+    +clienteId: UUID
+    +profissionalId: UUID
+    +metodoPagamento: enum { Local }
+    +statusPagamento: ENUM{ Pendente, Pago, Cancelado}
+    +valorTotal: decimal
+}
+
+class Feedback {
+    +id: UUID
+    +nota: int
+    +comentario: string
+    +data: datetime
+}
+
+class Notificacao {
+    +id: UUID
+    +mensagem: string
+    +tipo: ENUM { Sistema, Lembrete, Status }
+    +canal: ENUM { InApp, Email, WhatsApp }
+    +statusEnvio: ENUM { ENVIADO, PENDENTE, AGENDADO }
+    +lida: boolean
+    +dataEnvio: datetime
+}
+
+
+' ===================================
+' Relacionamentos
+' ===================================
+Agendamento "1" --> "1" Cliente
+Agendamento "1" --> "1" Profissional
+Agendamento "1" --> "1" Servico
+Agendamento "1" --> "0..1" Pedido
+Agendamento "1" --> "0..1" Feedback
+
+Agendamento "1" --> "1" LocalAtendimento
+
+
+Disponibilidade "1" --> "0..1" Agendamento
+
+Usuario "1" --> "1" Credencial
+Usuario "1" --> "0..1" Cliente
+Usuario "1" --> "0..1" Profissional
+Usuario "1" --> "N" Notificacao
+
+Profissional "1" --> "N" Servico
+Profissional "1" --> "N" Disponibilidade
+Profissional "1" --> "N" LocalAtendimento
+
+LocalAtendimento "1" --> "1" Localizacao
+
+Servico "1" --> "1" CategoriaServico
+Servico "1" --> "N" Midia
+@enduml
