@@ -25,7 +25,7 @@
         "prepare": "husky"
     },
     "lint-staged": {
-        "**/*.{ts,js,json,md,yml,yaml,sh,Dockerfile,puml}": "prettier --write"
+        "**/*.{ts,js,json,md,yml,yaml,sh,Dockerfile}": "prettier --write"
     },
     "dependencies": {
         "@nestjs/common": "^11.1.8",
