@@ -2,177 +2,217 @@
 
 title AgendaFlow - Modelo de Domínio (Versão MVP v2)
 
+left to right direction
+skinparam linetype ortho
+
+'
 ' ===================================
-' Interfaces (Capacidades)
-' ===================================
-interface ICliente {
-    +canCreateScheduling()
-    +canEvaluateService()
-    +canCancelService()
-}
-
-interface IProfissional {
-    +canReceiveScheduling()
-    +canCreateService()
-    +canSetAvailability()
-    +canConfirmAppointment()
-}
-
-' ===================================
-' Entidades de Usuário 
-' ===================================
-class Usuario {
-    +id: UUID
-    +nome: string
-    +email: string
-    +telefone: string
-    +fotoPerfil: string
-    +status: ENUM{ Ativo, Suspenso, Pendente_Validacao }
-    +preferencias: string
-}
-
-class Credencial {
-    +id: UUID
-    +usuarioId: UUID
-    +hashSenha: string
-    +salt: string
-    +metodoAuth: ENUM{ password, oauth, google, facebook }
-    +ultimoLogin: datatime
-    +tentativasFalhas: int
-    +bloqueadoAte: datetime
-}
-
-class Cliente implements ICliente {
-    +id: UUID
-    +usuarioId: UUID
-    --
-    +canCreateScheduling()
-    +canEvaluateService()
-    +canCancelService()
-}
-
-class Profissional implements IProfissional {
-    +id: UUID
-    +usuarioId: UUID
-    +avaliacaoMedia: number
-    +especialidade: string
-    +descricao: string
-    --
-    +canReceiveScheduling()
-    +canCreateService()
-    +canSetAvailability()
-    +canConfirmAppointment()
-}
-
-' ===================================
-' Entidades de Localização (Com Herança)
-' ===================================
-' Tornamos a classe base ABSTRATA e removemos o ENUM "tipo"
-abstract class LocalAtendimento {
-    +id: UUID
-    ' +tipo: ENUM -> REMOVIDO (Redundante)
-    +localizacao: Localizacao
-    +telefone: string
-}
-
-class Estabelecimento extends LocalAtendimento {
-    +nome: string
-     +descricao: string
-}
-
-class Domicilio extends LocalAtendimento {
-}
-
-class Localizacao {
-    +rua: string
-    +bairro: string
-    +cidade: string
-    +estado: string
-    +latitude: float
-    +longitude: float
-}
-
-
-' ===================================
-' Entidades de Agendamento (Core)
-' ===================================
-class Servico {
-    +id: UUID
-    +nome: string
-    +descricao: string
-    +duracao: int
-    +preco: decimal
-    '+categoria: CategoriaServico
-    --
-    +calculatePrice()
-}
-
-class CategoriaServico {
-    +id: UUID
-    +nome: string
-}
-
-class Midia {
-    +id: UUID
-    +url: string
-    +descricao: string
-}
-
-class Disponibilidade {
-    +id: UUID
-    +profissionalId: UUID
-    +dataInicio: datetime
-    +dataFim: datetime
-    +status: ENUM{ Livre, Reservado }
-}
-
-' Agendamento é o "Aggregate Root"
-class Agendamento {
-    +id: UUID
-    +dataHora: datetime
-    +status: ENUM{ Pendente, Confirmado, Concluido, Reagendado, Cancelado }
-    +recorrente: boolean
-    +compareceu: boolean
-    +motivoCancelamento: string?
-    +localAtendimentoId: UUID
-    --
-    +registerStatusChange()
-}
-
-' ===================================
-' Entidades de Suporte
+' Monólito Modular: Pacotes (Bounded Contexts)
 ' ===================================
 
-class Pedido {
-    +id: UUID
-    +dataCriacao: datetime
-    +clienteId: UUID
-    +profissionalId: UUID
-    +metodoPagamento: enum { Local }
-    +statusPagamento: ENUM{ Pendente, Pago, Cancelado}
-    +valorTotal: decimal
+package "Identity & Access" as Identity {
+    ' Interfaces (Capacidades)
+    interface ICliente {
+        +canCreateScheduling()
+        +canEvaluateService()
+        +canCancelService()
+    }
+
+    interface IProfissional {
+        +canReceiveScheduling()
+        +canCreateService()
+        +canSetAvailability()
+        +canConfirmAppointment()
+    }
+
+    ' Entidades de Usuário
+    class Usuario {
+        +id: UUID
+        +nome: string
+        +email: string
+        +telefone: string
+        +fotoPerfil: string
+        +status: ENUM{ Ativo, Suspenso, Pendente_Validacao }
+        +preferencias: string
+    }
+
+    class Credencial {
+        +id: UUID
+        +usuarioId: UUID
+        +hashSenha: string
+        +salt: string
+        +metodoAuth: ENUM{ password, oauth, google, facebook }
+        +ultimoLogin: datatime
+        +tentativasFalhas: int
+        +bloqueadoAte: datetime
+    }
+
+    class Cliente implements ICliente {
+        +id: UUID
+        +usuarioId: UUID
+        --
+        +canCreateScheduling()
+        +canEvaluateService()
+        +canCancelService()
+    }
+
+    class Profissional implements IProfissional {
+        +id: UUID
+        +usuarioId: UUID
+        +avaliacaoMedia: number
+        +especialidade: string
+        +descricao: string
+        --
+        +canReceiveScheduling()
+        +canCreateService()
+        +canSetAvailability()
+        +canConfirmAppointment()
+    }
 }
 
-class Feedback {
-    +id: UUID
-    +nota: int
-    +comentario: string
-    +data: datetime
+package "Catálogo" as Catalog {
+    class Servico {
+        +id: UUID
+        +nome: string
+        +descricao: string
+        +duracao: int
+        +preco: decimal
+        '+categoria: CategoriaServico
+        --
+        +calculatePrice()
+    }
+
+    class CategoriaServico {
+        +id: UUID
+        +nome: string
+    }
+
+    class Midia {
+        +id: UUID
+        +url: string
+        +descricao: string
+    }
 }
 
-class Notificacao {
-    +id: UUID
-    +mensagem: string
-    +tipo: ENUM { Sistema, Lembrete, Status }
-    +canal: ENUM { InApp, Email, WhatsApp }
-    +statusEnvio: ENUM { ENVIADO, PENDENTE, AGENDADO }
-    +lida: boolean
-    +dataEnvio: datetime
+package "Scheduling" as Scheduling {
+    ' Entidades de Localização (Com Herança)
+    ' Tornamos a classe base ABSTRATA e removemos o ENUM "tipo"
+    abstract class LocalAtendimento {
+        +id: UUID
+        ' +tipo: ENUM -> REMOVIDO (Redundante)
+        +localizacao: Localizacao
+        +telefone: string
+    }
+
+    class Estabelecimento extends LocalAtendimento {
+        +nome: string
+         +descricao: string
+    }
+
+    class Domicilio extends LocalAtendimento {
+    }
+
+    class Localizacao {
+        +rua: string
+        +bairro: string
+        +cidade: string
+        +estado: string
+        +latitude: float
+        +longitude: float
+    }
+
+    class Disponibilidade {
+        +id: UUID
+        +profissionalId: UUID
+        +dataInicio: datetime
+        +dataFim: datetime
+        +status: ENUM{ Livre, Reservado }
+    }
+
+    ' Agendamento é o "Aggregate Root"
+    class Agendamento {
+        +id: UUID
+        +dataHora: datetime
+        +status: ENUM{ Pendente, Confirmado, Concluido, Reagendado, Cancelado }
+        +recorrente: boolean
+        +compareceu: boolean
+        +motivoCancelamento: string?
+        +localAtendimentoId: UUID
+        --
+        +registerStatusChange()
+    }
 }
 
+package "Pedidos & Pagamentos" as Orders {
+    class Pedido {
+        +id: UUID
+        +dataCriacao: datetime
+        +clienteId: UUID
+        +profissionalId: UUID
+        +metodoPagamento: enum { Local }
+        +statusPagamento: ENUM{ Pendente, Pago, Cancelado}
+        +valorTotal: decimal
+    }
+}
+
+package "Notificações" as Notifications {
+    class Notificacao {
+        +id: UUID
+        +mensagem: string
+        +tipo: ENUM { Sistema, Lembrete, Status }
+        +canal: ENUM { InApp, Email, WhatsApp }
+        +statusEnvio: ENUM { ENVIADO, PENDENTE, AGENDADO }
+        +lida: boolean
+        +dataEnvio: datetime
+    }
+}
+
+package "Feedbacks" as FeedbackBC {
+    class Feedback {
+        +id: UUID
+        +nota: int
+        +comentario: string
+        +data: datetime
+    }
+}
+
+package "Shared" as Shared {
+    class DomainEvent <<abstract>> {
+        +name: string
+        +occurredOn: datetime
+    }
+    class OutboxMessage {
+        +id: UUID
+        +eventType: string
+        +payload: string
+        +status: ENUM { Pending, Sent, Failed }
+        +createdAt: datetime
+        +nextAttemptAt: datetime?
+        +attempts: int
+    }
+}
 
 ' ===================================
-' Relacionamentos
+' Dependências entre Módulos (alto nível)
+' ===================================
+Scheduling ..> Identity : referencia Cliente/Profissional
+Scheduling ..> Catalog : usa Servico
+Orders ..> Scheduling : cria a partir de Agendamento
+Orders ..> Identity : referencia Cliente/Profissional
+FeedbackBC ..> Scheduling : avalia Agendamento
+Notifications ..> Scheduling : alerta status/lembrança
+Notifications ..> Shared : consome Outbox
+Scheduling ..> Shared : publica DomainEvent
+Orders ..> Shared : publica DomainEvent
+
+' Nota sobre Outbox
+note right of Shared
+Padrão Outbox para entrega confiável de eventos
+entre módulos dentro do monólito.
+end note
+
+' ===================================
+' Relacionamentos de Domínio (detalhados)
 ' ===================================
 Agendamento "1" --> "1" Cliente
 Agendamento "1" --> "1" Profissional
@@ -181,7 +221,6 @@ Agendamento "1" --> "0..1" Pedido
 Agendamento "1" --> "0..1" Feedback
 
 Agendamento "1" --> "1" LocalAtendimento
-
 
 Disponibilidade "1" --> "0..1" Agendamento
 
