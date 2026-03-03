@@ -1,100 +1,159 @@
-# agendaflow
+# Agendaflow API
 
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+API backend do **Agendaflow**, plataforma de agendamento e relacionamento focada em negócios de serviços (clínicas, estúdios, profissionais liberais etc.).  
+Este é um projeto interno da empresa e atua como backend central para agendamento, CRM leve, Presencia (assistente/automação de comunicação) e integrações externas.
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+## Visão geral do produto
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+O **Agendaflow** combina:
 
-## Description
+- **Gestão de agenda e catálogo de serviços** (profissionais, horários, endereços, serviços, disponibilidade).
+- **CRM leve de contatos** (clientes, histórico de visitas, comportamento, estágios de relacionamento).
+- **Comunicação inteligente com clientes**, incluindo o módulo **Presencia**, que orquestra conversas, lembretes e campanhas principalmente via WhatsApp.
+- **Integrações com calendários e canais externos**, como **Google Calendar** e **WhatsApp Business**, para evitar conflitos de agenda e garantir presença.
+- **Camada de billing e entitlement**, para planos, assinaturas e controle de recursos disponíveis por tenant.
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+Esta API é o backend central que oferece recursos de identidade, multi-tenant, agendamentos, notificações, Presencia e integrações, sendo consumida pelos produtos e interfaces da empresa (aplicações cliente, painéis internos, etc.).
 
-## Project setup
+## Escopo deste repositório (`api-agendaflow`)
 
-```bash
-$ npm install
-```
+O repositório `api-agendaflow` concentra a **API backend** do Agendaflow, construída em **NestJS** com **Prisma** sobre banco relacional (PostgreSQL). Em alto nível, este serviço é responsável por:
 
-## Compile and run the project
+- **Identidade e multi-tenant** (usuários, tenants, memberships, permissões de plataforma).
+- **Catálogo e agenda** (profissionais, endereços, serviços, horários, agendamentos, avaliações, favoritos, notificações internas).
+- **CRM de contatos** (contatos, estágios, comportamento agregado).
+- **Presencia** (conversas, mensagens, estado de conversa, eventos de domínio, triggers de automação, perfis de assistente).
+- **Integrações externas** (Google Calendar, WhatsApp Business, outros canais).
+- **Billing e entitlement** (planos, assinaturas, pagamentos, recursos habilitados por tenant).
 
-```bash
-# development
-$ npm run start
+A API é exposta sob o prefixo `api/v1` e provê tanto endpoints REST quanto canais de WebSocket para funcionalidades em tempo real (por exemplo, atualizações de conversas Presencia).
 
-# watch mode
-$ npm run start:dev
+## Arquitetura em alto nível
 
-# production mode
-$ npm run start:prod
-```
+O serviço segue uma arquitetura modular em NestJS, organizada por domínios e contextos (por exemplo `shared`, `professional`, `client`, `presencia`, `integrations`, `platform`, etc.), com uma camada de persistência compartilhada baseada em **Prisma**.
 
-## Run tests
+Em termos de dados, o diagrama `[diagrams/agendaflow.puml](diagrams/agendaflow.puml)` documenta o **schema completo** (identidade, tenants, contatos, profissionais, serviços, agendamentos, reviews, favoritos, notificações, billing, Presencia, integrações, etc.), servindo como referência de domínio.
 
-```bash
-# unit tests
-$ npm run test
+### Principais domínios e módulos
 
-# e2e tests
-$ npm run test:e2e
+- **Identidade, tenants e acesso à plataforma**
+    - `User`, `Tenant`, `Membership`, `PlatformAccess`.
+    - Gestão de usuários autenticados (via Firebase), contas de negócio (tenants), vínculos e papéis (`CLIENT`, `PROFESSIONAL`, `RECEPTION`, `ADMIN`) e acessos especiais de plataforma (`SUPPORT`, `ADMIN`).
 
-# test coverage
-$ npm run test:cov
-```
+- **CRM de contatos**
+    - `Contact`, `ContactLink`, `ContactBehaviorSnapshot`.
+    - Base de contatos por tenant, com estágios de relacionamento, tags e métricas agregadas (taxas de presença, no-show, recência, recorrência, etc.), alimentando decisões de comunicação e Presencia.
 
-## Deployment
+- **Catálogo, agenda e experiência do profissional**
+    - `ProfessionalProfile`, `Address`, `Service`, `ProfessionalAvailability`, `Appointment`.
+    - Núcleo de agendamento: perfis de profissionais, locais de atendimento, serviços, disponibilidade e agendamentos com snapshots de serviço/profissional, forma de pagamento e recorrência.
+    - `Review`, `Favorite`, `Notification`, `UserNotificationPreferences`.
+    - Experiência do cliente (avaliações, favoritos, notificações internas e preferências).
+    - Persistência destes componentes organizada via `AgendaPersistenceModule` (`src/shared/infrastructure/persistence/agenda-persistence.module.ts`).
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+- **Billing e entitlement**
+    - `Subscription`, `Entitlement`, `Payment`.
+    - Assinaturas por tenant com planos (`essential`, `pro`, `studio`), status de ciclo de vida e registros de pagamento, além de entitlements que controlam quais features cada tenant pode usar.
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+- **Presencia: conversas, automações e assistente**
+    - `Conversation`, `Message`, `ConversationState`.
+    - Núcleo de conversas com clientes, principalmente via WhatsApp, incluindo controle de auto-reply e estado da conversa (intenção atual, fluxo pendente, dados agregados).
+    - `DomainEvent`, `TriggerTask`, `NotificationDelivery`, `ContactBehaviorSnapshot`.
+    - Eventos de domínio ricos (mensagens, criação de agendamentos, triggers disparados, notificações enviadas) e tarefas de automação (lembretes, follow-ups, reengajamento, etc.).
+    - `AssistantProfile`, `AssistantProfileIntentMode`, `AssistantProfileToneAdjustment`.
+    - Configuração da persona do assistente Presencia por tenant (background, estilo de fala, princípios, ajustes por intenção e tom), integrada a LLMs.
 
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
+- **Integrações externas**
+    - `WhatsAppConnection`.
+    - Configuração de conexões com WhatsApp Business, incluindo tokens, IDs de conta e status operacional.
+    - `GoogleCalendarConnection`, `CalendarBlock`, `AutomationActivityEvent`.
+    - Sincronização de agenda com Google Calendar, criação de blocos de indisponibilidade externos e registro de atividades de automação.
+    - A classe `GoogleCalendarWebhookController` (`src/integrations/google/google-calendar-webhook.controller.ts`) exemplifica como webhooks do Google são tratados para manter a agenda consistente.
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+## Principais fluxos de negócio suportados
 
-## Resources
+Em alto nível, a API suporta fluxos como:
 
-Check out a few resources that may come in handy when working with NestJS:
+- **Onboarding de tenant e usuários**
+    - Criação de tenant, associação de usuários, definição de papéis e acessos internos.
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+- **Configuração de catálogo e agenda do profissional**
+    - Cadastro de perfis de profissionais, endereços, serviços e disponibilidade.
 
-## Support
+- **Gestão de contatos e CRM leve**
+    - Criação e atualização de contatos, estágios de relacionamento, tags e comportamento agregado.
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+- **Criação, alteração e cancelamento de agendamentos**
+    - Fluxos de booking, re-agendamento, cancelamento e recorrência, com atualização de snapshots e status.
 
-## Stay in touch
+- **Sincronização com Google Calendar**
+    - Conexão de calendários profissionais, recebimento de webhooks e atualização de `CalendarBlock` para evitar conflitos entre eventos externos e agendamentos internos.
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+- **Comunicação inteligente via Presencia**
+    - Conversas em tempo real com clientes, lembretes de agendamento, confirmações ativas, follow-ups de feedback e campanhas de reengajamento.
 
-## License
+- **Experiência do cliente e reputação do profissional**
+    - Coleta de reviews pós-visita, gerenciamento de favoritos e notificações que estimulam retorno e relacionamento de longo prazo.
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+- **Billing e controle de planos**
+    - Gestão de assinaturas por tenant, pagamentos e gate de funcionalidades baseado em plano/entitlement.
+
+## Tecnologias principais
+
+Algumas tecnologias centrais adotadas no projeto:
+
+- **Node.js + NestJS 11** para a API HTTP/WebSocket modular.
+- **Prisma** como ORM, com schema descrito em `[diagrams/agendaflow.puml](diagrams/agendaflow.puml)` e migrações versionadas.
+- **PostgreSQL** como banco de dados principal.
+- **Firebase Admin** para autenticação baseada em tokens (integração com `firebaseUid` em `User`).
+- **OpenAI / LLMs** para capacidades de linguagem do módulo Presencia.
+- **WebSockets (NestJS WebSockets / `@nestjs/platform-ws`)** para comunicação em tempo real.
+- **Zod, class-validator, class-transformer** para validação e transformação de dados.
+- **Ferramentas de qualidade**: ESLint, Prettier, Husky, lint-staged, commitizen, commitlint.
+- **Typedoc** para geração automática da documentação do código em `docs/`.
+
+## Posição no ecossistema interno
+
+Dentro do ecossistema interno da empresa, o `api-agendaflow` atua como:
+
+- **Fonte de verdade para o domínio de agendamentos, contatos e Presencia**.
+- **Backend único** consumido por:
+    - Aplicações cliente (web/mobile) voltadas a profissionais e clientes finais.
+    - Ferramentas internas de suporte, operações, atendimento e growth.
+- **Ponto central de integrações de comunicação e calendário**, concentrando integrações com WhatsApp, Google Calendar, provedores de billing e LLMs.
+
+Qualquer sistema interno que precise manipular agenda, contatos, presença em consultas ou campanhas automáticas deve, idealmente, integrar-se a este serviço.
+
+## Público-alvo deste documento
+
+Este README é voltado principalmente para:
+
+- **Desenvolvedores internos** que precisam entender:
+    - O propósito institucional do Agendaflow.
+    - Os domínios principais e como eles se relacionam.
+    - O papel desta API dentro do ecossistema da empresa.
+
+Ele também pode ser útil para **PMs, designers, data/analytics, suporte e operações** que desejem uma visão de alto nível dos componentes e capacidades do sistema, sem entrar em detalhes de implementação.
+
+## Leituras recomendadas e referências
+
+Para aprofundar aspectos específicos, recomenda-se:
+
+- **Modelo de dados completo**
+    - `[diagrams/agendaflow.puml](diagrams/agendaflow.puml)` – visão detalhada das entidades, enums e relacionamentos de banco de dados.
+
+- **Documentação gerada do código (TypeDoc)**
+    - `docs/index.html` (ou página principal equivalente) – navegação por módulos (`modules`), classes (`classes`), interfaces (`interfaces`), tipos (`types`) e funções (`functions`).
+
+- **Módulos de persistência**
+    - `src/shared/infrastructure/persistence/agenda-persistence.module.ts` – mapeamento dos repositórios Prisma globais (profissionais, serviços, agendamentos, reviews, favoritos, notificações, calendário, etc.).
+
+- **Integração com Google Calendar**
+    - `src/integrations/google/google-calendar-webhook.controller.ts` e serviços adjacentes – exemplo de fluxo de integração entre webhooks do Google e o domínio de agenda.
+
+- **Bootstrap e configuração da API**
+    - `src/main.ts` – configuração de CORS, prefixo global (`api/v1`), pipes de validação e inicialização do NestJS.
+
+---
+
+_Documento de uso interno. Última atualização: 03/03/2026_
