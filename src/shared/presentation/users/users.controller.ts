@@ -24,7 +24,7 @@ export class UsersController {
     ) {}
 
     @Get('me')
-    getMe(@CurrentUser() user: any) {
+    getMe(@CurrentUser() user: { userId: string }) {
         return this.users.getMe(user.userId);
     }
 
@@ -37,13 +37,13 @@ export class UsersController {
     }
 
     @Get('me/addresses')
-    getAddresses(@CurrentUser() user: any) {
+    getAddresses(@CurrentUser() user: { userId: string }) {
         return this.users.getAddresses(user.userId);
     }
 
     @Get('me/notification-preferences')
     async getNotificationPreferences(
-        @CurrentUser() user: any,
+        @CurrentUser() user: { userId: string },
     ): Promise<NotificationPreferencesDto> {
         const prefs = await this.notificationPrefs.getForUser(user.userId);
         return {
@@ -54,7 +54,7 @@ export class UsersController {
 
     @Patch('me/notification-preferences')
     async updateNotificationPreferences(
-        @CurrentUser() user: any,
+        @CurrentUser() user: { userId: string },
         @Body() body: UpdateNotificationPreferencesDto,
     ): Promise<NotificationPreferencesDto> {
         const prefs = await this.notificationPrefs.updateForUser(user.userId, body);

@@ -24,4 +24,7 @@ async function bootstrap() {
     const port = app.get(ConfigService).get<number>('PORT') ?? 3333;
     await app.listen(port);
 }
-bootstrap();
+bootstrap().catch(error => {
+    console.error('Failed to bootstrap Nest application', error);
+    process.exit(1);
+});

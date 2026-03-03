@@ -136,7 +136,7 @@ export class AvailabilitySlotsService {
 
     private buildWorkWindows(
         rows: { startTime: string; endTime: string }[],
-        dateStr: string,
+        _dateStr: string,
     ): IntervalMinutes[] {
         const intervals: IntervalMinutes[] = rows.map(row => [
             timeStringToMinutes(row.startTime),

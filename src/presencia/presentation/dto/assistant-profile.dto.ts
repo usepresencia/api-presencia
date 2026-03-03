@@ -97,7 +97,7 @@ export class AssistantProfileDto {
 
     @IsOptional()
     @IsString()
-    tone?: AssistantTone | string;
+    tone?: AssistantTone;
 
     @IsOptional()
     @IsBoolean()

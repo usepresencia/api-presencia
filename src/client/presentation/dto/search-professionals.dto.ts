@@ -10,7 +10,7 @@ export class SearchProfessionalsDto {
     @IsOptional()
     displayName?: string;
 
-    @Transform(({ value }) => {
+    @Transform(({ value }: { value: string | boolean }) => {
         if (value === 'true') return true;
         if (value === 'false') return false;
         return value;
@@ -19,7 +19,7 @@ export class SearchProfessionalsDto {
     @IsOptional()
     isHomeService?: boolean;
 
-    @Transform(({ value }) => {
+    @Transform(({ value }: { value: string | boolean }) => {
         if (value === 'true') return true;
         if (value === 'false') return false;
         return value;

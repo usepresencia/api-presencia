@@ -14,9 +14,9 @@ export class ProfessionalGuard implements CanActivate {
 
     async canActivate(context: ExecutionContext): Promise<boolean> {
         const request = context.switchToHttp().getRequest();
-        const user = request.user;
+        const user: { userId: string } | undefined = request.user;
         const tenantId = request.tenantId;
-        const membershipRole = request.membershipRole;
+        const membershipRole = request.membershipRole as MembershipRole | undefined;
 
         if (!user || !tenantId) {
             throw new ForbiddenException('Contexto de tenant e usuário obrigatórios');

@@ -1,7 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const cloudinary = require('cloudinary').v2 as {
     config: (opts: { cloud_name: string; api_key: string; api_secret: string }) => void;
     uploader: {

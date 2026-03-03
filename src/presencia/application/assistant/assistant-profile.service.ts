@@ -10,7 +10,6 @@ import {
     toAssistantProfileListItemDto,
     toCreateData,
     toUpdateData,
-    type AssistantProfileUpdateData,
     type AssistantProfileWithRelations,
 } from './assistant-profile-dto.mapper';
 
@@ -33,7 +32,7 @@ export class AssistantProfileService {
         tenantId: string,
         partial: Partial<AssistantProfileDto>,
     ): Promise<AssistantProfileDto> {
-        let row = await this.prisma.assistantProfile.findFirst({
+        const row = await this.prisma.assistantProfile.findFirst({
             where: { tenantId, isDefault: true },
             include: PROFILE_INCLUDE,
         });
