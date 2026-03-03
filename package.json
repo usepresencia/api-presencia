@@ -1,22 +1,43 @@
 {
+    "name": "agendaflow-api",
+    "version": "1.0.0",
     "devDependencies": {
         "@commitlint/cli": "^20.1.0",
         "@commitlint/config-conventional": "^20.0.0",
+        "@nestjs/cli": "^11.0.16",
+        "@types/bcrypt": "^6.0.0",
+        "@types/jest": "^30.0.0",
+        "@types/node": "^25.2.0",
+        "@types/passport-jwt": "^4.0.1",
+        "@types/pg": "^8.16.0",
+        "@types/ws": "^8.18.1",
         "@typescript-eslint/eslint-plugin": "^8.46.2",
         "@typescript-eslint/parser": "^8.46.2",
         "commitizen": "^4.3.1",
+        "cross-env": "^10.1.0",
         "cz-conventional-changelog": "^3.3.0",
         "eslint": "^9.38.0",
         "eslint-config-prettier": "^10.1.8",
         "eslint-plugin-prettier": "^5.5.4",
         "husky": "^9.1.7",
         "lint-staged": "^16.2.6",
-        "prettier": "^3.6.2"
+        "prettier": "^3.6.2",
+        "prisma": "^7.3.0",
+        "ts-node": "^10.9.2",
+        "typedoc": "^0.28.16",
+        "typescript": "^5.9.3"
     },
     "scripts": {
         "start": "nest start",
         "start:dev": "nest start --watch",
         "build": "nest build",
+        "prisma:generate": "prisma generate",
+        "prisma:migrate": "prisma migrate dev",
+        "prisma:deploy": "prisma migrate deploy",
+        "prisma:studio": "prisma studio --browser none",
+        "prisma:seed": "ts-node prisma/clientSeed.ts",
+        "docs": "typedoc",
+        "docs:watch": "typedoc --watch",
         "lint": "eslint 'src/**/*.{ts,js}'",
         "format": "npx prettier **/*.{js,ts,jsx,tsx,json,md,yml,yaml} --write",
         "format:check": "prettier --check 'src/**/*.{ts,js,json,md}'",
@@ -29,14 +50,38 @@
     },
     "dependencies": {
         "@nestjs/common": "^11.1.8",
+        "@nestjs/config": "^4.0.2",
         "@nestjs/core": "^11.1.8",
+        "@nestjs/event-emitter": "^3.0.1",
+        "@nestjs/jwt": "^11.0.2",
+        "@nestjs/passport": "^11.0.5",
         "@nestjs/platform-express": "^11.1.8",
+        "@nestjs/platform-ws": "^11.1.13",
+        "@nestjs/schedule": "^6.1.1",
+        "@nestjs/websockets": "^11.1.13",
+        "@prisma/adapter-pg": "^7.3.0",
+        "@prisma/client": "^7.3.0",
+        "axios": "^1.13.4",
+        "bcrypt": "^6.0.0",
+        "class-transformer": "^0.5.1",
+        "class-validator": "^0.14.3",
+        "cloudinary": "^2.9.0",
+        "firebase-admin": "^13.6.0",
+        "openai": "^6.22.0",
+        "passport": "^0.7.0",
+        "passport-custom": "^1.1.1",
+        "passport-jwt": "^4.0.1",
+        "pg": "^8.18.0",
         "reflect-metadata": "^0.2.2",
-        "rxjs": "^7.8.2"
+        "rxjs": "^7.8.2",
+        "zod": "^3.24.0"
     },
     "config": {
         "commitizen": {
             "path": "./node_modules/cz-conventional-changelog"
         }
+    },
+    "prisma": {
+        "seed": "ts-node prisma/clientSeed.ts"
     }
 }
