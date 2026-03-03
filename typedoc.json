@@ -1,0 +1,17 @@
+{
+    "$schema": "https://typedoc.org/schema.json",
+    "entryPoints": ["src"],
+    "entryPointStrategy": "expand",
+    "tsconfig": "tsconfig.json",
+    "out": "docs",
+    "exclude": ["**/*.spec.ts", "**/node_modules/**"],
+    "excludePrivate": true,
+    "excludeProtected": false,
+    "readme": "none",
+    "plugin": [],
+    "name": "AgendaFlow API",
+    "includeVersion": true,
+    "categorizeByGroup": true,
+    "categoryOrder": ["Domain", "Application", "Infrastructure", "Shared", "*"],
+    "sort": ["source-order"]
+}
