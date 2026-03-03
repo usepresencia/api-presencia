@@ -22,11 +22,7 @@
         "husky": "^9.1.7",
         "lint-staged": "^16.2.6",
         "prettier": "^3.6.2",
-        "prisma": "^7.3.0",
-        "ts-node": "^10.9.2",
-        "typedoc": "^0.28.16",
-        "typescript": "^5.9.3",
-        "typescript-eslint": "^8.56.1"
+        "prettier-plugin-sh": "^0.18.0"
     },
     "scripts": {
         "start": "nest start",
@@ -47,7 +43,7 @@
         "prepare": "husky"
     },
     "lint-staged": {
-        "**/*.{ts,js,json,md,yml,yaml,sh,Dockerfile}": "prettier --write"
+        "**/*.{ts,js,json,md,yml,yaml,Dockerfile}": "prettier --write"
     },
     "dependencies": {
         "@nestjs/common": "^11.1.8",
