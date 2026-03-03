@@ -1,0 +1,852 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id                   String                @id @default(cuid())
+  firebaseUid          String                @unique
+  name                 String
+  email                String                @unique
+  avatarUrl            String?
+  phone                String?
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  isFounder            Boolean               @default(true)
+  favorites            Favorite[]
+  memberships          Membership[]
+  notifications        Notification[]
+  grantedAccesses      PlatformAccess[]      @relation("GrantedAccess")
+  platformAccess       PlatformAccess?
+  professionalProfiles ProfessionalProfile[]
+  reviews              Review[]
+  ownedTenants         Tenant[]              @relation("TenantOwner")
+  contactLinks         ContactLink[]
+  notificationPreferences UserNotificationPreferences?
+}
+
+model Tenant {
+  id                       String                    @id @default(cuid())
+  name                     String
+  slug                     String?                   @unique
+  ownerUserId              String
+  createdAt                DateTime                  @default(now())
+  updatedAt                DateTime                  @updatedAt
+  appointments             Appointment[]
+  entitlement              Entitlement?
+  memberships              Membership[]
+  notifications            Notification[]
+  payments                 Payment[]
+  professionalProfiles     ProfessionalProfile[]
+  reviews                  Review[]
+  services                 Service[]
+  subscription             Subscription?
+  conversations            Conversation[]
+  assistantProfiles        AssistantProfile[]
+  whatsAppConnections      WhatsAppConnection[]
+  automationActivityEvents AutomationActivityEvent[]
+  contacts                 Contact[]
+  contactLinks             ContactLink[]
+  googleCalendarConnections GoogleCalendarConnection[]
+  calendarBlocks           CalendarBlock[]
+  owner                    User                      @relation("TenantOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+
+  @@index([ownerUserId])
+}
+
+model Membership {
+  tenantId  String
+  userId    String
+  role      MembershipRole
+  isActive  Boolean        @default(true)
+  invitedAt DateTime?
+  joinedAt  DateTime?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, userId])
+  @@index([userId])
+  @@index([tenantId, role])
+  @@index([tenantId, isActive])
+}
+
+model PlatformAccess {
+  id              String       @id @default(cuid())
+  userId          String       @unique
+  grantedByUserId String?
+  role            PlatformRole
+  reason          String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  grantedBy       User?        @relation("GrantedAccess", fields: [grantedByUserId], references: [id])
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([role])
+  @@index([grantedByUserId])
+  @@index([createdAt])
+}
+
+model Address {
+  id                    String              @id @default(cuid())
+  professionalProfileId String
+  label                 String?
+  street                String
+  number                String?
+  complement            String?
+  neighborhood          String?
+  city                  String
+  state                 String
+  zipCode               String?
+  country               String              @default("BR")
+  lat                   Decimal?
+  lng                   Decimal?
+  isPrimary             Boolean             @default(false)
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  professionalProfile   ProfessionalProfile @relation(fields: [professionalProfileId], references: [id], onDelete: Cascade)
+
+  @@index([professionalProfileId])
+  @@index([city, state])
+  @@index([lat, lng])
+}
+
+model ProfessionalProfile {
+  id                       String                     @id @default(cuid())
+  tenantId                 String
+  userId                   String
+  displayName              String
+  photoUrl                 String?
+  roleTitle                String?
+  bio                      String?
+  isSponsor                Boolean                    @default(false)
+  isHomeService            Boolean                    @default(false)
+  isInPerson               Boolean                    @default(true)
+  isVerified               Boolean                    @default(false)
+  allowOverrun             Boolean                    @default(false)
+  badgeText                String?
+  shareProfileUrl          String?
+  portfolioImageUrls       String                     @default("[]")
+  ratingAvg                Float                      @default(0)
+  reviewCount              Int                        @default(0)
+  createdAt                DateTime                   @default(now())
+  updatedAt                DateTime                   @updatedAt
+  addresses                Address[]
+  appointments             Appointment[]
+  favorites                Favorite[]
+  availabilities           ProfessionalAvailability[]
+  automationActivityEvents AutomationActivityEvent[]
+  tenant                   Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user                     User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reviews                  Review[]
+  services                 Service[]
+  googleCalendarConnections GoogleCalendarConnection[]
+  calendarBlocks           CalendarBlock[]
+
+  @@unique([tenantId, userId])
+  @@index([tenantId])
+  @@index([userId])
+  @@index([tenantId, isVerified])
+  @@index([tenantId, ratingAvg])
+}
+
+model Service {
+  id                    String              @id @default(cuid())
+  tenantId              String
+  professionalProfileId String
+  name                  String
+  description           String?
+  durationMinutes       Int
+  price                 Decimal
+  imageUrl              String?
+  isActive              Boolean             @default(true)
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  appointments          Appointment[]
+  professionalProfile   ProfessionalProfile @relation(fields: [professionalProfileId], references: [id], onDelete: Cascade)
+  tenant                Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, professionalProfileId])
+  @@index([tenantId, isActive])
+  @@index([tenantId, name])
+}
+
+model ProfessionalAvailability {
+  id                    String              @id @default(cuid())
+  professionalProfileId String
+  dayOfWeek             Int
+  startTime             String
+  endTime               String
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  professionalProfile   ProfessionalProfile @relation(fields: [professionalProfileId], references: [id], onDelete: Cascade)
+
+  @@index([professionalProfileId])
+}
+
+model Appointment {
+  id                       String              @id @default(cuid())
+  tenantId                 String
+  contactId                String
+  professionalProfileId    String
+  serviceId                String?
+  dateTime                 DateTime
+  status                   AppointmentStatus   @default(pending)
+  serviceNameSnapshot      String?
+  serviceDurationSnapshot  Int?
+  servicePriceSnapshot     Decimal?
+  professionalNameSnapshot String?
+  totalPrice               Decimal?
+  paymentMethod            PaymentMethod?
+  addressSnapshot          String?
+  notes                    String?
+  cancellationReason       String?
+  recurrenceRule           String?
+  recurrenceGroupId        String?
+  createdAt                DateTime            @default(now())
+  updatedAt                DateTime            @updatedAt
+  contact                  Contact             @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  professionalProfile      ProfessionalProfile @relation(fields: [professionalProfileId], references: [id], onDelete: Cascade)
+  service                  Service?            @relation(fields: [serviceId], references: [id])
+  tenant                   Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  review                   Review?
+
+  @@unique([tenantId, professionalProfileId, dateTime])
+  @@index([tenantId, dateTime])
+  @@index([tenantId, professionalProfileId, dateTime])
+  @@index([tenantId, contactId, dateTime])
+  @@index([tenantId, status, dateTime])
+  @@index([tenantId, recurrenceGroupId])
+}
+
+model Review {
+  id                    String              @id @default(cuid())
+  tenantId              String
+  appointmentId         String              @unique
+  professionalProfileId String
+  contactId             String
+  userId                String?
+  rating                Int
+  comment               String?
+  likeCount             Int                 @default(0)
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  appointment           Appointment         @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  professionalProfile   ProfessionalProfile @relation(fields: [professionalProfileId], references: [id], onDelete: Cascade)
+  tenant                Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact               Contact             @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  user                  User?               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, professionalProfileId, createdAt])
+  @@index([tenantId, contactId, createdAt])
+  @@index([tenantId, rating])
+}
+
+model Favorite {
+  userId                String
+  professionalProfileId String
+  createdAt             DateTime            @default(now())
+  professionalProfile   ProfessionalProfile @relation(fields: [professionalProfileId], references: [id], onDelete: Cascade)
+  user                  User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, professionalProfileId])
+  @@index([professionalProfileId])
+  @@index([userId])
+}
+
+model Notification {
+  id           String    @id @default(cuid())
+  userId       String
+  tenantId     String?
+  title        String
+  description  String
+  dateDisplay  String?
+  thumbnailUrl String?
+  createdAt    DateTime  @default(now())
+  readAt       DateTime?
+  tenant       Tenant?   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@index([tenantId, createdAt])
+}
+
+model UserNotificationPreferences {
+  userId                       String   @id
+  receiveRemindersOnConfirm    Boolean  @default(true)
+  receiveEventStatusNotifications Boolean @default(true)
+  createdAt                    DateTime @default(now())
+  updatedAt                    DateTime @updatedAt
+  user                         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Subscription {
+  id                     String             @id @default(cuid())
+  tenantId               String             @unique
+  status                 SubscriptionStatus
+  plan                   PlanCode
+  currentPeriodStart     DateTime?
+  currentPeriodEnd       DateTime?
+  gracePeriodEnd         DateTime?
+  cancelAtPeriodEnd      Boolean            @default(false)
+  provider               BillingProvider
+  providerCustomerId     String?
+  providerSubscriptionId String?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+  payments               Payment[]
+  tenant                 Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([status, currentPeriodEnd])
+  @@index([provider, providerSubscriptionId])
+  @@index([providerCustomerId])
+}
+
+model Entitlement {
+  id        String   @id @default(cuid())
+  tenantId  String   @unique
+  isActive  Boolean
+  plan      PlanCode
+  features  String   @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([isActive])
+  @@index([plan])
+}
+
+model Payment {
+  id                String          @id @default(cuid())
+  tenantId          String
+  subscriptionId    String?
+  amount            Decimal
+  method            PaymentMethod
+  status            PaymentStatus
+  provider          BillingProvider
+  providerPaymentId String?
+  paidAt            DateTime?
+  createdAt         DateTime        @default(now())
+  subscription      Subscription?   @relation(fields: [subscriptionId], references: [id])
+  tenant            Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([subscriptionId, createdAt])
+  @@index([status, createdAt])
+  @@index([provider, providerPaymentId])
+}
+
+enum AppointmentStatus {
+  pending
+  confirmed
+  finalized
+  cancelled
+}
+
+enum PaymentMethod {
+  on_site
+  pix
+  card
+}
+
+enum MembershipRole {
+  CLIENT
+  PROFESSIONAL
+  RECEPTION
+  ADMIN
+}
+
+enum PlatformRole {
+  SUPPORT
+  ADMIN
+}
+
+enum SubscriptionStatus {
+  trialing
+  active
+  past_due
+  canceled
+  expired
+}
+
+enum PlanCode {
+  essential
+  pro
+  studio
+}
+
+enum BillingProvider {
+  stripe
+  asaas
+  other
+}
+
+enum PaymentStatus {
+  pending
+  paid
+  failed
+  refunded
+  voided
+}
+
+enum ContactSource {
+  whatsapp
+  manual
+  import
+  app
+}
+
+enum ContactStage {
+  new
+  engaged
+  customer
+  loyal
+  inactive
+}
+
+enum MessageSender {
+  client
+  presencia
+  professional
+}
+
+enum MessageChannel {
+  whatsapp
+  app
+}
+
+model Contact {
+  id       String @id @default(cuid())
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  name            String?
+  email           String?
+  normalizedEmail String?
+  phoneE164       String?
+  phoneHash       String?
+  avatarUrl       String?
+
+  source ContactSource @default(manual)
+  stage  ContactStage  @default(new)
+  tags   String[]      @default([])
+
+  isBlocked      Boolean   @default(false)
+  lastInboundAt  DateTime?
+  lastOutboundAt DateTime?
+  lastMessageAt  DateTime?
+
+  deletedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  links              ContactLink[]
+  conversations      Conversation[]
+  appointments       Appointment[]
+  behaviorSnapshot   ContactBehaviorSnapshot?
+  reviews            Review[]
+
+  @@unique([tenantId, phoneE164])
+  @@index([tenantId])
+  @@index([tenantId, deletedAt])
+  @@index([tenantId, normalizedEmail])
+}
+
+model ContactLink {
+  id        String @id @default(cuid())
+  tenantId  String
+  contactId String
+  userId    String
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  linkedBy  String?
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, contactId])
+  @@unique([tenantId, userId])
+  @@index([userId])
+}
+
+model Conversation {
+  id               String             @id @default(cuid())
+  tenantId         String
+  contactId        String?
+  clientIdentifier String
+  channel          MessageChannel     @default(app)
+  autoReplyEnabled Boolean            @default(true)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  tenant           Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact          Contact?           @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  messages         Message[]
+  state            ConversationState?
+
+  @@unique([tenantId, clientIdentifier])
+  @@index([tenantId])
+  @@index([tenantId, contactId])
+  @@index([updatedAt])
+}
+
+model Message {
+  id              String         @id @default(cuid())
+  conversationId  String
+  sender          MessageSender
+  channel         MessageChannel
+  contentText     String
+  contentImageUrl String?
+  contentAudioUrl String?
+  metadata        Json?
+  createdAt       DateTime       @default(now())
+  conversation    Conversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@index([conversationId, createdAt])
+}
+
+model AssistantProfile {
+  id                                String   @id @default(cuid())
+  tenantId                          String
+  name                              String
+  personaBackground                 String
+  speakingStyle                     String
+  principles                        String[]
+  avoid                             String[]
+  linguisticTraitsOpenings         String[]  @default([])
+  linguisticTraitsFillers          String[]  @default([])
+  linguisticTraitsEmpathyMarkers   String[]  @default([])
+  linguisticTraitsClarificationTactics String[] @default([])
+  salesStrategy                     String?
+  tone                              String?  // enum do front: Elegant_Warmth | Charismatic | friendly | warm | professional | direct
+  isActive                          Boolean  @default(true)
+  isDefault                         Boolean  @default(false)
+  createdAt                         DateTime @default(now())
+  updatedAt                         DateTime @updatedAt
+  tenant                            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  intentModes                       AssistantProfileIntentMode[]
+  toneAdjustments                   AssistantProfileToneAdjustment[]
+
+  @@index([tenantId])
+  @@index([tenantId, isDefault])
+}
+
+model AssistantProfileIntentMode {
+  id                 String           @id @default(cuid())
+  assistantProfileId String
+  intentKey          String
+  value              String
+  assistantProfile   AssistantProfile @relation(fields: [assistantProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([assistantProfileId, intentKey])
+  @@index([assistantProfileId])
+}
+
+model AssistantProfileToneAdjustment {
+  id                 String           @id @default(cuid())
+  assistantProfileId String
+  intentKey          String
+  styleModifier      String?
+  temperature        Float?
+  assistantProfile   AssistantProfile @relation(fields: [assistantProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([assistantProfileId, intentKey])
+  @@index([assistantProfileId])
+}
+
+enum WhatsAppConnectionType {
+  coex
+  embedded_signup
+}
+
+enum WhatsAppConnectionStatus {
+  pending_verification
+  connected
+  disconnected
+  error
+}
+
+model WhatsAppConnection {
+  id                        String                   @id @default(cuid())
+  tenantId                  String
+  phoneNumberId             String
+  whatsAppBusinessAccountId String
+  accessToken               String
+  connectionType            WhatsAppConnectionType   @default(embedded_signup)
+  phoneNumberMasked         String?
+  displayName               String?
+  isDefault                 Boolean                  @default(false)
+  status                    WhatsAppConnectionStatus @default(pending_verification)
+  createdAt                 DateTime                 @default(now())
+  updatedAt                 DateTime                 @updatedAt
+  tenant                    Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, phoneNumberId])
+  @@index([tenantId])
+  @@index([tenantId, isDefault])
+  @@index([phoneNumberId])
+}
+
+model AutomationActivityEvent {
+  id                    String               @id @default(cuid())
+  tenantId              String
+  professionalProfileId String?
+  occurredAt            DateTime
+  description           String
+  channel               String?
+  createdAt             DateTime             @default(now())
+  tenant                Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  professionalProfile   ProfessionalProfile? @relation(fields: [professionalProfileId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([tenantId, professionalProfileId])
+  @@index([occurredAt])
+}
+
+model GoogleCalendarConnection {
+  id                    String   @id @default(cuid())
+  tenantId              String
+  professionalProfileId String
+  googleUserId          String
+  refreshToken          String
+  accessToken           String?
+  accessTokenExpiresAt  DateTime?
+  calendarId            String
+  watchChannelId        String?
+  watchResourceId       String?
+  watchExpiration       DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  tenant                Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  professionalProfile   ProfessionalProfile @relation(fields: [professionalProfileId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, professionalProfileId])
+  @@unique([professionalProfileId, calendarId])
+}
+
+model CalendarBlock {
+  id                    String   @id @default(cuid())
+  tenantId              String
+  professionalProfileId String
+  source                String
+  externalEventId       String
+  calendarId            String
+  start                 DateTime
+  end                   DateTime
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  tenant                Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  professionalProfile   ProfessionalProfile @relation(fields: [professionalProfileId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, professionalProfileId, start, end])
+  @@unique([professionalProfileId, externalEventId, calendarId])
+}
+
+// ─── Phase 1: ConversationState ──────────────────────────────────────────────
+
+model ConversationState {
+  id             String            @id @default(cuid())
+  conversationId String            @unique
+  tenantId       String
+  lastIntent     String?
+  pendingFlow    ConversationFlow?
+  pendingData    Json?
+  unknownStreak  Int               @default(0)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  conversation   Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+enum ConversationFlow {
+  BOOKING
+  RESCHEDULE
+  CANCEL
+}
+
+// ─── Phase 1: DomainEvent ────────────────────────────────────────────────────
+
+model DomainEvent {
+  id             String          @id @default(cuid())
+  tenantId       String
+  contactId      String?
+  conversationId String?
+  appointmentId  String?
+  type           DomainEventType
+  occurredAt     DateTime
+  payload        Json
+  source         EventSource
+  correlationId  String?
+  causationId    String?
+  createdAt      DateTime        @default(now())
+
+  @@index([tenantId, type, occurredAt])
+  @@index([tenantId, contactId, occurredAt])
+  @@index([correlationId])
+  @@index([conversationId, occurredAt])
+  @@index([appointmentId])
+}
+
+enum DomainEventType {
+  MESSAGE_INBOUND
+  MESSAGE_OUTBOUND_AI
+  MESSAGE_OUTBOUND_HUMAN
+  APPOINTMENT_CREATED
+  APPOINTMENT_CONFIRMED
+  APPOINTMENT_CANCELLED
+  APPOINTMENT_RESCHEDULED
+  APPOINTMENT_COMPLETED
+  APPOINTMENT_NO_SHOW
+  CONTACT_CREATED
+  CONTACT_STAGE_CHANGED
+  CONTACT_BLOCKED
+  FLOW_COMPLETED
+  FLOW_ABANDONED
+  TRIGGER_FIRED
+  TRIGGER_COMPLETED
+  TRIGGER_FAILED
+  TRIGGER_CANCELLED
+  TRIGGER_SKIPPED
+  TRIGGER_SUPPRESSED
+  TRIGGER_EXPIRED
+  NOTIFICATION_SENT
+  NOTIFICATION_DELIVERED
+  NOTIFICATION_READ
+  PROFESSIONAL_SIGNAL
+}
+
+enum EventSource {
+  WHATSAPP
+  APP
+  SYSTEM
+  PROFESSIONAL
+  PRESENCIA
+}
+
+// ─── Phase 2: ContactBehaviorSnapshot ────────────────────────────────────────
+
+model ContactBehaviorSnapshot {
+  id                     String    @id @default(cuid())
+  tenantId               String
+  contactId              String    @unique
+  totalAppointments      Int       @default(0)
+  completedCount         Int       @default(0)
+  cancelledCount         Int       @default(0)
+  noShowCount            Int       @default(0)
+  rescheduledCount       Int       @default(0)
+  confirmedOnTimeCount   Int       @default(0)
+  attendanceRate         Float     @default(1.0)
+  noShowRate             Float     @default(0.0)
+  rescheduleRate         Float     @default(0.0)
+  confirmationRate       Float     @default(1.0)
+  reliabilityScore       Float     @default(0.8)
+  avgResponseTimeMinutes Float?
+  lastVisitAt            DateTime?
+  daysSinceLastVisit     Int?
+  isRecurrent            Boolean   @default(false)
+  avgDaysBetweenVisits   Float?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+  contact                Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, contactId])
+  @@index([tenantId, reliabilityScore])
+  @@index([tenantId, lastVisitAt])
+}
+
+// ─── Phase 2: TriggerTask ────────────────────────────────────────────────────
+
+model TriggerTask {
+  id              String        @id @default(cuid())
+  tenantId        String
+  contactId       String?
+  conversationId  String?
+  appointmentId   String?
+  type            TriggerType
+  scheduledFor    DateTime
+  status          TriggerStatus @default(PENDING)
+  priority        Int           @default(0)
+  payload         Json?
+  idempotencyKey  String?       @unique
+  attempts        Int           @default(0)
+  maxAttempts     Int           @default(3)
+  lastError       String?
+  causedByEventId String?
+  correlationId   String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  executedAt      DateTime?
+
+  @@index([status, scheduledFor])
+  @@index([tenantId, status])
+  @@index([tenantId, contactId])
+  @@index([appointmentId])
+}
+
+enum TriggerType {
+  REMINDER_24H
+  REMINDER_2H
+  ACTIVE_CONFIRMATION
+  POST_VISIT_FEEDBACK
+  POST_VISIT_PRO_SIGNAL
+  REENGAGE_30D
+  FILL_GAP_OFFER
+  RECURRENCE_SUGGEST
+  WELCOME_SEQUENCE
+}
+
+enum TriggerStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+  CANCELLED
+  SKIPPED
+  SUPPRESSED
+  EXPIRED
+}
+
+// ─── Phase 4: NotificationDelivery ───────────────────────────────────────────
+
+model NotificationDelivery {
+  id            String                     @id @default(cuid())
+  tenantId      String
+  contactId     String?
+  userId        String?
+  channel       NotificationChannel
+  templateKey   String?
+  content       String
+  triggerTaskId String?
+  status        NotificationDeliveryStatus @default(SENT)
+  sentAt        DateTime                   @default(now())
+  deliveredAt   DateTime?
+  readAt        DateTime?
+  failedReason  String?
+  cooldownGroup String?
+  createdAt     DateTime                   @default(now())
+
+  @@index([tenantId, contactId, sentAt])
+  @@index([tenantId, channel, sentAt])
+  @@index([cooldownGroup, sentAt])
+  @@index([triggerTaskId])
+}
+
+enum NotificationChannel {
+  WHATSAPP
+  APP_PUSH
+  IN_APP
+  EMAIL
+}
+
+enum NotificationDeliveryStatus {
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
