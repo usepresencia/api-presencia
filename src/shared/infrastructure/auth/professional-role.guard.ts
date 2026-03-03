@@ -16,7 +16,7 @@ export class ProfessionalRoleGuard implements CanActivate {
     canActivate(context: ExecutionContext): boolean {
         const request = context.switchToHttp().getRequest();
         const tenantId = request.tenantId;
-        const membershipRole = request.membershipRole;
+        const membershipRole = request.membershipRole as MembershipRole | undefined;
 
         if (!tenantId || !request.user) {
             throw new ForbiddenException('Contexto de tenant e usuário obrigatórios');

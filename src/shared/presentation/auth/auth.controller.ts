@@ -19,7 +19,18 @@ export class AuthController {
      */
     @Post('session')
     @UseGuards(FirebaseAuthGuard)
-    async createSession(@CurrentUser() user: any) {
+    async createSession(
+        @CurrentUser()
+        user: {
+            userId: string;
+            firebaseUid: string;
+            email?: string | null;
+            name?: string | null;
+            avatarUrl?: string | null;
+            phone?: string | null;
+            isFounder?: boolean;
+        },
+    ) {
         return this.auth.createSession(user);
     }
 
@@ -29,7 +40,15 @@ export class AuthController {
      */
     @Get('me')
     @UseGuards(FirebaseAuthGuard)
-    async getProfile(@CurrentUser() user: any) {
+    async getProfile(
+        @CurrentUser()
+        user: {
+            userId: string;
+            firebaseUid: string;
+            email?: string | null;
+            name?: string | null;
+        },
+    ) {
         return {
             id: user.userId,
             firebaseUid: user.firebaseUid,
@@ -43,7 +62,7 @@ export class AuthController {
      */
     @Get('tenants')
     @UseGuards(FirebaseAuthGuard)
-    async getTenants(@CurrentUser() user: any) {
+    async getTenants(@CurrentUser() user: { userId: string }) {
         const memberships = await this.auth.getUserMemberships(user.userId);
         return memberships.map(m => ({
             tenantId: m.tenantId,

@@ -94,7 +94,15 @@ export class AuthService {
      * Create session bootstrap with user and tenant data.
      * Auto-links user to Contacts by phoneE164 / normalizedEmail (ContactLink).
      */
-    async createSession(user: any) {
+    async createSession(user: {
+        userId: string;
+        firebaseUid: string;
+        email?: string | null;
+        name?: string | null;
+        avatarUrl?: string | null;
+        phone?: string | null;
+        isFounder?: boolean;
+    }) {
         const memberships = await this.getUserMemberships(user.userId);
 
         await this.contactLinker.linkByUserIdentity({

@@ -43,13 +43,17 @@ export class TenantsController {
 
     @Patch(':id')
     @UseGuards(TenantIsolationGuard)
-    update(@Param('id') id: string, @TenantContext() ctx: any, @Body() body: UpdateTenantDto) {
+    update(
+        @Param('id') id: string,
+        @TenantContext() ctx: { userId: string },
+        @Body() body: UpdateTenantDto,
+    ) {
         return this.tenants.update(id, ctx.userId, body);
     }
 
     @Delete(':id')
     @UseGuards(TenantIsolationGuard)
-    delete(@Param('id') id: string, @TenantContext() ctx: any) {
+    delete(@Param('id') id: string, @TenantContext() ctx: { userId: string }) {
         return this.tenants.delete(id, ctx.userId);
     }
 

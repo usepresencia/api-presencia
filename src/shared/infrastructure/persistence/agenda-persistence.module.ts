@@ -10,17 +10,6 @@ import {
     GoogleCalendarConnectionPrismaRepository,
 } from '@/shared/infrastructure/persistence/google-calendar.prisma.repository';
 import { UserNotificationPreferencesPrismaRepository } from '@/shared/infrastructure/persistence/user-notification-preferences.prisma.repository';
-import type { IProfessionalRepository } from '@/shared/model/repositories/professional.repository.interface';
-import type { IServiceRepository } from '@/shared/model/repositories/service.repository.interface';
-import type { IAppointmentRepository } from '@/shared/model/repositories/appointment.repository.interface';
-import type { IReviewRepository } from '@/shared/model/repositories/review.repository.interface';
-import type { IFavoriteRepository } from '@/shared/model/repositories/favorite.repository.interface';
-import type { INotificationRepository } from '@/shared/model/repositories/notification.repository.interface';
-import type {
-    ICalendarBlockRepository,
-    IGoogleCalendarConnectionRepository,
-} from '@/shared/model/repositories/google-calendar.repository.interface';
-import type { IUserNotificationPreferencesRepository } from '@/shared/model/repositories/user-notification-preferences.repository.interface';
 
 export const PROFESSIONAL_REPOSITORY = Symbol('IProfessionalRepository');
 export const SERVICE_REPOSITORY = Symbol('IServiceRepository');

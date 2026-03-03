@@ -115,9 +115,9 @@ export class ProfessionalProfileEntity {
             }),
         );
 
-        const portfolioUrls = (() => {
+        const portfolioUrls: string[] = (() => {
             try {
-                return JSON.parse(data.portfolioImageUrls || '[]');
+                return JSON.parse(data.portfolioImageUrls || '[]') as string[];
             } catch {
                 return [];
             }

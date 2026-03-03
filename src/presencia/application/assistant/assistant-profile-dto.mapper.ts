@@ -3,11 +3,13 @@ import type {
     AssistantProfileIntentMode,
     AssistantProfileToneAdjustment,
 } from '@prisma/client';
-import type {
-    AssistantProfileDto,
-    AssistantProfileListItemDto,
-    LinguisticTraitsDto,
-    ToneAdjustmentDto,
+import {
+    ASSISTANT_TONE_VALUES,
+    type AssistantProfileDto,
+    type AssistantProfileListItemDto,
+    type LinguisticTraitsDto,
+    type ToneAdjustmentDto,
+    type AssistantTone,
 } from '../../presentation/dto/assistant-profile.dto';
 
 /** AssistantProfile with relations loaded (for GET default / GET by id). */
@@ -51,6 +53,13 @@ function linguisticTraitsFromColumns(row: AssistantProfile): LinguisticTraitsDto
     };
 }
 
+function normalizeTone(tone: string | null): AssistantTone | undefined {
+    if (!tone) return undefined;
+    return ASSISTANT_TONE_VALUES.includes(tone as AssistantTone)
+        ? (tone as AssistantTone)
+        : undefined;
+}
+
 /** Map Prisma AssistantProfile (with relations) to AssistantProfileDto. */
 export function toAssistantProfileDto(row: AssistantProfileWithRelations): AssistantProfileDto {
     return {
@@ -63,7 +72,7 @@ export function toAssistantProfileDto(row: AssistantProfileWithRelations): Assis
         toneAdjustmentsByIntent: buildToneAdjustmentsMap(row.toneAdjustments),
         salesStrategy: row.salesStrategy ?? undefined,
         linguisticTraits: linguisticTraitsFromColumns(row),
-        tone: row.tone ?? undefined,
+        tone: normalizeTone(row.tone),
         isActive: row.isActive,
     };
 }

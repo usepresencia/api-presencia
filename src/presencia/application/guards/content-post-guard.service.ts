@@ -1,11 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { MessageChannel } from '../../domain/conversation.types';
 import type { Intent } from '../../domain/intent-strategy';
-import type {
-    GuardCategory,
-    GuardEvaluationResult,
-    PresenciaGuardPolicy,
-} from '../../domain/guard-policy.types';
+import type { GuardCategory, PresenciaGuardPolicy } from '../../domain/guard-policy.types';
 
 export interface PostGuardContext {
     tenantId: string;
