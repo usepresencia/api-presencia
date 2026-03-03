@@ -1,0 +1,357 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
+import { type TriggerType } from '@prisma/client';
+import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
+import { DOMAIN_EVENT_TOPIC, type IDomainEvent } from '../../domain/domain-event.types';
+import { DomainEventEmitterService } from '../events/domain-event-emitter.service';
+import { USER_NOTIFICATION_PREFERENCES_REPOSITORY } from '@/shared/infrastructure/persistence/agenda-persistence.module';
+import type { IUserNotificationPreferencesRepository } from '@/shared/model/repositories/user-notification-preferences.repository.interface';
+
+type CancellationReason =
+    | 'appointment_cancelled'
+    | 'appointment_no_show'
+    | 'appointment_rescheduled'
+    | 'appointment_completed';
+
+@Injectable()
+export class TriggerEvaluationListener {
+    private readonly logger = new Logger(TriggerEvaluationListener.name);
+
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly domainEventEmitter: DomainEventEmitterService,
+        @Inject(USER_NOTIFICATION_PREFERENCES_REPOSITORY)
+        private readonly userPrefsRepo: IUserNotificationPreferencesRepository,
+    ) {}
+
+    @OnEvent(DOMAIN_EVENT_TOPIC, { async: true })
+    async handle(event: IDomainEvent): Promise<void> {
+        try {
+            switch (event.type) {
+                case 'APPOINTMENT_CREATED':
+                    await this.onAppointmentCreated(event);
+                    break;
+                case 'APPOINTMENT_COMPLETED':
+                    await this.onAppointmentCompleted(event);
+                    break;
+                case 'APPOINTMENT_CANCELLED':
+                    await this.cancelPendingTasksForAppointment(
+                        event.appointmentId,
+                        'appointment_cancelled',
+                    );
+                    break;
+                case 'APPOINTMENT_NO_SHOW':
+                    await this.cancelPendingTasksForAppointment(
+                        event.appointmentId,
+                        'appointment_no_show',
+                    );
+                    break;
+                case 'APPOINTMENT_RESCHEDULED':
+                    await this.onAppointmentRescheduled(event);
+                    break;
+                default:
+                    break;
+            }
+        } catch (error) {
+            this.logger.error(
+                `Trigger evaluation failed for ${event.type}: ${error instanceof Error ? error.message : String(error)}`,
+            );
+        }
+    }
+
+    private async onAppointmentCreated(event: IDomainEvent): Promise<void> {
+        const appointmentId = event.appointmentId;
+        const dateTime = event.payload.dateTime as string | undefined;
+        if (!appointmentId || !dateTime) return;
+
+        const appointment = await this.prisma.appointment.findUnique({
+            where: { id: appointmentId },
+            select: {
+                professionalProfile: {
+                    select: { userId: true },
+                },
+            },
+        });
+        const userId = appointment?.professionalProfile?.userId;
+
+        let allowReminders = true;
+        if (userId) {
+            const prefs = await this.userPrefsRepo.findByUserId(userId);
+            allowReminders = prefs?.receiveRemindersOnConfirm ?? true;
+        }
+
+        const appointmentDate = new Date(dateTime);
+
+        const reminder24h = new Date(appointmentDate.getTime() - 24 * 60 * 60 * 1000);
+        const reminder2h = new Date(appointmentDate.getTime() - 2 * 60 * 60 * 1000);
+        const now = new Date();
+
+        const tasks: Array<{
+            tenantId: string;
+            contactId: string | null;
+            appointmentId: string;
+            type: TriggerType;
+            scheduledFor: Date;
+            idempotencyKey: string;
+            payload: object;
+        }> = [];
+
+        if (allowReminders && reminder24h > now) {
+            tasks.push({
+                tenantId: event.tenantId,
+                contactId: event.contactId ?? null,
+                appointmentId,
+                type: 'REMINDER_24H',
+                scheduledFor: reminder24h,
+                idempotencyKey: `REMINDER_24H:${appointmentId}`,
+                payload: { dateTime, appointmentId },
+            });
+        }
+
+        if (allowReminders && reminder2h > now) {
+            tasks.push({
+                tenantId: event.tenantId,
+                contactId: event.contactId ?? null,
+                appointmentId,
+                type: 'REMINDER_2H',
+                scheduledFor: reminder2h,
+                idempotencyKey: `REMINDER_2H:${appointmentId}`,
+                payload: { dateTime, appointmentId },
+            });
+        }
+
+        const snapshot = event.contactId
+            ? await this.prisma.contactBehaviorSnapshot.findUnique({
+                  where: { contactId: event.contactId },
+                  select: { reliabilityScore: true },
+              })
+            : null;
+
+        if (snapshot && snapshot.reliabilityScore < 0.7) {
+            const confirmation48h = new Date(appointmentDate.getTime() - 48 * 60 * 60 * 1000);
+            if (confirmation48h > now) {
+                tasks.push({
+                    tenantId: event.tenantId,
+                    contactId: event.contactId ?? null,
+                    appointmentId,
+                    type: 'ACTIVE_CONFIRMATION',
+                    scheduledFor: confirmation48h,
+                    idempotencyKey: `ACTIVE_CONFIRMATION:${appointmentId}`,
+                    payload: {
+                        dateTime,
+                        appointmentId,
+                        reliabilityScore: snapshot.reliabilityScore,
+                    },
+                });
+            }
+        }
+
+        for (const task of tasks) {
+            const exists = await this.prisma.triggerTask.findUnique({
+                where: { idempotencyKey: task.idempotencyKey },
+            });
+            if (!exists) {
+                await this.prisma.triggerTask.create({ data: task });
+            }
+        }
+    }
+
+    private async onAppointmentCompleted(event: IDomainEvent): Promise<void> {
+        const appointmentId = event.appointmentId;
+        if (!appointmentId) return;
+
+        const dateTime = event.payload.dateTime as string | undefined;
+        const scheduledFor = dateTime
+            ? new Date(new Date(dateTime).getTime() + 2 * 60 * 60 * 1000)
+            : new Date(Date.now() + 2 * 60 * 60 * 1000);
+
+        const feedbackKey = `POST_VISIT_FEEDBACK:${appointmentId}`;
+        const existsFeedback = await this.prisma.triggerTask.findUnique({
+            where: { idempotencyKey: feedbackKey },
+        });
+        if (!existsFeedback) {
+            await this.prisma.triggerTask.create({
+                data: {
+                    tenantId: event.tenantId,
+                    contactId: event.contactId ?? null,
+                    appointmentId,
+                    type: 'POST_VISIT_FEEDBACK',
+                    scheduledFor,
+                    idempotencyKey: feedbackKey,
+                    payload: { appointmentId },
+                },
+            });
+        }
+
+        const signalKey = `POST_VISIT_PRO_SIGNAL:${appointmentId}`;
+        const existsSignal = await this.prisma.triggerTask.findUnique({
+            where: { idempotencyKey: signalKey },
+        });
+        if (!existsSignal) {
+            await this.prisma.triggerTask.create({
+                data: {
+                    tenantId: event.tenantId,
+                    contactId: event.contactId ?? null,
+                    appointmentId,
+                    type: 'POST_VISIT_PRO_SIGNAL',
+                    scheduledFor: new Date(),
+                    idempotencyKey: signalKey,
+                    payload: { appointmentId },
+                },
+            });
+        }
+
+        await this.cancelPendingTasksForAppointment(appointmentId, 'appointment_completed');
+
+        if (event.contactId) {
+            const snapshot = await this.prisma.contactBehaviorSnapshot.findUnique({
+                where: { contactId: event.contactId },
+                select: { isRecurrent: true, avgDaysBetweenVisits: true },
+            });
+
+            if (snapshot?.isRecurrent && snapshot.avgDaysBetweenVisits) {
+                const suggestDays = Math.max(1, snapshot.avgDaysBetweenVisits - 3);
+                const suggestDate = new Date(Date.now() + suggestDays * 24 * 60 * 60 * 1000);
+                const recurrenceKey = `RECURRENCE_SUGGEST:${event.contactId}:${appointmentId}`;
+
+                const existsRecurrence = await this.prisma.triggerTask.findUnique({
+                    where: { idempotencyKey: recurrenceKey },
+                });
+                if (!existsRecurrence) {
+                    await this.prisma.triggerTask.create({
+                        data: {
+                            tenantId: event.tenantId,
+                            contactId: event.contactId,
+                            appointmentId,
+                            type: 'RECURRENCE_SUGGEST',
+                            scheduledFor: suggestDate,
+                            idempotencyKey: recurrenceKey,
+                            priority: -1,
+                            payload: { avgDaysBetweenVisits: snapshot.avgDaysBetweenVisits },
+                        },
+                    });
+                }
+            }
+        }
+    }
+
+    private async cancelPendingTasksForAppointment(
+        appointmentId: string | null | undefined,
+        reason: CancellationReason,
+    ): Promise<void> {
+        if (!appointmentId) return;
+        const tasks = await this.prisma.triggerTask.findMany({
+            where: { appointmentId, status: 'PENDING' },
+            select: { id: true, type: true, tenantId: true, contactId: true },
+        });
+        for (const task of tasks) {
+            this.domainEventEmitter.emit({
+                type: 'TRIGGER_CANCELLED',
+                tenantId: task.tenantId,
+                contactId: task.contactId ?? undefined,
+                occurredAt: new Date(),
+                payload: { triggerTaskId: task.id, type: task.type, reason },
+                source: 'SYSTEM',
+            });
+        }
+        await this.prisma.triggerTask.updateMany({
+            where: { appointmentId, status: 'PENDING' },
+            data: { status: 'CANCELLED' },
+        });
+    }
+
+    private async onAppointmentRescheduled(event: IDomainEvent): Promise<void> {
+        const appointmentId = event.appointmentId;
+        const newDateTime = event.payload.newDateTime as string | undefined;
+        if (!appointmentId || !newDateTime) return;
+
+        await this.cancelPendingTasksForAppointment(appointmentId, 'appointment_rescheduled');
+
+        const appointmentDate = new Date(newDateTime);
+        if (isNaN(appointmentDate.getTime()) || appointmentDate <= new Date()) return;
+
+        const appointment = await this.prisma.appointment.findUnique({
+            where: { id: appointmentId },
+            select: {
+                professionalProfile: { select: { userId: true } },
+            },
+        });
+        const userId = appointment?.professionalProfile?.userId;
+        let allowReminders = true;
+        if (userId) {
+            const prefs = await this.userPrefsRepo.findByUserId(userId);
+            allowReminders = prefs?.receiveRemindersOnConfirm ?? true;
+        }
+
+        const reminder24h = new Date(appointmentDate.getTime() - 24 * 60 * 60 * 1000);
+        const reminder2h = new Date(appointmentDate.getTime() - 2 * 60 * 60 * 1000);
+        const now = new Date();
+
+        const tasks: Array<{
+            tenantId: string;
+            contactId: string | null;
+            appointmentId: string;
+            type: TriggerType;
+            scheduledFor: Date;
+            idempotencyKey: string;
+            payload: object;
+        }> = [];
+
+        if (allowReminders && reminder24h > now) {
+            tasks.push({
+                tenantId: event.tenantId,
+                contactId: event.contactId ?? null,
+                appointmentId,
+                type: 'REMINDER_24H',
+                scheduledFor: reminder24h,
+                idempotencyKey: `REMINDER_24H:${appointmentId}`,
+                payload: { dateTime: newDateTime, appointmentId },
+            });
+        }
+        if (allowReminders && reminder2h > now) {
+            tasks.push({
+                tenantId: event.tenantId,
+                contactId: event.contactId ?? null,
+                appointmentId,
+                type: 'REMINDER_2H',
+                scheduledFor: reminder2h,
+                idempotencyKey: `REMINDER_2H:${appointmentId}`,
+                payload: { dateTime: newDateTime, appointmentId },
+            });
+        }
+
+        const snapshot = event.contactId
+            ? await this.prisma.contactBehaviorSnapshot.findUnique({
+                  where: { contactId: event.contactId },
+                  select: { reliabilityScore: true },
+              })
+            : null;
+        if (snapshot && snapshot.reliabilityScore < 0.7) {
+            const confirmation48h = new Date(appointmentDate.getTime() - 48 * 60 * 60 * 1000);
+            if (confirmation48h > now) {
+                tasks.push({
+                    tenantId: event.tenantId,
+                    contactId: event.contactId ?? null,
+                    appointmentId,
+                    type: 'ACTIVE_CONFIRMATION',
+                    scheduledFor: confirmation48h,
+                    idempotencyKey: `ACTIVE_CONFIRMATION:${appointmentId}`,
+                    payload: {
+                        dateTime: newDateTime,
+                        appointmentId,
+                        reliabilityScore: snapshot.reliabilityScore,
+                    },
+                });
+            }
+        }
+
+        for (const task of tasks) {
+            const exists = await this.prisma.triggerTask.findUnique({
+                where: { idempotencyKey: task.idempotencyKey },
+            });
+            if (!exists) {
+                await this.prisma.triggerTask.create({ data: task });
+            }
+        }
+    }
+}
