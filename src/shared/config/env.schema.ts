@@ -7,7 +7,7 @@ import { z } from 'zod';
  * @author Agendaflow <@agendaflow.com.br>
  */
 
-const envSchema = z.object({
+export const envSchema = z.object({
     NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
     PORT: z.coerce.number().default(3333),
 

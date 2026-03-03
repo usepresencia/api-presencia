@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import type { GuardCategory } from '../../domain/guard-policy.types';
 
-interface GuardBlockBreakdown {
+export interface GuardBlockBreakdown {
     total: number;
     byCategory: Partial<Record<GuardCategory, number>>;
 }
 
-interface LlmCounters {
+export interface LlmCounters {
     toolCalls: number;
     toolCallErrors: number;
     suspectedInjections: number;
