@@ -38,7 +38,8 @@ export class AuthService {
             });
         }
 
-        return this.toUserProfile(user);
+        type UserRow = Parameters<AuthService['toUserProfile']>[0];
+        return this.toUserProfile(user as UserRow);
     }
 
     /**

@@ -86,7 +86,10 @@ export class AvailabilitySlotsService {
             if (service) durationMinutes = service.durationMinutes;
         }
 
-        const workWindows = this.buildWorkWindows(availabilityRows, date);
+        const workWindows = this.buildWorkWindows(
+            availabilityRows as { startTime: string; endTime: string }[],
+            date,
+        );
         const workWithOverrun =
             profile.allowOverrun && durationMinutes > 0
                 ? applyOverrunToWorkWindows(workWindows, durationMinutes)
@@ -161,8 +164,9 @@ export class AvailabilitySlotsService {
             if (a.status === AppointmentStatus.cancelled) continue;
             const t = a.dateTime.getTime();
             if (t < dayStartUtcMs || t > dayEndUtcMs) continue;
-            const startMin = (t - dayStartUtcMs) / (60 * 1000);
-            const duration = a.serviceDurationSnapshot ?? DEFAULT_SERVICE_DURATION_MINUTES;
+            const startMin = ((t - dayStartUtcMs) / (60 * 1000)) as number;
+            const duration = (a.serviceDurationSnapshot ??
+                DEFAULT_SERVICE_DURATION_MINUTES) as number;
             intervals.push([startMin, startMin + duration]);
         }
         for (const block of calendarBlocks) {
@@ -171,8 +175,8 @@ export class AvailabilitySlotsService {
             if (endMs <= dayStartUtcMs || startMs >= dayEndUtcMs) continue;
             const clampedStart = Math.max(startMs, dayStartUtcMs);
             const clampedEnd = Math.min(endMs, dayEndUtcMs);
-            const startMin = (clampedStart - dayStartUtcMs) / (60 * 1000);
-            const endMin = (clampedEnd - dayStartUtcMs) / (60 * 1000);
+            const startMin = ((clampedStart - dayStartUtcMs) / (60 * 1000)) as number;
+            const endMin = ((clampedEnd - dayStartUtcMs) / (60 * 1000)) as number;
             intervals.push([startMin, endMin]);
         }
         return mergeIntervals(intervals);

@@ -6,7 +6,7 @@ export class InviteMemberDto {
     @IsNotEmpty()
     email!: string;
 
-    @IsEnum(MembershipRole, { message: 'Invalid membership role' })
+    @IsEnum(MembershipRole as object, { message: 'Invalid membership role' })
     @IsNotEmpty()
     role!: MembershipRole;
 }

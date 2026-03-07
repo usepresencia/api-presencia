@@ -67,7 +67,7 @@ export class OutboundOrchestratorService {
             request.contactId,
         );
 
-        await this.messageRepo.create(conversation.id, {
+        await this.messageRepo.create(conversation.id as string, {
             sender: 'presencia',
             channel: 'whatsapp',
             contentText: message,
@@ -77,7 +77,7 @@ export class OutboundOrchestratorService {
         if (provider) {
             await provider.sendMessage({
                 tenantId: request.tenantId,
-                clientIdentifier: contact.phoneE164,
+                clientIdentifier: contact.phoneE164 as string,
                 content: message,
             });
         }

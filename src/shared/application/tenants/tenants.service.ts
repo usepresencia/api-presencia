@@ -28,7 +28,7 @@ export class TenantsService {
             },
         });
 
-        await this.ensureDefaultAssistantProfile.ensureDefaultProfileForTenant(tenant.id);
+        await this.ensureDefaultAssistantProfile.ensureDefaultProfileForTenant(tenant.id as string);
 
         return tenant;
     }

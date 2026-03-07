@@ -36,9 +36,9 @@ export class AssistantProfileService {
             where: { tenantId, isDefault: true },
             include: PROFILE_INCLUDE,
         });
-        const updateData = toUpdateData(partial);
+        const updateData = toUpdateData(partial as Partial<AssistantProfileDto>);
         if (row) {
-            await this.upsertIntentModesAndToneAdjustments(row.id, partial);
+            await this.upsertIntentModesAndToneAdjustments(row.id as string, partial);
             await this.prisma.assistantProfile.update({
                 where: { id: row.id },
                 data: updateData,
@@ -81,7 +81,11 @@ export class AssistantProfileService {
                       string,
                       { styleModifier?: string; temperature?: number }
                   >);
-        await this.createIntentModesAndToneAdjustments(created.id, intentModes, toneAdjustments);
+        await this.createIntentModesAndToneAdjustments(
+            created.id as string,
+            intentModes as Record<string, string>,
+            toneAdjustments as Record<string, { styleModifier?: string; temperature?: number }>,
+        );
         const withRelations = await this.prisma.assistantProfile.findUniqueOrThrow({
             where: { id: created.id },
             include: PROFILE_INCLUDE,
@@ -116,9 +120,12 @@ export class AssistantProfileService {
         const data = toCreateData(tenantId, id, profile, isDefault);
         const created = await this.prisma.assistantProfile.create({ data });
         await this.createIntentModesAndToneAdjustments(
-            created.id,
-            profile.intentModes ?? {},
-            profile.toneAdjustmentsByIntent ?? {},
+            created.id as string,
+            (profile.intentModes ?? {}) as Record<string, string>,
+            (profile.toneAdjustmentsByIntent ?? {}) as Record<
+                string,
+                { styleModifier?: string; temperature?: number }
+            >,
         );
         const withRelations = await this.prisma.assistantProfile.findUniqueOrThrow({
             where: { id: created.id },
@@ -136,10 +143,10 @@ export class AssistantProfileService {
             where: { id, tenantId },
         });
         if (!row) throw new NotFoundException('Assistant profile not found');
-        await this.upsertIntentModesAndToneAdjustments(row.id, partial);
+        await this.upsertIntentModesAndToneAdjustments(row.id as string, partial);
         await this.prisma.assistantProfile.update({
-            where: { id: row.id },
-            data: toUpdateData(partial),
+            where: { id: row.id as string },
+            data: toUpdateData(partial as Partial<AssistantProfileDto>),
         });
         const updated = await this.prisma.assistantProfile.findUniqueOrThrow({
             where: { id: row.id },

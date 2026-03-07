@@ -3,6 +3,17 @@ import { PrismaService } from '@/shared/infrastructure/persistence/prisma.servic
 import type { IConversationRepository } from '../../domain/conversation.repository.interface';
 import type { Conversation } from '../../domain/conversation.types';
 
+type ConversationRow = {
+    id: string;
+    tenantId: string;
+    clientIdentifier: string;
+    contactId: string | null;
+    channel: string;
+    autoReplyEnabled: boolean;
+    createdAt: Date;
+    updatedAt: Date;
+};
+
 @Injectable()
 export class ConversationPrismaRepository implements IConversationRepository {
     constructor(private readonly prisma: PrismaService) {}
@@ -13,12 +24,12 @@ export class ConversationPrismaRepository implements IConversationRepository {
             where: { tenantId_clientIdentifier: { tenantId, clientIdentifier } },
         });
         if (existing) {
-            return this.toConversation(existing);
+            return this.toConversation(existing as ConversationRow);
         }
         const created = await this.prisma.conversation.create({
             data: { tenantId, clientIdentifier, channel: 'app' },
         });
-        return this.toConversation(created);
+        return this.toConversation(created as ConversationRow);
     }
 
     /** @param id - Conversation id. @returns Conversation or null. */
@@ -26,7 +37,7 @@ export class ConversationPrismaRepository implements IConversationRepository {
         const c = await this.prisma.conversation.findUnique({
             where: { id },
         });
-        return c ? this.toConversation(c) : null;
+        return c ? this.toConversation(c as ConversationRow) : null;
     }
 
     /** @param tenantId - Tenant id. @returns Conversations ordered by updatedAt desc. */
@@ -35,7 +46,7 @@ export class ConversationPrismaRepository implements IConversationRepository {
             where: { tenantId },
             orderBy: { updatedAt: 'desc' },
         });
-        return list.map(c => this.toConversation(c));
+        return list.map(c => this.toConversation(c as ConversationRow));
     }
 
     /** @param id - Conversation id. @param autoReplyEnabled - New value. */
@@ -46,16 +57,7 @@ export class ConversationPrismaRepository implements IConversationRepository {
         });
     }
 
-    private toConversation(c: {
-        id: string;
-        tenantId: string;
-        clientIdentifier: string;
-        contactId: string | null;
-        channel: string;
-        autoReplyEnabled: boolean;
-        createdAt: Date;
-        updatedAt: Date;
-    }): Conversation {
+    private toConversation(c: ConversationRow): Conversation {
         return {
             id: c.id,
             tenantId: c.tenantId,

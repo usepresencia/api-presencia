@@ -154,7 +154,7 @@ export class WhatsappWebhookController {
             });
         }
 
-        const clientMsg = await this.messageRepo.create(conversation.id, {
+        const clientMsg = await this.messageRepo.create(conversation.id as string, {
             sender: 'client',
             channel,
             contentText,
@@ -164,21 +164,24 @@ export class WhatsappWebhookController {
         this.domainEventEmitter.emit({
             type: 'MESSAGE_INBOUND',
             tenantId,
-            contactId: contact.id,
-            conversationId: conversation.id,
+            contactId: contact.id as string,
+            conversationId: conversation.id as string,
             occurredAt: now,
             payload: { contentLength: contentText.length, channel },
             source: 'WHATSAPP',
         });
 
-        this.wsGateway.emitNewMessage(tenantId, toNewMessagePayload(conversation.id, clientMsg));
+        this.wsGateway.emitNewMessage(
+            tenantId,
+            toNewMessagePayload(conversation.id as string, clientMsg),
+        );
         if (!conversation.autoReplyEnabled) {
             return;
         }
         const responseText = await this.presenciaService.processMessage({
             tenantId,
-            conversationId: conversation.id,
-            clientIdentifier: phoneE164,
+            conversationId: conversation.id as string,
+            clientIdentifier: phoneE164 as string,
             channel,
             contentText,
         });
@@ -186,14 +189,14 @@ export class WhatsappWebhookController {
         const effectiveParts = parts.length > 0 ? parts : responseText ? [responseText] : [];
 
         for (const part of effectiveParts) {
-            const presenciaMsg = await this.messageRepo.create(conversation.id, {
+            const presenciaMsg = await this.messageRepo.create(conversation.id as string, {
                 sender: 'presencia',
                 channel,
                 contentText: part,
             });
             this.wsGateway.emitNewMessage(
                 tenantId,
-                toNewMessagePayload(conversation.id, presenciaMsg),
+                toNewMessagePayload(conversation.id as string, presenciaMsg),
             );
             await provider.sendMessage({
                 tenantId,

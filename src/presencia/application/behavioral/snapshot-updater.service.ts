@@ -142,7 +142,7 @@ export class BehaviorSnapshotListener {
             });
             if (snapshot) {
                 const newScore = this.scoreCalculator.applyGreatClientBonus(
-                    snapshot.reliabilityScore,
+                    snapshot.reliabilityScore as number,
                 );
                 await this.prisma.contactBehaviorSnapshot.update({
                     where: { contactId },

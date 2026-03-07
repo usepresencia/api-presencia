@@ -51,6 +51,8 @@ export function assistantProfileToPersonalityProfile(
         intentModes,
         toneAdjustmentsByIntent,
         salesStrategy: row.salesStrategy ?? undefined,
-        linguisticTraits: linguisticTraitsFromColumns(row),
+        linguisticTraits: linguisticTraitsFromColumns(
+            row as Parameters<typeof linguisticTraitsFromColumns>[0],
+        ),
     };
 }

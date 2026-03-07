@@ -8,6 +8,21 @@ import type {
 } from '../../domain/whatsapp-connection.types';
 import { WhatsAppConnectionStatus } from '@prisma/client';
 
+type WhatsAppConnectionRow = {
+    id: string;
+    tenantId: string;
+    phoneNumberId: string;
+    whatsAppBusinessAccountId: string;
+    accessToken: string;
+    connectionType: string;
+    phoneNumberMasked: string | null;
+    displayName: string | null;
+    isDefault: boolean;
+    status: string;
+    createdAt: Date;
+    updatedAt: Date;
+};
+
 @Injectable()
 export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRepository {
     constructor(private readonly prisma: PrismaService) {}
@@ -26,14 +41,14 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
                 status: data.status,
             },
         });
-        return this.toEntity(row);
+        return this.toEntity(row as WhatsAppConnectionRow);
     }
 
     async findById(id: string): Promise<WhatsAppConnectionEntity | null> {
         const row = await this.prisma.whatsAppConnection.findUnique({
             where: { id },
         });
-        return row ? this.toEntity(row) : null;
+        return row ? this.toEntity(row as WhatsAppConnectionRow) : null;
     }
 
     async findByTenantAndId(
@@ -43,7 +58,7 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
         const row = await this.prisma.whatsAppConnection.findFirst({
             where: { id, tenantId },
         });
-        return row ? this.toEntity(row) : null;
+        return row ? this.toEntity(row as WhatsAppConnectionRow) : null;
     }
 
     async findManyByTenantId(tenantId: string): Promise<WhatsAppConnectionEntity[]> {
@@ -51,21 +66,21 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
             where: { tenantId },
             orderBy: { createdAt: 'desc' },
         });
-        return rows.map(r => this.toEntity(r));
+        return rows.map((r: WhatsAppConnectionRow) => this.toEntity(r));
     }
 
     async findDefaultByTenantId(tenantId: string): Promise<WhatsAppConnectionEntity | null> {
         const row = await this.prisma.whatsAppConnection.findFirst({
             where: { tenantId, isDefault: true, status: WhatsAppConnectionStatus.connected },
         });
-        return row ? this.toEntity(row) : null;
+        return row ? this.toEntity(row as WhatsAppConnectionRow) : null;
     }
 
     async findByPhoneNumberId(phoneNumberId: string): Promise<WhatsAppConnectionEntity | null> {
         const row = await this.prisma.whatsAppConnection.findFirst({
             where: { phoneNumberId, status: WhatsAppConnectionStatus.connected },
         });
-        return row ? this.toEntity(row) : null;
+        return row ? this.toEntity(row as WhatsAppConnectionRow) : null;
     }
 
     async update(
@@ -80,7 +95,7 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
                 updatedAt: new Date(),
             },
         });
-        return this.toEntity(row);
+        return this.toEntity(row as WhatsAppConnectionRow);
     }
 
     async setDefault(tenantId: string, connectionId: string): Promise<void> {
@@ -102,20 +117,7 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
         });
     }
 
-    private toEntity(row: {
-        id: string;
-        tenantId: string;
-        phoneNumberId: string;
-        whatsAppBusinessAccountId: string;
-        accessToken: string;
-        connectionType: string;
-        phoneNumberMasked: string | null;
-        displayName: string | null;
-        isDefault: boolean;
-        status: string;
-        createdAt: Date;
-        updatedAt: Date;
-    }): WhatsAppConnectionEntity {
+    private toEntity(row: WhatsAppConnectionRow): WhatsAppConnectionEntity {
         return {
             id: row.id,
             tenantId: row.tenantId,
