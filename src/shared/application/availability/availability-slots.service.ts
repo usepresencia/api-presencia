@@ -1,0 +1,229 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { IProfessionalRepository } from '@/shared/model/repositories/professional.repository.interface';
+import type { IAppointmentRepository } from '@/shared/model/repositories/appointment.repository.interface';
+import type { IServiceRepository } from '@/shared/model/repositories/service.repository.interface';
+import { AppointmentStatus } from '@/shared/model/value-objects/appointment-status.vo';
+import {
+    APPOINTMENT_REPOSITORY,
+    PROFESSIONAL_REPOSITORY,
+    SERVICE_REPOSITORY,
+    CALENDAR_BLOCK_REPOSITORY,
+} from '@/shared/infrastructure/persistence/agenda-persistence.module';
+import type { ICalendarBlockRepository } from '@/shared/model/repositories/google-calendar.repository.interface';
+import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
+import {
+    mergeIntervals,
+    subtractIntervals,
+    generateStarts,
+    applyOverrunToWorkWindows,
+    minutesToIsoDate,
+    timeStringToMinutes,
+    DISPLAY_SLOT_MINUTES,
+    COMPUTE_GRANULARITY_MINUTES,
+    type IntervalMinutes,
+} from './availability-intervals';
+
+const DEFAULT_SERVICE_DURATION_MINUTES = 30;
+
+export interface AvailableSlotsResult {
+    standardStarts: string[];
+    quickFitStarts: string[];
+}
+
+@Injectable()
+export class AvailabilitySlotsService {
+    private readonly logger = new Logger(AvailabilitySlotsService.name);
+
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly config: ConfigService,
+        @Inject(PROFESSIONAL_REPOSITORY)
+        private readonly professionalRepo: IProfessionalRepository,
+        @Inject(APPOINTMENT_REPOSITORY)
+        private readonly appointmentRepo: IAppointmentRepository,
+        @Inject(SERVICE_REPOSITORY)
+        private readonly serviceRepo: IServiceRepository,
+        @Inject(CALENDAR_BLOCK_REPOSITORY)
+        private readonly calendarBlocks: ICalendarBlockRepository,
+    ) {}
+
+    /**
+     * Returns available slot start times for a professional on a given date.
+     * Uses interval-based logic: workWindows − busyWindows = freeWindows, then generateStarts.
+     */
+    async getAvailableSlots(
+        tenantId: string,
+        professionalProfileId: string,
+        date: string,
+        options?: { serviceId?: string },
+    ): Promise<AvailableSlotsResult> {
+        const profile = await this.professionalRepo.findById(professionalProfileId, {
+            includeServices: false,
+        });
+        if (!profile || profile.tenantId !== tenantId) {
+            return { standardStarts: [], quickFitStarts: [] };
+        }
+
+        const d = new Date(date + 'T12:00:00');
+        if (Number.isNaN(d.getTime())) return { standardStarts: [], quickFitStarts: [] };
+        const dayOfWeek = d.getDay();
+        const dayStart = new Date(date + 'T00:00:00');
+        const dayEnd = new Date(date + 'T23:59:59.999');
+        if (Number.isNaN(dayStart.getTime())) return { standardStarts: [], quickFitStarts: [] };
+
+        const availabilityRows = await this.prisma.professionalAvailability.findMany({
+            where: { professionalProfileId, dayOfWeek },
+        });
+        if (!availabilityRows.length) return { standardStarts: [], quickFitStarts: [] };
+
+        let durationMinutes = DEFAULT_SERVICE_DURATION_MINUTES;
+        if (options?.serviceId) {
+            const service = await this.serviceRepo.findByIdAndProfessionalId(
+                options.serviceId,
+                professionalProfileId,
+            );
+            if (service) durationMinutes = service.durationMinutes;
+        }
+
+        const workWindows = this.buildWorkWindows(availabilityRows, date);
+        const workWithOverrun =
+            profile.allowOverrun && durationMinutes > 0
+                ? applyOverrunToWorkWindows(workWindows, durationMinutes)
+                : workWindows;
+
+        const appointments = await this.appointmentRepo.findManyByProfessionalProfileId(
+            tenantId,
+            professionalProfileId,
+            { dateFrom: dayStart, dateTo: dayEnd },
+        );
+        const calendarBlocks = await this.calendarBlocks.listBlocksInRange(
+            tenantId,
+            professionalProfileId,
+            dayStart,
+            dayEnd,
+        );
+        const busyWindows = this.buildBusyWindows(appointments, calendarBlocks, date);
+        const freeWindows = subtractIntervals(workWithOverrun, busyWindows);
+
+        const standardStarts = generateStarts(freeWindows, durationMinutes, DISPLAY_SLOT_MINUTES);
+        const quickFitStarts = generateStarts(
+            freeWindows,
+            durationMinutes,
+            COMPUTE_GRANULARITY_MINUTES,
+        );
+
+        if (this.config.get<boolean>('DEBUG_AVAILABILITY')) {
+            this.logger.debug('[DEBUG_AVAILABILITY]', {
+                date,
+                dayOfWeek,
+                allowOverrun: profile.allowOverrun,
+                durationMinutes,
+                workWindows,
+                workWithOverrun,
+                busyWindows,
+                freeWindows,
+                standardStartsMinutes: standardStarts,
+                quickFitStartsMinutes: quickFitStarts,
+            });
+        }
+
+        return {
+            standardStarts: standardStarts.map(m => minutesToIsoDate(date, m)),
+            quickFitStarts: quickFitStarts.map(m => minutesToIsoDate(date, m)),
+        };
+    }
+
+    private buildWorkWindows(
+        rows: { startTime: string; endTime: string }[],
+        _dateStr: string,
+    ): IntervalMinutes[] {
+        const intervals: IntervalMinutes[] = rows.map(row => [
+            timeStringToMinutes(row.startTime),
+            timeStringToMinutes(row.endTime),
+        ]);
+        return mergeIntervals(intervals.sort((a, b) => a[0] - b[0]));
+    }
+
+    private buildBusyWindows(
+        appointments: {
+            dateTime: Date;
+            status: string;
+            serviceDurationSnapshot?: number | null;
+        }[],
+        calendarBlocks: { start: Date; end: Date }[],
+        dateStr: string,
+    ): IntervalMinutes[] {
+        const dayStartUtcMs = new Date(dateStr + 'T00:00:00.000Z').getTime();
+        const dayEndUtcMs = dayStartUtcMs + 24 * 60 * 60 * 1000 - 1;
+        const intervals: IntervalMinutes[] = [];
+        for (const a of appointments) {
+            if (a.status === AppointmentStatus.cancelled) continue;
+            const t = a.dateTime.getTime();
+            if (t < dayStartUtcMs || t > dayEndUtcMs) continue;
+            const startMin = (t - dayStartUtcMs) / (60 * 1000);
+            const duration = a.serviceDurationSnapshot ?? DEFAULT_SERVICE_DURATION_MINUTES;
+            intervals.push([startMin, startMin + duration]);
+        }
+        for (const block of calendarBlocks) {
+            const startMs = block.start.getTime();
+            const endMs = block.end.getTime();
+            if (endMs <= dayStartUtcMs || startMs >= dayEndUtcMs) continue;
+            const clampedStart = Math.max(startMs, dayStartUtcMs);
+            const clampedEnd = Math.min(endMs, dayEndUtcMs);
+            const startMin = (clampedStart - dayStartUtcMs) / (60 * 1000);
+            const endMin = (clampedEnd - dayStartUtcMs) / (60 * 1000);
+            intervals.push([startMin, endMin]);
+        }
+        return mergeIntervals(intervals);
+    }
+
+    /**
+     * Returns total available hours in the date range for the professional.
+     */
+    async getTotalHoursInRange(
+        tenantId: string,
+        professionalProfileId: string,
+        dateFrom: Date,
+        dateTo: Date,
+    ): Promise<number> {
+        const profile = await this.professionalRepo.findById(professionalProfileId, {
+            includeServices: false,
+        });
+        if (!profile || profile.tenantId !== tenantId) return 0;
+
+        const start = new Date(dateFrom);
+        start.setHours(0, 0, 0, 0);
+        const end = new Date(dateTo);
+        end.setHours(23, 59, 59, 999);
+        if (start.getTime() > end.getTime()) return 0;
+
+        const allRows = await this.prisma.professionalAvailability.findMany({
+            where: { professionalProfileId },
+        });
+        if (!allRows.length) return 0;
+
+        const rowsByDay = new Map<number, typeof allRows>();
+        for (const row of allRows) {
+            const list = rowsByDay.get(row.dayOfWeek) ?? [];
+            list.push(row);
+            rowsByDay.set(row.dayOfWeek, list);
+        }
+
+        let totalMinutes = 0;
+        const current = new Date(start);
+        while (current.getTime() <= end.getTime()) {
+            const dayOfWeek = current.getDay();
+            const dateStr = current.toISOString().slice(0, 10);
+            const rows = rowsByDay.get(dayOfWeek) ?? [];
+            for (const row of rows) {
+                const startDate = new Date(dateStr + 'T' + row.startTime);
+                const endDate = new Date(dateStr + 'T' + row.endTime);
+                if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) continue;
+                totalMinutes += (endDate.getTime() - startDate.getTime()) / (60 * 1000);
+            }
+            current.setDate(current.getDate() + 1);
+        }
+        return totalMinutes / 60;
+    }
+}

@@ -1,240 +1,832 @@
-@startuml AgendaFlow
+@startuml AgendaFlow Database Schema - Complete (Prisma + Presencia + CRM + Integrations)
 
-title AgendaFlow - Modelo de Domínio (Versão MVP v2)
+' ======================================================
+' STYLE
+' ======================================================
+!define PRIMARY_KEY <b><color:#FFD700>🔑</color></b>
+!define FOREIGN_KEY <color:#87CEEB>🔗</color>
 
-left to right direction
 skinparam linetype ortho
+skinparam backgroundColor #FEFEFE
+skinparam classBackgroundColor #F8F9FA
+skinparam classBorderColor #DEE2E6
+skinparam arrowColor #6C757D
+skinparam shadowing false
 
-'
-' ===================================
-' Monólito Modular: Pacotes (Bounded Contexts)
-' ===================================
+' ======================================================
+' ENUMS - Core
+' ======================================================
 
-package "Identity & Access" as Identity {
-    ' Interfaces (Capacidades)
-    interface ICliente {
-        +canCreateScheduling()
-        +canEvaluateService()
-        +canCancelService()
-    }
-
-    interface IProfissional {
-        +canReceiveScheduling()
-        +canCreateService()
-        +canSetAvailability()
-        +canConfirmAppointment()
-    }
-
-    ' Entidades de Usuário
-    class Usuario {
-        +id: UUID
-        +nome: string
-        +email: string
-        +telefone: string
-        +fotoPerfil: string
-        +status: ENUM{ Ativo, Suspenso, Pendente_Validacao }
-        +preferencias: string
-    }
-
-    class Credencial {
-        +id: UUID
-        +usuarioId: UUID
-        +hashSenha: string
-        +salt: string
-        +metodoAuth: ENUM{ password, oauth, google, facebook }
-        +ultimoLogin: datatime
-        +tentativasFalhas: int
-        +bloqueadoAte: datetime
-    }
-
-    class Cliente implements ICliente {
-        +id: UUID
-        +usuarioId: UUID
-        --
-        +canCreateScheduling()
-        +canEvaluateService()
-        +canCancelService()
-    }
-
-    class Profissional implements IProfissional {
-        +id: UUID
-        +usuarioId: UUID
-        +avaliacaoMedia: number
-        +especialidade: string
-        +descricao: string
-        --
-        +canReceiveScheduling()
-        +canCreateService()
-        +canSetAvailability()
-        +canConfirmAppointment()
-    }
+enum AppointmentStatus {
+  pending
+  confirmed
+  finalized
+  cancelled
 }
 
-package "Catálogo" as Catalog {
-    class Servico {
-        +id: UUID
-        +nome: string
-        +descricao: string
-        +duracao: int
-        +preco: decimal
-        '+categoria: CategoriaServico
-        --
-        +calculatePrice()
-    }
-
-    class CategoriaServico {
-        +id: UUID
-        +nome: string
-    }
-
-    class Midia {
-        +id: UUID
-        +url: string
-        +descricao: string
-    }
+enum PaymentMethod {
+  on_site
+  pix
+  card
 }
 
-package "Scheduling" as Scheduling {
-    ' Entidades de Localização (Com Herança)
-    ' Tornamos a classe base ABSTRATA e removemos o ENUM "tipo"
-    abstract class LocalAtendimento {
-        +id: UUID
-        ' +tipo: ENUM -> REMOVIDO (Redundante)
-        +localizacao: Localizacao
-        +telefone: string
-    }
-
-    class Estabelecimento extends LocalAtendimento {
-        +nome: string
-         +descricao: string
-    }
-
-    class Domicilio extends LocalAtendimento {
-    }
-
-    class Localizacao {
-        +rua: string
-        +bairro: string
-        +cidade: string
-        +estado: string
-        +latitude: float
-        +longitude: float
-    }
-
-    class Disponibilidade {
-        +id: UUID
-        +profissionalId: UUID
-        +dataInicio: datetime
-        +dataFim: datetime
-        +status: ENUM{ Livre, Reservado }
-    }
-
-    ' Agendamento é o "Aggregate Root"
-    class Agendamento {
-        +id: UUID
-        +dataHora: datetime
-        +status: ENUM{ Pendente, Confirmado, Concluido, Reagendado, Cancelado }
-        +recorrente: boolean
-        +compareceu: boolean
-        +motivoCancelamento: string?
-        +localAtendimentoId: UUID
-        --
-        +registerStatusChange()
-    }
+enum MembershipRole {
+  CLIENT
+  PROFESSIONAL
+  RECEPTION
+  ADMIN
 }
 
-package "Pedidos & Pagamentos" as Orders {
-    class Pedido {
-        +id: UUID
-        +dataCriacao: datetime
-        +clienteId: UUID
-        +profissionalId: UUID
-        +metodoPagamento: enum { Local }
-        +statusPagamento: ENUM{ Pendente, Pago, Cancelado}
-        +valorTotal: decimal
-    }
+enum PlatformRole {
+  SUPPORT
+  ADMIN
 }
 
-package "Notificações" as Notifications {
-    class Notificacao {
-        +id: UUID
-        +mensagem: string
-        +tipo: ENUM { Sistema, Lembrete, Status }
-        +canal: ENUM { InApp, Email, WhatsApp }
-        +statusEnvio: ENUM { ENVIADO, PENDENTE, AGENDADO }
-        +lida: boolean
-        +dataEnvio: datetime
-    }
+enum SubscriptionStatus {
+  trialing
+  active
+  past_due
+  canceled
+  expired
 }
 
-package "Feedbacks" as FeedbackBC {
-    class Feedback {
-        +id: UUID
-        +nota: int
-        +comentario: string
-        +data: datetime
-    }
+enum PlanCode {
+  essential
+  pro
+  studio
 }
 
-package "Shared" as Shared {
-    class DomainEvent <<abstract>> {
-        +name: string
-        +occurredOn: datetime
-    }
-    class OutboxMessage {
-        +id: UUID
-        +eventType: string
-        +payload: string
-        +status: ENUM { Pending, Sent, Failed }
-        +createdAt: datetime
-        +nextAttemptAt: datetime?
-        +attempts: int
-    }
+enum BillingProvider {
+  stripe
+  asaas
+  other
 }
 
-' ===================================
-' Dependências entre Módulos (alto nível)
-' ===================================
-Scheduling ..> Identity : referencia Cliente/Profissional
-Scheduling ..> Catalog : usa Servico
-Orders ..> Scheduling : cria a partir de Agendamento
-Orders ..> Identity : referencia Cliente/Profissional
-FeedbackBC ..> Scheduling : avalia Agendamento
-Notifications ..> Scheduling : alerta status/lembrança
-Notifications ..> Shared : consome Outbox
-Scheduling ..> Shared : publica DomainEvent
-Orders ..> Shared : publica DomainEvent
+enum PaymentStatus {
+  pending
+  paid
+  failed
+  refunded
+  voided
+}
 
-' Nota sobre Outbox
-note right of Shared
-Padrão Outbox para entrega confiável de eventos
-entre módulos dentro do monólito.
-end note
+' ======================================================
+' ENUMS - CRM / Presencia
+' ======================================================
 
-' ===================================
-' Relacionamentos de Domínio (detalhados)
-' ===================================
-Agendamento "1" --> "1" Cliente
-Agendamento "1" --> "1" Profissional
-Agendamento "1" --> "1" Servico
-Agendamento "1" --> "0..1" Pedido
-Agendamento "1" --> "0..1" Feedback
+enum ContactSource {
+  whatsapp
+  manual
+  import
+  app
+}
 
-Agendamento "1" --> "1" LocalAtendimento
+enum ContactStage {
+  new
+  engaged
+  customer
+  loyal
+  inactive
+}
 
-Disponibilidade "1" --> "0..1" Agendamento
+enum MessageSender {
+  client
+  presencia
+  professional
+}
 
-Usuario "1" --> "1" Credencial
-Usuario "1" --> "0..1" Cliente
-Usuario "1" --> "0..1" Profissional
-Usuario "1" --> "N" Notificacao
+enum MessageChannel {
+  whatsapp
+  app
+}
 
-Profissional "1" --> "N" Servico
-Profissional "1" --> "N" Disponibilidade
-Profissional "1" --> "N" LocalAtendimento
+enum ConversationFlow {
+  BOOKING
+  RESCHEDULE
+  CANCEL
+}
 
-LocalAtendimento "1" --> "1" Localizacao
+enum DomainEventType {
+  MESSAGE_INBOUND
+  MESSAGE_OUTBOUND_AI
+  MESSAGE_OUTBOUND_HUMAN
+  APPOINTMENT_CREATED
+  APPOINTMENT_CONFIRMED
+  APPOINTMENT_CANCELLED
+  APPOINTMENT_RESCHEDULED
+  APPOINTMENT_COMPLETED
+  APPOINTMENT_NO_SHOW
+  CONTACT_CREATED
+  CONTACT_STAGE_CHANGED
+  CONTACT_BLOCKED
+  FLOW_COMPLETED
+  FLOW_ABANDONED
+  TRIGGER_FIRED
+  TRIGGER_COMPLETED
+  TRIGGER_FAILED
+  TRIGGER_CANCELLED
+  TRIGGER_SKIPPED
+  TRIGGER_SUPPRESSED
+  TRIGGER_EXPIRED
+  NOTIFICATION_SENT
+  NOTIFICATION_DELIVERED
+  NOTIFICATION_READ
+  PROFESSIONAL_SIGNAL
+}
 
-Servico "1" --> "1" CategoriaServico
-Servico "1" --> "N" Midia
+enum EventSource {
+  WHATSAPP
+  APP
+  SYSTEM
+  PROFESSIONAL
+  PRESENCIA
+}
+
+enum TriggerType {
+  REMINDER_24H
+  REMINDER_2H
+  ACTIVE_CONFIRMATION
+  POST_VISIT_FEEDBACK
+  POST_VISIT_PRO_SIGNAL
+  REENGAGE_30D
+  FILL_GAP_OFFER
+  RECURRENCE_SUGGEST
+  WELCOME_SEQUENCE
+}
+
+enum TriggerStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+  CANCELLED
+  SKIPPED
+  SUPPRESSED
+  EXPIRED
+}
+
+enum NotificationChannel {
+  WHATSAPP
+  APP_PUSH
+  IN_APP
+  EMAIL
+}
+
+enum NotificationDeliveryStatus {
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum WhatsAppConnectionType {
+  coex
+  embedded_signup
+}
+
+enum WhatsAppConnectionStatus {
+  pending_verification
+  connected
+  disconnected
+  error
+}
+
+' ======================================================
+' CORE IDENTITY + ORG
+' ======================================================
+
+entity User {
+  PRIMARY_KEY id : String @cuid
+  --
+  firebaseUid : String @unique
+  name : String
+  email : String @unique
+  avatarUrl : String?
+  phone : String?
+  isFounder : Boolean
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+entity UserNotificationPreferences {
+  PRIMARY_KEY userId : String -> User.id
+  --
+  receiveRemindersOnConfirm : Boolean
+  receiveEventStatusNotifications : Boolean
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+entity Tenant {
+  PRIMARY_KEY id : String @cuid
+  --
+  name : String
+  slug : String? @unique
+  FOREIGN_KEY ownerUserId : String -> User.id
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+entity Membership {
+  PRIMARY_KEY tenantId : String
+  PRIMARY_KEY userId : String
+  --
+  FOREIGN_KEY tenantId -> Tenant.id
+  FOREIGN_KEY userId -> User.id
+  --
+  role : MembershipRole
+  isActive : Boolean
+  invitedAt : DateTime?
+  joinedAt : DateTime?
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+entity PlatformAccess {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY userId : String @unique -> User.id
+  FOREIGN_KEY grantedByUserId : String? -> User.id
+  --
+  role : PlatformRole
+  reason : String?
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+' ======================================================
+' CONTACTS (CRM)
+' ======================================================
+
+entity Contact {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY tenantId : String -> Tenant.id
+  --
+  name : String?
+  email : String?
+  normalizedEmail : String?
+  phoneE164 : String?
+  phoneHash : String?
+  avatarUrl : String?
+  --
+  source : ContactSource
+  stage : ContactStage
+  tags : String[]
+  --
+  isBlocked : Boolean
+  lastInboundAt : DateTime?
+  lastOutboundAt : DateTime?
+  lastMessageAt : DateTime?
+  deletedAt : DateTime?
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+entity ContactLink {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY tenantId : String -> Tenant.id
+  FOREIGN_KEY contactId : String -> Contact.id
+  FOREIGN_KEY userId : String -> User.id
+  --
+  linkedBy : String?
+  createdAt : DateTime
+}
+
+' ======================================================
+' PROFESSIONAL PROFILE + ADDRESS
+' ======================================================
+
+entity ProfessionalProfile {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY tenantId : String -> Tenant.id
+  FOREIGN_KEY userId : String -> User.id
+  --
+  displayName : String
+  photoUrl : String?
+  roleTitle : String?
+  bio : String?
+  --
+  isSponsor : Boolean
+  isHomeService : Boolean
+  isInPerson : Boolean
+  isVerified : Boolean
+  allowOverrun : Boolean
+  badgeText : String?
+  shareProfileUrl : String?
+  portfolioImageUrls : String
+  --
+  ratingAvg : Float
+  reviewCount : Int
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+entity Address {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY professionalProfileId : String -> ProfessionalProfile.id
+  --
+  label : String?
+  street : String
+  number : String?
+  complement : String?
+  neighborhood : String?
+  city : String
+  state : String
+  zipCode : String?
+  country : String
+  lat : Decimal?
+  lng : Decimal?
+  isPrimary : Boolean
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+' ======================================================
+' CATALOG + SCHEDULING
+' ======================================================
+
+entity Service {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY tenantId : String -> Tenant.id
+  FOREIGN_KEY professionalProfileId : String -> ProfessionalProfile.id
+  --
+  name : String
+  description : String?
+  durationMinutes : Int
+  price : Decimal
+  imageUrl : String?
+  isActive : Boolean
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+entity ProfessionalAvailability {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY professionalProfileId : String -> ProfessionalProfile.id
+  --
+  dayOfWeek : Int
+  startTime : String
+  endTime : String
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+entity Appointment {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY tenantId : String -> Tenant.id
+  FOREIGN_KEY contactId : String -> Contact.id
+  FOREIGN_KEY professionalProfileId : String -> ProfessionalProfile.id
+  FOREIGN_KEY serviceId : String? -> Service.id
+  --
+  dateTime : DateTime
+  status : AppointmentStatus
+  --
+  serviceNameSnapshot : String?
+  serviceDurationSnapshot : Int?
+  servicePriceSnapshot : Decimal?
+  professionalNameSnapshot : String?
+  totalPrice : Decimal?
+  paymentMethod : PaymentMethod?
+  addressSnapshot : String?
+  notes : String?
+  cancellationReason : String?
+  recurrenceRule : String?
+  recurrenceGroupId : String?
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+' ======================================================
+' REVIEWS + FAVORITES + NOTIFICATIONS
+' ======================================================
+
+entity Review {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY tenantId : String -> Tenant.id
+  FOREIGN_KEY appointmentId : String @unique -> Appointment.id
+  FOREIGN_KEY professionalProfileId : String -> ProfessionalProfile.id
+  FOREIGN_KEY contactId : String -> Contact.id
+  FOREIGN_KEY userId : String? -> User.id
+  --
+  rating : Int
+  comment : String?
+  likeCount : Int
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+entity Favorite {
+  PRIMARY_KEY userId : String
+  PRIMARY_KEY professionalProfileId : String
+  --
+  FOREIGN_KEY userId -> User.id
+  FOREIGN_KEY professionalProfileId -> ProfessionalProfile.id
+  --
+  createdAt : DateTime
+}
+
+entity Notification {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY userId : String -> User.id
+  FOREIGN_KEY tenantId : String? -> Tenant.id
+  --
+  title : String
+  description : String
+  dateDisplay : String?
+  thumbnailUrl : String?
+  createdAt : DateTime
+  readAt : DateTime?
+}
+
+' ======================================================
+' BILLING / ENTITLEMENT
+' ======================================================
+
+entity Subscription {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY tenantId : String @unique -> Tenant.id
+  --
+  status : SubscriptionStatus
+  plan : PlanCode
+  currentPeriodStart : DateTime?
+  currentPeriodEnd : DateTime?
+  gracePeriodEnd : DateTime?
+  cancelAtPeriodEnd : Boolean
+  provider : BillingProvider
+  providerCustomerId : String?
+  providerSubscriptionId : String?
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+entity Entitlement {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY tenantId : String @unique -> Tenant.id
+  --
+  isActive : Boolean
+  plan : PlanCode
+  features : String
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+entity Payment {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY tenantId : String -> Tenant.id
+  FOREIGN_KEY subscriptionId : String? -> Subscription.id
+  --
+  amount : Decimal
+  method : PaymentMethod
+  status : PaymentStatus
+  provider : BillingProvider
+  providerPaymentId : String?
+  paidAt : DateTime?
+  createdAt : DateTime
+}
+
+' ======================================================
+' PRESENCIA - CONVERSATION + MESSAGES
+' ======================================================
+
+entity Conversation {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY tenantId : String -> Tenant.id
+  FOREIGN_KEY contactId : String? -> Contact.id
+  --
+  clientIdentifier : String
+  channel : MessageChannel
+  autoReplyEnabled : Boolean
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+entity Message {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY conversationId : String -> Conversation.id
+  --
+  sender : MessageSender
+  channel : MessageChannel
+  contentText : String
+  contentImageUrl : String?
+  contentAudioUrl : String?
+  metadata : Json?
+  createdAt : DateTime
+}
+
+entity ConversationState {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY conversationId : String @unique -> Conversation.id
+  FOREIGN_KEY tenantId : String -> Tenant.id
+  --
+  lastIntent : String?
+  pendingFlow : ConversationFlow?
+  pendingData : Json?
+  unknownStreak : Int
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+' ======================================================
+' PRESENCIA - DOMAIN EVENTS + TRIGGERS + NOTIFICATIONS
+' ======================================================
+
+entity DomainEvent {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY tenantId : String -> Tenant.id
+  contactId : String?
+  conversationId : String?
+  appointmentId : String?
+  --
+  type : DomainEventType
+  occurredAt : DateTime
+  payload : Json
+  source : EventSource
+  correlationId : String?
+  causationId : String?
+  createdAt : DateTime
+}
+
+entity ContactBehaviorSnapshot {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY tenantId : String -> Tenant.id
+  FOREIGN_KEY contactId : String @unique -> Contact.id
+  --
+  totalAppointments : Int
+  completedCount : Int
+  cancelledCount : Int
+  noShowCount : Int
+  rescheduledCount : Int
+  confirmedOnTimeCount : Int
+  attendanceRate : Float
+  noShowRate : Float
+  rescheduleRate : Float
+  confirmationRate : Float
+  reliabilityScore : Float
+  avgResponseTimeMinutes : Float?
+  lastVisitAt : DateTime?
+  daysSinceLastVisit : Int?
+  isRecurrent : Boolean
+  avgDaysBetweenVisits : Float?
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+entity TriggerTask {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY tenantId : String -> Tenant.id
+  contactId : String?
+  conversationId : String?
+  appointmentId : String?
+  --
+  type : TriggerType
+  scheduledFor : DateTime
+  status : TriggerStatus
+  priority : Int
+  payload : Json?
+  idempotencyKey : String? @unique
+  attempts : Int
+  maxAttempts : Int
+  lastError : String?
+  causedByEventId : String?
+  correlationId : String?
+  executedAt : DateTime?
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+entity NotificationDelivery {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY tenantId : String -> Tenant.id
+  contactId : String?
+  userId : String?
+  --
+  channel : NotificationChannel
+  templateKey : String?
+  content : String
+  triggerTaskId : String?
+  status : NotificationDeliveryStatus
+  sentAt : DateTime
+  deliveredAt : DateTime?
+  readAt : DateTime?
+  failedReason : String?
+  cooldownGroup : String?
+  createdAt : DateTime
+}
+
+' ======================================================
+' ASSISTANT PROFILE (Presencia persona)
+' ======================================================
+
+entity AssistantProfile {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY tenantId : String -> Tenant.id
+  --
+  name : String
+  personaBackground : String
+  speakingStyle : String
+  principles : String[]
+  avoid : String[]
+  linguisticTraitsOpenings : String[]
+  linguisticTraitsFillers : String[]
+  linguisticTraitsEmpathyMarkers : String[]
+  linguisticTraitsClarificationTactics : String[]
+  salesStrategy : String?
+  tone : String?
+  isActive : Boolean
+  isDefault : Boolean
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+entity AssistantProfileIntentMode {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY assistantProfileId : String -> AssistantProfile.id
+  intentKey : String
+  value : String
+}
+
+entity AssistantProfileToneAdjustment {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY assistantProfileId : String -> AssistantProfile.id
+  intentKey : String
+  styleModifier : String?
+  temperature : Float?
+}
+
+' ======================================================
+' INTEGRATIONS
+' ======================================================
+
+entity WhatsAppConnection {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY tenantId : String -> Tenant.id
+  --
+  phoneNumberId : String
+  whatsAppBusinessAccountId : String
+  accessToken : String
+  connectionType : WhatsAppConnectionType
+  phoneNumberMasked : String?
+  displayName : String?
+  isDefault : Boolean
+  status : WhatsAppConnectionStatus
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+entity GoogleCalendarConnection {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY tenantId : String -> Tenant.id
+  FOREIGN_KEY professionalProfileId : String -> ProfessionalProfile.id
+  --
+  googleUserId : String
+  refreshToken : String
+  accessToken : String?
+  accessTokenExpiresAt : DateTime?
+  calendarId : String
+  watchChannelId : String?
+  watchResourceId : String?
+  watchExpiration : DateTime?
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+entity CalendarBlock {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY tenantId : String -> Tenant.id
+  FOREIGN_KEY professionalProfileId : String -> ProfessionalProfile.id
+  --
+  source : String
+  externalEventId : String
+  calendarId : String
+  start : DateTime
+  end : DateTime
+  --
+  createdAt : DateTime
+  updatedAt : DateTime
+}
+
+entity AutomationActivityEvent {
+  PRIMARY_KEY id : String @cuid
+  --
+  FOREIGN_KEY tenantId : String -> Tenant.id
+  FOREIGN_KEY professionalProfileId : String? -> ProfessionalProfile.id
+  --
+  occurredAt : DateTime
+  description : String
+  channel : String?
+  createdAt : DateTime
+}
+
+' ======================================================
+' RELATIONSHIPS
+' ======================================================
+
+User ||--o| UserNotificationPreferences : "preferences"
+User ||--o| PlatformAccess : "has platform access"
+User ||--o{ PlatformAccess : "grants access"
+User ||--o{ Membership : "memberships"
+User ||--o{ ContactLink : "links"
+Tenant ||--o{ Membership : "has users"
+User ||--o{ Tenant : "owns"
+Tenant ||--o{ Contact : "contacts"
+Tenant ||--o{ ContactLink : "contact links"
+Tenant ||--o{ Conversation : "conversations"
+Tenant ||--o{ AssistantProfile : "assistant profiles"
+Tenant ||--o{ WhatsAppConnection : "whatsapp"
+Tenant ||--o{ GoogleCalendarConnection : "google calendar"
+Tenant ||--o{ CalendarBlock : "calendar blocks"
+Tenant ||--o{ AutomationActivityEvent : "activity events"
+Tenant ||--o{ DomainEvent : "domain events"
+
+Contact ||--o{ ContactLink : "links"
+Contact ||--o{ Conversation : "conversations"
+Contact ||--o{ Appointment : "appointments"
+Contact ||--o{ Review : "reviews"
+Contact ||--o| ContactBehaviorSnapshot : "behavior"
+
+ProfessionalProfile ||--o{ Address : "addresses"
+ProfessionalProfile ||--o{ Service : "offers"
+ProfessionalProfile ||--o{ ProfessionalAvailability : "availability"
+ProfessionalProfile ||--o{ Appointment : "receives"
+ProfessionalProfile ||--o{ GoogleCalendarConnection : "calendar"
+ProfessionalProfile ||--o{ CalendarBlock : "blocks"
+ProfessionalProfile ||--o{ AutomationActivityEvent : "activity"
+Tenant ||--o{ ProfessionalProfile : "has professionals"
+User ||--o{ ProfessionalProfile : "profiles"
+
+Tenant ||--o{ Service : "catalog"
+Tenant ||--o{ Appointment : "appointments"
+Contact ||--o{ Appointment : "books"
+Service ||--o{ Appointment : "booked in"
+
+Conversation ||--o{ Message : "messages"
+Conversation ||--o| ConversationState : "state"
+
+Tenant ||--o{ Review : "reviews"
+Appointment ||--o| Review : "can have"
+ProfessionalProfile ||--o{ Review : "receives"
+Contact ||--o{ Review : "by contact"
+User ||--o{ Review : "optional user"
+
+User ||--o{ Favorite : "favorites"
+ProfessionalProfile ||--o{ Favorite : "favorited by"
+
+User ||--o{ Notification : "receives"
+Tenant ||--o{ Notification : "tenant notifications"
+
+Tenant ||--o| Subscription : "billing"
+Tenant ||--o| Entitlement : "entitlement"
+Subscription ||--o{ Payment : "payments"
+Tenant ||--o{ Payment : "payments"
+
+AssistantProfile ||--o{ AssistantProfileIntentMode : "intent modes"
+AssistantProfile ||--o{ AssistantProfileToneAdjustment : "tone adjustments"
+Tenant ||--o{ AssistantProfile : "profiles"
+
 @enduml

@@ -1,0 +1,41 @@
+FROM node:20-alpine AS deps
+WORKDIR /app
+
+RUN apk add --no-cache openssl ca-certificates
+
+COPY package*.json ./
+RUN npm ci
+
+FROM node:20-alpine AS builder
+WORKDIR /app
+
+RUN apk add --no-cache openssl ca-certificates
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+
+RUN npx prisma generate
+RUN npm run build
+RUN npm prune --omit=dev
+
+FROM node:20-alpine AS runner
+WORKDIR /app
+
+RUN apk add --no-cache openssl ca-certificates
+
+RUN addgroup -S nodejs && adduser -S nestjs -G nodejs
+
+ENV NODE_ENV=production
+ENV HOSTNAME=0.0.0.0
+ENV PORT=3333
+
+COPY --from=builder --chown=nestjs:nodejs /app/package.json /app/package-lock.json* ./
+COPY --from=builder --chown=nestjs:nodejs /app/node_modules ./node_modules
+COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
+COPY --from=builder --chown=nestjs:nodejs /app/prisma ./prisma
+
+USER nestjs
+
+EXPOSE 3333
+
+CMD ["node", "dist/main.js"]

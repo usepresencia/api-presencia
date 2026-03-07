@@ -1,0 +1,4 @@
+-- AlterEnum
+ALTER TYPE "TriggerStatus" ADD VALUE 'SKIPPED';
+ALTER TYPE "TriggerStatus" ADD VALUE 'SUPPRESSED';
+ALTER TYPE "TriggerStatus" ADD VALUE 'EXPIRED';
