@@ -6,6 +6,25 @@ import type { AppointmentStatusType } from '@/shared/model/value-objects/appoint
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { STATUS_MAP } from '@/shared/infrastructure/persistence/appointment-status.mapper';
 
+type AppointmentRow = {
+    id: string;
+    tenantId: string;
+    contactId: string;
+    professionalProfileId: string;
+    serviceId: string | null;
+    dateTime: Date;
+    status: string;
+    totalPrice: unknown;
+    paymentMethod: string | null;
+    addressSnapshot: string | null;
+    notes: string | null;
+    cancellationReason: string | null;
+    serviceDurationSnapshot?: number | null;
+    servicePriceSnapshot?: unknown;
+    serviceNameSnapshot?: string | null;
+    professionalNameSnapshot?: string | null;
+};
+
 @Injectable()
 export class AppointmentPrismaRepository implements IAppointmentRepository {
     constructor(private readonly prisma: PrismaService) {}
@@ -16,7 +35,7 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
             include: { professionalProfile: true, service: true },
         });
         if (!apt) return null;
-        return this.toEntity(apt);
+        return this.toEntity(apt as AppointmentRow);
     }
 
     async findNextByContactId(contactId: string): Promise<AppointmentEntity | null> {
@@ -30,7 +49,7 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
             include: { professionalProfile: true, service: true },
         });
         if (!apt) return null;
-        return this.toEntity(apt);
+        return this.toEntity(apt as AppointmentRow);
     }
 
     async findManyByContactIdAndStatus(
@@ -42,7 +61,7 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
             orderBy: { dateTime: 'desc' },
             include: { professionalProfile: true, service: true },
         });
-        return list.map(a => this.toEntity(a));
+        return list.map((a: AppointmentRow) => this.toEntity(a));
     }
 
     async findManyByProfessionalProfileId(
@@ -71,7 +90,7 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
             orderBy: { dateTime: 'desc' },
             include: { professionalProfile: true, service: true, contact: true },
         });
-        return list.map(a => this.toEntity(a));
+        return list.map((a: AppointmentRow) => this.toEntity(a));
     }
 
     async getCountsByProfessionalProfileId(
@@ -129,7 +148,7 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
             include: { professionalProfile: true, service: true, contact: true },
         });
         if (!apt) return null;
-        return this.toEntity(apt);
+        return this.toEntity(apt as AppointmentRow);
     }
 
     async findByIdAndProfessionalProfileId(
@@ -142,7 +161,7 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
             include: { professionalProfile: true, service: true, contact: true },
         });
         if (!apt) return null;
-        return this.toEntity(apt);
+        return this.toEntity(apt as AppointmentRow);
     }
 
     async save(entity: AppointmentEntity): Promise<string> {
@@ -188,24 +207,7 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
         });
     }
 
-    private toEntity(a: {
-        id: string;
-        tenantId: string;
-        contactId: string;
-        professionalProfileId: string;
-        serviceId: string | null;
-        dateTime: Date;
-        status: string;
-        totalPrice: unknown;
-        paymentMethod: string | null;
-        addressSnapshot: string | null;
-        notes: string | null;
-        cancellationReason: string | null;
-        serviceDurationSnapshot?: number | null;
-        servicePriceSnapshot?: unknown;
-        serviceNameSnapshot?: string | null;
-        professionalNameSnapshot?: string | null;
-    }): AppointmentEntity {
+    private toEntity(a: AppointmentRow): AppointmentEntity {
         return AppointmentEntity.fromPersistence({
             id: a.id,
             tenantId: a.tenantId,

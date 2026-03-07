@@ -55,6 +55,23 @@ export interface UpdateContactDto {
     email?: string;
 }
 
+type ContactListItemRow = {
+    id: string;
+    name: string | null;
+    email: string | null;
+    phoneE164: string | null;
+    avatarUrl: string | null;
+    source: string;
+    stage: string;
+    tags: string[];
+    isBlocked: boolean;
+    lastMessageAt: Date | null;
+    conversations: Array<{
+        id: string;
+        messages: Array<{ contentText: string }>;
+    }>;
+};
+
 @Injectable()
 export class ProfessionalContactsService {
     constructor(private readonly prisma: PrismaService) {}
@@ -96,7 +113,7 @@ export class ProfessionalContactsService {
             include: contactInclude,
         });
 
-        return contacts.slice(0, limit).map(c => this.toListItem(c));
+        return contacts.slice(0, limit).map((c: ContactListItemRow) => this.toListItem(c));
     }
 
     /**
@@ -147,7 +164,7 @@ export class ProfessionalContactsService {
             include: contactInclude,
         });
 
-        return this.toListItem(updated);
+        return this.toListItem(updated as ContactListItemRow);
     }
 
     async create(tenantId: string, dto: CreateContactDto): Promise<ContactListItemDto> {
@@ -177,7 +194,7 @@ export class ProfessionalContactsService {
                     },
                     include: contactInclude,
                 });
-                return this.toListItem(restored);
+                return this.toListItem(restored as ContactListItemRow);
             }
         }
 
@@ -194,7 +211,7 @@ export class ProfessionalContactsService {
             },
             include: contactInclude,
         });
-        return this.toListItem(created);
+        return this.toListItem(created as ContactListItemRow);
     }
 
     async delete(tenantId: string, contactId: string): Promise<void> {
@@ -210,22 +227,7 @@ export class ProfessionalContactsService {
         });
     }
 
-    private toListItem(c: {
-        id: string;
-        name: string | null;
-        email: string | null;
-        phoneE164: string | null;
-        avatarUrl: string | null;
-        source: string;
-        stage: string;
-        tags: string[];
-        isBlocked: boolean;
-        lastMessageAt: Date | null;
-        conversations: Array<{
-            id: string;
-            messages: Array<{ contentText: string }>;
-        }>;
-    }): ContactListItemDto {
+    private toListItem(c: ContactListItemRow): ContactListItemDto {
         const conv = c.conversations[0];
         const lastMsg = conv?.messages[0];
         const preview =

@@ -32,6 +32,6 @@ export class GetPresenciaLevelPrismaAdapter implements IGetPresenciaLevelPort {
             return override;
         }
 
-        return PLAN_TO_LEVEL[entitlement.plan];
+        return PLAN_TO_LEVEL[entitlement.plan as keyof typeof PLAN_TO_LEVEL];
     }
 }

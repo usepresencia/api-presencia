@@ -68,10 +68,16 @@ export function toAssistantProfileDto(row: AssistantProfileWithRelations): Assis
         speakingStyle: row.speakingStyle,
         principles: row.principles ?? [],
         avoid: row.avoid ?? [],
-        intentModes: buildIntentModesMap(row.intentModes),
-        toneAdjustmentsByIntent: buildToneAdjustmentsMap(row.toneAdjustments),
+        intentModes: buildIntentModesMap(row.intentModes as { intentKey: string; value: string }[]),
+        toneAdjustmentsByIntent: buildToneAdjustmentsMap(
+            row.toneAdjustments as {
+                intentKey: string;
+                styleModifier: string | null;
+                temperature: number | null;
+            }[],
+        ),
         salesStrategy: row.salesStrategy ?? undefined,
-        linguisticTraits: linguisticTraitsFromColumns(row),
+        linguisticTraits: linguisticTraitsFromColumns(row as AssistantProfile),
         tone: normalizeTone(row.tone),
         isActive: row.isActive,
     };

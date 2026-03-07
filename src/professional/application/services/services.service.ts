@@ -33,6 +33,20 @@ export interface UpdateServiceDto {
     isActive?: boolean;
 }
 
+type ServiceRow = {
+    id: string;
+    tenantId: string;
+    professionalProfileId: string;
+    name: string;
+    description: string | null;
+    durationMinutes: number;
+    price: { toNumber?: () => number } | number;
+    imageUrl: string | null;
+    isActive: boolean;
+    createdAt: Date;
+    updatedAt: Date;
+};
+
 @Injectable()
 export class ProfessionalServicesService {
     constructor(
@@ -53,7 +67,7 @@ export class ProfessionalServicesService {
             where,
             orderBy: { name: 'asc' },
         });
-        return list.map(s => this.toResponse(s));
+        return list.map((s: ServiceRow) => this.toResponse(s));
     }
 
     async createService(
@@ -72,7 +86,7 @@ export class ProfessionalServicesService {
                 imageUrl: dto.imageUrl ?? null,
             },
         });
-        return this.toResponse(created);
+        return this.toResponse(created as ServiceRow);
     }
 
     async updateService(
@@ -99,7 +113,7 @@ export class ProfessionalServicesService {
             data: {
                 ...(dto.name !== undefined && { name: dto.name.trim() }),
                 ...(dto.description !== undefined && {
-                    description: dto.description?.trim() ?? null,
+                    description: (dto.description?.trim() ?? null) as string | null,
                 }),
                 ...(dto.durationMinutes !== undefined && { durationMinutes: dto.durationMinutes }),
                 ...(dto.price !== undefined && { price: dto.price }),
@@ -107,7 +121,7 @@ export class ProfessionalServicesService {
                 ...(dto.isActive !== undefined && { isActive: dto.isActive }),
             },
         });
-        return this.toResponse(updated);
+        return this.toResponse(updated as ServiceRow);
     }
 
     async deleteService(
@@ -145,19 +159,7 @@ export class ProfessionalServicesService {
         });
     }
 
-    private toResponse(s: {
-        id: string;
-        tenantId: string;
-        professionalProfileId: string;
-        name: string;
-        description: string | null;
-        durationMinutes: number;
-        price: { toNumber?: () => number } | number;
-        imageUrl: string | null;
-        isActive: boolean;
-        createdAt: Date;
-        updatedAt: Date;
-    }): ServiceResponse {
+    private toResponse(s: ServiceRow): ServiceResponse {
         return {
             id: s.id,
             tenantId: s.tenantId,

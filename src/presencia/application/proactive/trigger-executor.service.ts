@@ -22,6 +22,18 @@ function getExpiryToleranceMinutes(type: string): number {
 
 type SkipReason = 'already_confirmed' | 'already_responded' | 'already_attended' | 'flow_evolved';
 
+type TriggerTaskRow = {
+    id: string;
+    tenantId: string;
+    contactId: string | null;
+    appointmentId: string | null;
+    type: string;
+    scheduledFor: Date;
+    payload: unknown;
+    attempts: number;
+    maxAttempts: number;
+};
+
 @Injectable()
 export class TriggerExecutorService {
     private readonly logger = new Logger(TriggerExecutorService.name);
@@ -49,7 +61,7 @@ export class TriggerExecutorService {
             });
 
             for (const task of tasks) {
-                await this.executeTask(task);
+                await this.executeTask(task as TriggerTaskRow);
             }
         } catch (error) {
             this.logger.error(

@@ -110,7 +110,7 @@ export class ContactLinkerService {
             where: { userId },
             select: { tenantId: true },
         });
-        const linkedTenantIds = new Set(existingLinks.map(l => l.tenantId));
+        const linkedTenantIds = new Set(existingLinks.map(l => l.tenantId) as Iterable<string>);
 
         for (const [key, { contactId, linkedBy }] of toLink) {
             const tenantId = key.split(':')[0];

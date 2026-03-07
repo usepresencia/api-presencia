@@ -12,21 +12,23 @@ export class ServicePrismaRepository implements IServiceRepository {
             where: { id },
         });
         if (!service) return null;
+        type ServiceRow = Parameters<typeof ServiceEntity.fromPersistence>[0];
         return ServiceEntity.fromPersistence({
             ...service,
             price: Number(service.price),
-        });
+        } as ServiceRow);
     }
 
     async findManyByTenantId(tenantId: string): Promise<ServiceEntity[]> {
         const list = await this.prisma.service.findMany({
             where: { tenantId, isActive: true },
         });
+        type ServiceRow = Parameters<typeof ServiceEntity.fromPersistence>[0];
         return list.map(s =>
             ServiceEntity.fromPersistence({
                 ...s,
                 price: Number(s.price),
-            }),
+            } as ServiceRow),
         );
     }
 
@@ -34,11 +36,12 @@ export class ServicePrismaRepository implements IServiceRepository {
         const list = await this.prisma.service.findMany({
             where: { professionalProfileId },
         });
+        type ServiceRow = Parameters<typeof ServiceEntity.fromPersistence>[0];
         return list.map(s =>
             ServiceEntity.fromPersistence({
                 ...s,
                 price: Number(s.price),
-            }),
+            } as ServiceRow),
         );
     }
 
@@ -50,10 +53,11 @@ export class ServicePrismaRepository implements IServiceRepository {
             where: { id, professionalProfileId },
         });
         if (!service) return null;
+        type ServiceRow = Parameters<typeof ServiceEntity.fromPersistence>[0];
         return ServiceEntity.fromPersistence({
             ...service,
             price: Number(service.price),
-        });
+        } as ServiceRow);
     }
 
     async save(entity: ServiceEntity): Promise<void> {

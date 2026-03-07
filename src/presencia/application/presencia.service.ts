@@ -136,7 +136,7 @@ export class PresenciaService {
                 select: { reliabilityScore: true },
             });
             if (snapshot) {
-                behaviorPolicy = deriveBehaviorPolicy(snapshot.reliabilityScore);
+                behaviorPolicy = deriveBehaviorPolicy(snapshot.reliabilityScore as number);
             }
         }
 

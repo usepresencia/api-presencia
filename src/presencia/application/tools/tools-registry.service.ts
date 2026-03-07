@@ -543,14 +543,14 @@ export class ToolsRegistryService {
         await this.reviewRepo.save(review);
 
         const reviews = await this.reviewRepo.findManyByProfessionalProfileId(
-            appointment.professionalProfileId,
+            appointment.professionalProfileId as string,
             10000,
         );
         const ratingAvg =
             reviews.length > 0 ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length : 0;
         await this.professionalRepo.updateRating(
-            appointment.professionalProfileId,
-            ratingAvg,
+            appointment.professionalProfileId as string,
+            ratingAvg as number,
             reviews.length,
         );
 

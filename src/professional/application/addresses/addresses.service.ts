@@ -50,6 +50,25 @@ export interface UpdateAddressDto {
     isPrimary?: boolean;
 }
 
+type AddressRow = {
+    id: string;
+    professionalProfileId: string;
+    label: string | null;
+    street: string;
+    number: string | null;
+    complement: string | null;
+    neighborhood: string | null;
+    city: string;
+    state: string;
+    zipCode: string | null;
+    country: string;
+    lat: { toNumber?: () => number } | number | null;
+    lng: { toNumber?: () => number } | number | null;
+    isPrimary: boolean;
+    createdAt: Date;
+    updatedAt: Date;
+};
+
 @Injectable()
 export class ProfessionalAddressesService {
     constructor(private readonly prisma: PrismaService) {}
@@ -59,7 +78,7 @@ export class ProfessionalAddressesService {
             where: { professionalProfileId },
             orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
         });
-        return list.map(a => this.toResponse(a));
+        return list.map((a: AddressRow) => this.toResponse(a));
     }
 
     async createAddress(
@@ -90,7 +109,7 @@ export class ProfessionalAddressesService {
                 isPrimary,
             },
         });
-        return this.toResponse(created);
+        return this.toResponse(created as AddressRow);
     }
 
     async updateAddress(
@@ -129,7 +148,7 @@ export class ProfessionalAddressesService {
                 ...(dto.isPrimary !== undefined && { isPrimary: dto.isPrimary }),
             },
         });
-        return this.toResponse(updated);
+        return this.toResponse(updated as AddressRow);
     }
 
     async deleteAddress(professionalProfileId: string, addressId: string): Promise<void> {
@@ -142,24 +161,7 @@ export class ProfessionalAddressesService {
         await this.prisma.address.delete({ where: { id: addressId } });
     }
 
-    private toResponse(a: {
-        id: string;
-        professionalProfileId: string;
-        label: string | null;
-        street: string;
-        number: string | null;
-        complement: string | null;
-        neighborhood: string | null;
-        city: string;
-        state: string;
-        zipCode: string | null;
-        country: string;
-        lat: { toNumber?: () => number } | number | null;
-        lng: { toNumber?: () => number } | number | null;
-        isPrimary: boolean;
-        createdAt: Date;
-        updatedAt: Date;
-    }): AddressResponse {
+    private toResponse(a: AddressRow): AddressResponse {
         return {
             id: a.id,
             professionalProfileId: a.professionalProfileId,

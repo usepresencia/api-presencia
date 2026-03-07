@@ -20,6 +20,6 @@ export class CreateContactDto {
     tags?: string[];
 
     @IsOptional()
-    @IsEnum(ContactStage)
+    @IsEnum(ContactStage as object)
     stage?: ContactStage;
 }

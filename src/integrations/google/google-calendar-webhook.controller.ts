@@ -1,14 +1,14 @@
-import { Controller, Headers, Post } from '@nestjs/common';
+import { Controller, Headers, Inject, Post } from '@nestjs/common';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import {
     CALENDAR_BLOCK_REPOSITORY,
     GOOGLE_CALENDAR_CONNECTION_REPOSITORY,
 } from '@/shared/infrastructure/persistence/agenda-persistence.module';
 import type {
+    GoogleCalendarConnection,
     ICalendarBlockRepository,
     IGoogleCalendarConnectionRepository,
 } from '@/shared/model/repositories/google-calendar.repository.interface';
-import { Inject } from '@nestjs/common';
 import { GoogleCalendarService } from '@/integrations/google/google-calendar.service';
 
 @Controller('webhook/google/calendar')
@@ -39,14 +39,15 @@ export class GoogleCalendarWebhookController {
         });
         if (!connection) return;
 
+        const conn = connection as GoogleCalendarConnection;
         const now = new Date();
         const timeMin = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
         const timeMax = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
 
-        const accessToken = await this.googleCalendar.ensureAccessToken(connection);
+        const accessToken = await this.googleCalendar.ensureAccessToken(conn);
 
         const eventsRes = await fetch(
-            `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(connection.calendarId)}/events?timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}&singleEvents=true`,
+            `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(conn.calendarId)}/events?timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}&singleEvents=true`,
             {
                 method: 'GET',
                 headers: {
