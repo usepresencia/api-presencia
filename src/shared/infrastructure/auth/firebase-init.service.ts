@@ -11,7 +11,7 @@ const PEM_END = '-----END PRIVATE KEY-----';
  * - Se a chave estiver em linha única, quebra o corpo base64 em linhas de 64 caracteres.
  */
 function normalizePrivateKeyPem(raw: string): string {
-    let key = raw.replace(/\\n/g, '\n').trim();
+    const key = raw.replace(/\\n/g, '\n').trim();
     if (key.includes('\n')) return key;
 
     const beginIdx = key.indexOf(PEM_BEGIN);
