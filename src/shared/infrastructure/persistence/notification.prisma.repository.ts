@@ -19,13 +19,14 @@ export class NotificationPrismaRepository implements INotificationRepository {
             orderBy: { createdAt: 'desc' },
             take,
         });
+        type NotificationRow = Parameters<typeof NotificationEntity.fromPersistence>[0];
         return list.map(n =>
             NotificationEntity.fromPersistence({
                 ...n,
                 dateDisplay: n.dateDisplay ?? null,
                 thumbnailUrl: n.thumbnailUrl ?? null,
                 readAt: n.readAt ?? null,
-            }),
+            } as NotificationRow),
         );
     }
 

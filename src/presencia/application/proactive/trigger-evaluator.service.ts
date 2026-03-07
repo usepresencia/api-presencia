@@ -76,7 +76,7 @@ export class TriggerEvaluationListener {
 
         let allowReminders = true;
         if (userId) {
-            const prefs = await this.userPrefsRepo.findByUserId(userId);
+            const prefs = await this.userPrefsRepo.findByUserId(userId as string);
             allowReminders = prefs?.receiveRemindersOnConfirm ?? true;
         }
 
@@ -279,7 +279,7 @@ export class TriggerEvaluationListener {
         const userId = appointment?.professionalProfile?.userId;
         let allowReminders = true;
         if (userId) {
-            const prefs = await this.userPrefsRepo.findByUserId(userId);
+            const prefs = await this.userPrefsRepo.findByUserId(userId as string);
             allowReminders = prefs?.receiveRemindersOnConfirm ?? true;
         }
 

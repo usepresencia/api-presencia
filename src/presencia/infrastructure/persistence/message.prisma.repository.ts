@@ -3,12 +3,25 @@ import { PrismaService } from '@/shared/infrastructure/persistence/prisma.servic
 import type { IMessageRepository } from '../../domain/message.repository.interface';
 import type { Message, MessageInput } from '../../domain/conversation.types';
 
+type MessageRow = {
+    id: string;
+    conversationId: string;
+    sender: string;
+    channel: string;
+    contentText: string;
+    contentImageUrl: string | null;
+    contentAudioUrl: string | null;
+    metadata: unknown;
+    createdAt: Date;
+};
+
 @Injectable()
 export class MessagePrismaRepository implements IMessageRepository {
     constructor(private readonly prisma: PrismaService) {}
 
     /** @param conversationId - Conversation id. @param input - Sender, channel, content. @returns Created message. */
     async create(conversationId: string, input: MessageInput): Promise<Message> {
+        const metadataValue: unknown = input.metadata ?? undefined;
         const created = await this.prisma.message.create({
             data: {
                 conversationId,
@@ -17,12 +30,10 @@ export class MessagePrismaRepository implements IMessageRepository {
                 contentText: input.contentText,
                 contentImageUrl: input.contentImageUrl ?? undefined,
                 contentAudioUrl: input.contentAudioUrl ?? undefined,
-                metadata: (input.metadata ?? undefined) as
-                    | import('@prisma/client').Prisma.InputJsonValue
-                    | undefined,
+                metadata: metadataValue as object | undefined,
             },
         });
-        return this.toMessage(created);
+        return this.toMessage(created as MessageRow);
     }
 
     /** @param conversationId - Conversation id. @param options - limit, optional before cursor. @returns Messages (oldest first in result). */
@@ -38,7 +49,7 @@ export class MessagePrismaRepository implements IMessageRepository {
             take: limit,
             ...(cursor && { cursor, skip: 1 }),
         });
-        return list.reverse().map(m => this.toMessage(m));
+        return list.reverse().map((m: MessageRow) => this.toMessage(m));
     }
 
     /** @param conversationId - Conversation id. @returns Truncated contentText of last message or null. */
@@ -63,17 +74,7 @@ export class MessagePrismaRepository implements IMessageRepository {
         };
     }
 
-    private toMessage(m: {
-        id: string;
-        conversationId: string;
-        sender: string;
-        channel: string;
-        contentText: string;
-        contentImageUrl: string | null;
-        contentAudioUrl: string | null;
-        metadata: unknown;
-        createdAt: Date;
-    }): Message {
+    private toMessage(m: MessageRow): Message {
         return {
             id: m.id,
             conversationId: m.conversationId,

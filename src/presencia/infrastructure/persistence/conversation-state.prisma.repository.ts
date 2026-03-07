@@ -5,6 +5,18 @@ import type {
     IConversationStateRepository,
 } from '../../domain/conversation-state.types';
 
+type ConversationStateRow = {
+    id: string;
+    conversationId: string;
+    tenantId: string;
+    lastIntent: string | null;
+    pendingFlow: string | null;
+    pendingData: unknown;
+    unknownStreak: number;
+    createdAt: Date;
+    updatedAt: Date;
+};
+
 @Injectable()
 export class ConversationStatePrismaRepository implements IConversationStateRepository {
     constructor(private readonly prisma: PrismaService) {}
@@ -14,7 +26,7 @@ export class ConversationStatePrismaRepository implements IConversationStateRepo
             where: { conversationId },
         });
         if (!row) return null;
-        return this.toDomain(row);
+        return this.toDomain(row as ConversationStateRow);
     }
 
     async upsert(
@@ -43,20 +55,10 @@ export class ConversationStatePrismaRepository implements IConversationStateRepo
                 ...(data.unknownStreak !== undefined ? { unknownStreak: data.unknownStreak } : {}),
             },
         });
-        return this.toDomain(row);
+        return this.toDomain(row as ConversationStateRow);
     }
 
-    private toDomain(row: {
-        id: string;
-        conversationId: string;
-        tenantId: string;
-        lastIntent: string | null;
-        pendingFlow: string | null;
-        pendingData: unknown;
-        unknownStreak: number;
-        createdAt: Date;
-        updatedAt: Date;
-    }): ConversationState {
+    private toDomain(row: ConversationStateRow): ConversationState {
         return {
             id: row.id,
             conversationId: row.conversationId,

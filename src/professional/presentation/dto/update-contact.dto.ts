@@ -3,7 +3,7 @@ import { ContactStage } from '@prisma/client';
 
 export class UpdateContactDto {
     @IsOptional()
-    @IsEnum(ContactStage)
+    @IsEnum(ContactStage as object)
     stage?: ContactStage;
 
     @IsOptional()

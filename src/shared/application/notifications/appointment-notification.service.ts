@@ -40,7 +40,7 @@ export class AppointmentNotificationService {
         const userId = appointment.professionalProfile.userId;
         if (!userId) return;
 
-        const prefs = await this.userPrefsRepo.findByUserId(userId);
+        const prefs = await this.userPrefsRepo.findByUserId(userId as string);
         const enabled = prefs?.receiveEventStatusNotifications ?? true;
         if (!enabled) return;
 

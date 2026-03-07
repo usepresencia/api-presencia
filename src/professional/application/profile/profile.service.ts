@@ -79,7 +79,7 @@ export class ProfessionalProfileService {
             where: { id: profile.userId },
             select: { phone: true },
         });
-        return this.entityToResponse(profile, user?.phone ?? null);
+        return this.entityToResponse(profile, (user?.phone ?? null) as string | null);
     }
 
     async updateMyProfile(
@@ -115,7 +115,7 @@ export class ProfessionalProfileService {
             where: { id: updated.userId },
             select: { phone: true },
         });
-        return this.entityToResponse(updated, user?.phone ?? null);
+        return this.entityToResponse(updated, (user?.phone ?? null) as string | null);
     }
 
     async createMyProfile(
@@ -143,7 +143,7 @@ export class ProfessionalProfileService {
             where: { id: profile.userId },
             select: { phone: true },
         });
-        return this.entityToResponse(profile, user?.phone ?? null);
+        return this.entityToResponse(profile, (user?.phone ?? null) as string | null);
     }
 
     private entityToResponse(

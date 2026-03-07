@@ -232,7 +232,9 @@ export class ProfessionalAppointmentsService {
                       select: { id: true, name: true },
                   })
                 : [];
-        const contactMap = new Map(contacts.map(c => [c.id, c.name ?? 'Cliente']));
+        const contactMap = new Map(
+            contacts.map(c => [c.id, c.name ?? 'Cliente']) as Iterable<readonly [string, string]>,
+        );
         const serviceMap = new Map<string, string>();
         for (const id of serviceIds) {
             const s = await this.serviceRepo.findById(id);
@@ -314,7 +316,9 @@ export class ProfessionalAppointmentsService {
                       select: { id: true, name: true },
                   })
                 : [];
-        const contactMap = new Map(contacts.map(c => [c.id, c.name ?? 'Cliente']));
+        const contactMap = new Map(
+            contacts.map(c => [c.id, c.name ?? 'Cliente']) as Iterable<readonly [string, string]>,
+        );
         const serviceMap = new Map<string, string>();
         for (const id of serviceIds) {
             const s = await this.serviceRepo.findById(id);
@@ -426,7 +430,9 @@ export class ProfessionalAppointmentsService {
                       select: { id: true, name: true },
                   })
                 : [];
-        const contactMap = new Map(contacts.map(c => [c.id, c.name ?? 'Cliente']));
+        const contactMap = new Map(
+            contacts.map(c => [c.id, c.name ?? 'Cliente']) as Iterable<readonly [string, string]>,
+        );
         const serviceMap = new Map<string, string>();
         for (const id of serviceIds) {
             const s = await this.serviceRepo.findById(id);
@@ -490,7 +496,9 @@ export class ProfessionalAppointmentsService {
                       select: { id: true, name: true },
                   })
                 : [];
-        const contactMap = new Map(contacts.map(c => [c.id, c.name ?? 'Cliente']));
+        const contactMap = new Map(
+            contacts.map(c => [c.id, c.name ?? 'Cliente']) as Iterable<readonly [string, string]>,
+        );
         const serviceMap = new Map<string, string>();
         for (const id of serviceIds) {
             const s = await this.serviceRepo.findById(id);
@@ -672,7 +680,7 @@ export class ProfessionalAppointmentsService {
         const idsWithSignal = new Set(
             appointmentIdsWithSignal
                 .map(e => e.appointmentId)
-                .filter((id): id is string => id != null),
+                .filter((id): id is string => id != null) as Iterable<string>,
         );
 
         const appointments = await this.prisma.appointment.findMany({

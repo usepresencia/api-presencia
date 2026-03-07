@@ -20,7 +20,8 @@ export class UsersService {
         const user = await this.prisma.user.findUniqueOrThrow({
             where: { id: userId },
         });
-        return this.auth.toUserProfile(user);
+        type UserRow = Parameters<AuthService['toUserProfile']>[0];
+        return this.auth.toUserProfile(user as UserRow);
     }
 
     async updateProfile(userId: string, data: UpdateUserDto): Promise<UserProfileDto> {
@@ -29,7 +30,8 @@ export class UsersService {
             data,
         });
 
-        return this.auth.toUserProfile(user);
+        type UserRow = Parameters<AuthService['toUserProfile']>[0];
+        return this.auth.toUserProfile(user as UserRow);
     }
 
     /**

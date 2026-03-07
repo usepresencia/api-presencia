@@ -1,6 +1,6 @@
 {
     "name": "agendaflow-api",
-    "version": "1.0.0",
+    "version": "0.0.2",
     "devDependencies": {
         "@commitlint/cli": "^20.1.0",
         "@commitlint/config-conventional": "^20.0.0",
@@ -38,7 +38,7 @@
         "prisma:seed": "ts-node prisma/clientSeed.ts",
         "docs": "typedoc",
         "docs:watch": "typedoc --watch",
-        "lint": "eslint src/**/*.{ts,js}",
+        "lint": "eslint src/",
         "format": "npx prettier **/*.{js,ts,jsx,tsx,json,md,yml,yaml} --write",
         "format:check": "prettier --check src/**/*.{ts,js,json,md}",
         "test": "jest --passWithNoTests",

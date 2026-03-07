@@ -12,7 +12,8 @@ export class ReviewPrismaRepository implements IReviewRepository {
             where: { id },
         });
         if (!review) return null;
-        return ReviewEntity.fromPersistence(review);
+        type ReviewRow = Parameters<typeof ReviewEntity.fromPersistence>[0];
+        return ReviewEntity.fromPersistence(review as ReviewRow);
     }
 
     async findByAppointmentId(appointmentId: string): Promise<ReviewEntity | null> {
@@ -20,7 +21,8 @@ export class ReviewPrismaRepository implements IReviewRepository {
             where: { appointmentId },
         });
         if (!review) return null;
-        return ReviewEntity.fromPersistence(review);
+        type ReviewRow = Parameters<typeof ReviewEntity.fromPersistence>[0];
+        return ReviewEntity.fromPersistence(review as ReviewRow);
     }
 
     async findManyByProfessionalProfileId(
@@ -32,7 +34,8 @@ export class ReviewPrismaRepository implements IReviewRepository {
             orderBy: { createdAt: 'desc' },
             take,
         });
-        return list.map(r => ReviewEntity.fromPersistence(r));
+        type ReviewRow = Parameters<typeof ReviewEntity.fromPersistence>[0];
+        return list.map(r => ReviewEntity.fromPersistence(r as ReviewRow));
     }
 
     async findManyByProfessionalProfileIdWithUser(
@@ -56,8 +59,9 @@ export class ReviewPrismaRepository implements IReviewRepository {
                 contact: { select: { name: true } },
             },
         });
+        type ReviewRow = Parameters<typeof ReviewEntity.fromPersistence>[0];
         return list.map(r => ({
-            ...ReviewEntity.fromPersistence(r),
+            ...ReviewEntity.fromPersistence(r as ReviewRow),
             userName: r.user?.name ?? r.contact?.name ?? 'Anônimo',
             userAvatarUrl: r.user?.avatarUrl ?? null,
             createdAt: r.createdAt,
