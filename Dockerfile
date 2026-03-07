@@ -4,34 +4,24 @@ WORKDIR /app
 RUN apk add --no-cache openssl ca-certificates
 
 COPY package*.json ./
-RUN npm ci --ignore-scripts
-
-FROM node:20-alpine AS dev
-WORKDIR /app
-RUN apk add --no-cache openssl
-COPY --from=deps /app/node_modules ./node_modules
-COPY . .
-RUN npx prisma generate
-CMD ["npm", "run", "start:dev"]
+RUN npm ci
 
 FROM node:20-alpine AS builder
 WORKDIR /app
 
-RUN apk add --no-cache openssl
+RUN apk add --no-cache openssl ca-certificates
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
 RUN npx prisma generate
-
 RUN npm run build
-
 RUN npm prune --omit=dev
 
 FROM node:20-alpine AS runner
 WORKDIR /app
 
-RUN apk add --no-cache openssl su-exec
+RUN apk add --no-cache openssl ca-certificates
 
 RUN addgroup -S nodejs && adduser -S nestjs -G nodejs
 
@@ -44,10 +34,8 @@ COPY --from=builder --chown=nestjs:nodejs /app/node_modules ./node_modules
 COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
 COPY --from=builder --chown=nestjs:nodejs /app/prisma ./prisma
 
-COPY --chown=nestjs:nodejs entrypoint.sh ./
-RUN chmod +x entrypoint.sh
+USER nestjs
 
 EXPOSE 3333
 
-ENTRYPOINT ["./entrypoint.sh"]
 CMD ["node", "dist/main.js"]
