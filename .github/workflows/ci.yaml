@@ -10,8 +10,6 @@ jobs:
     build:
         runs-on: ubuntu-latest
         name: Validate, Lint, Build (NestJS)
-        env:
-            DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
         steps:
             - name: Checkout repository
@@ -41,6 +39,8 @@ jobs:
               run: npx prettier '**/*.{css,scss,yaml,yml,ts,js,jsx,tsx,json,md}' --check
 
             - name: Generate Prisma Client
+              env:
+                  DATABASE_URL: ${{ secrets.DATABASE_URL }}
               run: npm run prisma:generate
 
             - name: Build project
