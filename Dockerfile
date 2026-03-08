@@ -33,9 +33,12 @@ COPY --from=builder --chown=nestjs:nodejs /app/package.json /app/package-lock.js
 COPY --from=builder --chown=nestjs:nodejs /app/node_modules ./node_modules
 COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
 COPY --from=builder --chown=nestjs:nodejs /app/prisma ./prisma
+COPY --from=builder /app/entrypoint.sh ./
+RUN chmod +x ./entrypoint.sh && chown nestjs:nodejs ./entrypoint.sh
 
 USER nestjs
 
 EXPOSE 3333
 
+ENTRYPOINT ["./entrypoint.sh"]
 CMD ["node", "dist/main.js"]
