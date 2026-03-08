@@ -23,7 +23,7 @@ RUN npm prune --omit=dev
 FROM node:20-alpine AS runner
 WORKDIR /app
 
-RUN apk add --no-cache openssl ca-certificates
+RUN apk add --no-cache openssl ca-certificates curl
 
 RUN addgroup -S nodejs && adduser -S nestjs -G nodejs
 
