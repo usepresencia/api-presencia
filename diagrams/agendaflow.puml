@@ -1,4 +1,4 @@
-@startuml AgendaFlow Database Schema - Complete (Prisma + Presencia + CRM + Integrations)
+@startuml AgendaFlow Database Schema
 
 ' ======================================================
 ' STYLE
@@ -38,36 +38,15 @@ enum MembershipRole {
 }
 
 enum PlatformRole {
-  SUPPORT
-  ADMIN
-}
-
-enum SubscriptionStatus {
-  trialing
-  active
-  past_due
-  canceled
-  expired
+  INTERNAL_ADMIN
+  INTERNAL_SUPPORT
+  INTERNAL_BILLING
 }
 
 enum PlanCode {
   essential
   pro
   studio
-}
-
-enum BillingProvider {
-  stripe
-  asaas
-  other
-}
-
-enum PaymentStatus {
-  pending
-  paid
-  failed
-  refunded
-  voided
 }
 
 ' ======================================================
@@ -225,6 +204,7 @@ entity Tenant {
   name : String
   slug : String? @unique
   FOREIGN_KEY ownerUserId : String -> User.id
+  firestoreWorkspaceId : String? @unique
   --
   createdAt : DateTime
   updatedAt : DateTime
@@ -429,7 +409,6 @@ entity Review {
   --
   rating : Int
   comment : String?
-  likeCount : Int
   --
   createdAt : DateTime
   updatedAt : DateTime
@@ -460,27 +439,8 @@ entity Notification {
 }
 
 ' ======================================================
-' BILLING / ENTITLEMENT
+' ENTITLEMENT
 ' ======================================================
-
-entity Subscription {
-  PRIMARY_KEY id : String @cuid
-  --
-  FOREIGN_KEY tenantId : String @unique -> Tenant.id
-  --
-  status : SubscriptionStatus
-  plan : PlanCode
-  currentPeriodStart : DateTime?
-  currentPeriodEnd : DateTime?
-  gracePeriodEnd : DateTime?
-  cancelAtPeriodEnd : Boolean
-  provider : BillingProvider
-  providerCustomerId : String?
-  providerSubscriptionId : String?
-  --
-  createdAt : DateTime
-  updatedAt : DateTime
-}
 
 entity Entitlement {
   PRIMARY_KEY id : String @cuid
@@ -493,21 +453,6 @@ entity Entitlement {
   --
   createdAt : DateTime
   updatedAt : DateTime
-}
-
-entity Payment {
-  PRIMARY_KEY id : String @cuid
-  --
-  FOREIGN_KEY tenantId : String -> Tenant.id
-  FOREIGN_KEY subscriptionId : String? -> Subscription.id
-  --
-  amount : Decimal
-  method : PaymentMethod
-  status : PaymentStatus
-  provider : BillingProvider
-  providerPaymentId : String?
-  paidAt : DateTime?
-  createdAt : DateTime
 }
 
 ' ======================================================
@@ -820,10 +765,17 @@ ProfessionalProfile ||--o{ Favorite : "favorited by"
 User ||--o{ Notification : "receives"
 Tenant ||--o{ Notification : "tenant notifications"
 
-Tenant ||--o| Subscription : "billing"
 Tenant ||--o| Entitlement : "entitlement"
-Subscription ||--o{ Payment : "payments"
-Tenant ||--o{ Payment : "payments"
+
+Tenant ||--o{ TriggerTask : "triggers"
+Contact ||--o{ TriggerTask : "triggers"
+Conversation ||--o{ TriggerTask : "triggers"
+Appointment ||--o{ TriggerTask : "triggers"
+
+Tenant ||--o{ NotificationDelivery : "deliveries"
+Contact ||--o{ NotificationDelivery : "deliveries"
+User ||--o{ NotificationDelivery : "deliveries"
+TriggerTask ||--o{ NotificationDelivery : "generates"
 
 AssistantProfile ||--o{ AssistantProfileIntentMode : "intent modes"
 AssistantProfile ||--o{ AssistantProfileToneAdjustment : "tone adjustments"

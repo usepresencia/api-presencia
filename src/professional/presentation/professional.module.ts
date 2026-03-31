@@ -4,7 +4,7 @@ import { AvailabilityModule } from '@/shared/application/availability/availabili
 import { MediaModule } from '@/shared/application/media/media.module';
 import { PrismaModule } from '@/shared/infrastructure/persistence/prisma.module';
 import { PresenciaModule } from '@/presencia/presencia.module';
-import { TenantBillingGuard } from '@/shared/infrastructure/auth/tenant-billing.guard';
+import { TenantEntitlementGuard } from '@/shared/infrastructure/auth/tenant-entitlement.guard';
 import { ProfessionalGuard } from '@/shared/infrastructure/auth/professional.guard';
 import { ProfessionalRoleGuard } from '@/shared/infrastructure/auth/professional-role.guard';
 import { ProfessionalController } from '@/professional/presentation/professional.controller';
@@ -35,7 +35,7 @@ import { GoogleCalendarService } from '@/integrations/google/google-calendar.ser
         AppointmentNotificationService,
         GoogleOAuthService,
         GoogleCalendarService,
-        TenantBillingGuard,
+        TenantEntitlementGuard,
         ProfessionalGuard,
         ProfessionalRoleGuard,
     ],

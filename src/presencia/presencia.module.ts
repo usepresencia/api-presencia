@@ -47,7 +47,7 @@ import { OpenAIProvider } from './infrastructure/ai/openai.provider';
 import { WhatsAppChannelProvider } from './infrastructure/channels/whatsapp/whatsapp-channel.provider';
 import { WhatsAppConnectionPrismaRepository } from './infrastructure/persistence/whatsapp-connection.prisma.repository';
 import { TenantIsolationGuard } from '@/shared/infrastructure/auth/tenant-isolation.guard';
-import { TenantBillingGuard } from '@/shared/infrastructure/auth/tenant-billing.guard';
+import { TenantEntitlementGuard } from '@/shared/infrastructure/auth/tenant-entitlement.guard';
 import { ProfessionalGuard } from '@/shared/infrastructure/auth/professional.guard';
 import { WhatsappWebhookController } from './presentation/whatsapp-webhook.controller';
 import { ChatController } from './presentation/chat.controller';
@@ -164,7 +164,7 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         GoogleCalendarService,
         GoogleCalendarSyncListener,
         TenantIsolationGuard,
-        TenantBillingGuard,
+        TenantEntitlementGuard,
         ProfessionalGuard,
         LlmSecurityMetricsService,
         GuardPolicyService,
