@@ -15,8 +15,8 @@ const ALLOWED_ROLES: MembershipRole[] = [
 export class ProfessionalRoleGuard implements CanActivate {
     canActivate(context: ExecutionContext): boolean {
         const request = context.switchToHttp().getRequest();
-        const tenantId = request.tenantId;
-        const membershipRole = request.membershipRole as MembershipRole | undefined;
+        const tenantId = request.tenantCtx?.tenantId as string | undefined;
+        const membershipRole = request.tenantCtx?.membershipRole as MembershipRole | undefined;
 
         if (!tenantId || !request.user) {
             throw new ForbiddenException('Contexto de tenant e usuário obrigatórios');

@@ -31,3 +31,7 @@ export function initializeFirebase(credential: FirebaseCredential, logger?: Logg
 export function firebaseAuth(): admin.auth.Auth {
     return admin.auth();
 }
+
+export function firebaseFirestore(): admin.firestore.Firestore {
+    return admin.firestore();
+}
