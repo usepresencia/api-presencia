@@ -24,7 +24,7 @@ import {
 import { AppointmentStatus, ContactStage } from '@prisma/client';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
 import { TenantIsolationGuard } from '@/shared/infrastructure/auth/tenant-isolation.guard';
-import { TenantBillingGuard } from '@/shared/infrastructure/auth/tenant-billing.guard';
+import { TenantEntitlementGuard } from '@/shared/infrastructure/auth/tenant-entitlement.guard';
 import { ProfessionalGuard } from '@/shared/infrastructure/auth/professional.guard';
 import { ProfessionalRoleGuard } from '@/shared/infrastructure/auth/professional-role.guard';
 import { TenantContext } from '@/shared/infrastructure/auth/tenant-context.decorator';
@@ -62,7 +62,7 @@ import { CreateProfessionalAppointmentDto } from '@/professional/presentation/dt
 import { AvailabilitySlotsService } from '@/shared/application/availability/availability-slots.service';
 
 @Controller('professional')
-@UseGuards(FirebaseAuthGuard, TenantIsolationGuard, TenantBillingGuard)
+@UseGuards(FirebaseAuthGuard, TenantIsolationGuard, TenantEntitlementGuard)
 export class ProfessionalController {
     constructor(
         private readonly profileService: ProfessionalProfileService,

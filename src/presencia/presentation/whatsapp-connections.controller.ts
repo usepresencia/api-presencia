@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
 import { TenantIsolationGuard } from '@/shared/infrastructure/auth/tenant-isolation.guard';
-import { TenantBillingGuard } from '@/shared/infrastructure/auth/tenant-billing.guard';
+import { TenantEntitlementGuard } from '@/shared/infrastructure/auth/tenant-entitlement.guard';
 import { ProfessionalGuard } from '@/shared/infrastructure/auth/professional.guard';
 import { TenantContext } from '@/shared/infrastructure/auth/tenant-context.decorator';
 import { WhatsAppConnectionsService } from '../application/whatsapp-connections.service';
@@ -11,7 +11,7 @@ import {
 } from './dto/whatsapp-connections.dto';
 
 @Controller('whatsapp/connections')
-@UseGuards(FirebaseAuthGuard, TenantIsolationGuard, TenantBillingGuard, ProfessionalGuard)
+@UseGuards(FirebaseAuthGuard, TenantIsolationGuard, TenantEntitlementGuard, ProfessionalGuard)
 export class WhatsappConnectionsController {
     constructor(private readonly connectionsService: WhatsAppConnectionsService) {}
 
