@@ -517,6 +517,7 @@ model WhatsAppConnection {
   phoneNumberId             String
   whatsAppBusinessAccountId String
   accessToken               String
+  facebookUserId            String?
   connectionType            WhatsAppConnectionType   @default(embedded_signup)
   phoneNumberMasked         String?
   displayName               String?
@@ -530,6 +531,24 @@ model WhatsAppConnection {
   @@index([tenantId])
   @@index([tenantId, isDefault])
   @@index([phoneNumberId])
+  @@index([facebookUserId])
+}
+
+enum FacebookDeletionStatus {
+  pending
+  completed
+}
+
+model FacebookDataDeletionRequest {
+  id               String                 @id @default(cuid())
+  facebookUserId   String
+  confirmationCode String                 @unique
+  status           FacebookDeletionStatus @default(pending)
+  requestedAt      DateTime               @default(now())
+  completedAt      DateTime?
+
+  @@index([facebookUserId])
+  @@index([confirmationCode])
 }
 
 model AutomationActivityEvent {
