@@ -12,6 +12,8 @@ import {
 } from './application/entitlement/get-presencia-level.service';
 import { PersonalityResolverService } from './application/personality/personality-resolver.service';
 import { EnsureDefaultAssistantProfileService } from './application/personality/ensure-default-assistant-profile.service';
+import { ProfileStrategyFactory } from './application/personality/profile-strategy.factory';
+import { TenantProvisionedListener } from './application/personality/tenant-provisioned.listener';
 import { AIIntentStrategy } from './application/intent/ai-intent.strategy';
 import { IntentDetectorService } from './application/intent/intent-detector.service';
 import {
@@ -93,6 +95,8 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         },
         PersonalityResolverService,
         EnsureDefaultAssistantProfileService,
+        ProfileStrategyFactory,
+        TenantProvisionedListener,
         AIIntentStrategy,
         {
             provide: 'IIntentStrategy',

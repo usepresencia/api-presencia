@@ -12,6 +12,8 @@ import { ContactLinkerService } from '@/shared/application/contacts/contact-link
 import { FirestoreService } from '@/shared/infrastructure/firestore/firestore.service';
 import type { AuthenticatedUser } from '@/shared/infrastructure/auth/auth-user.types';
 import type { PlanCode } from '@prisma/client';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { TenantProvisionedEvent } from '@/shared/domain/events/tenant-provisioned.event';
 
 @Injectable()
 export class AuthService {
@@ -22,6 +24,7 @@ export class AuthService {
         private readonly contactLinker: ContactLinkerService,
         private readonly firestore: FirestoreService,
         private readonly config: ConfigService,
+        private readonly eventEmitter: EventEmitter2,
     ) {}
 
     /**
@@ -356,6 +359,11 @@ export class AuthService {
                 }
             }
         });
+
+        this.eventEmitter.emit(
+            'tenant.provisioned',
+            new TenantProvisionedEvent(workspaceId, workspace.onboarding?.niche),
+        );
 
         this.logger.log(`[AuthService] Workspace ${workspaceId} configurado para user ${userId}`);
     }

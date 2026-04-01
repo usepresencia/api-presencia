@@ -27,6 +27,7 @@ export interface FirestoreWorkspace {
     planId: 'essential' | 'pro' | 'studio';
     onboarding?: {
         businessName?: string;
+        niche?: string;
     };
 }
 
