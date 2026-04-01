@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 export interface GoogleTokenResponse {
@@ -12,13 +12,18 @@ export interface GoogleTokenResponse {
 
 @Injectable()
 export class GoogleOAuthService {
+    private readonly logger = new Logger(GoogleOAuthService.name);
+
     constructor(private readonly config: ConfigService) {}
 
     getAuthUrl(state: string): string {
         const clientId = this.config.get<string>('GOOGLE_CLIENT_ID');
         const redirectUri = this.config.get<string>('GOOGLE_REDIRECT_URI');
         if (!clientId || !redirectUri) {
-            throw new Error('GOOGLE_CLIENT_ID and GOOGLE_REDIRECT_URI must be configured');
+            this.logger.error(
+                '[GoogleOAuthService] GOOGLE_CLIENT_ID ou GOOGLE_REDIRECT_URI não configurados',
+            );
+            throw new InternalServerErrorException('Integração Google não configurada');
         }
         const params = new URLSearchParams({
             client_id: clientId,
@@ -37,9 +42,10 @@ export class GoogleOAuthService {
         const clientSecret = this.config.get<string>('GOOGLE_CLIENT_SECRET');
         const redirectUri = this.config.get<string>('GOOGLE_REDIRECT_URI');
         if (!clientId || !clientSecret || !redirectUri) {
-            throw new Error(
-                'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI must be configured',
+            this.logger.error(
+                '[GoogleOAuthService] Variáveis de configuração OAuth Google ausentes',
             );
+            throw new InternalServerErrorException('Integração Google não configurada');
         }
         const body = new URLSearchParams({
             code,
@@ -55,7 +61,10 @@ export class GoogleOAuthService {
         });
         if (!res.ok) {
             const text = await res.text();
-            throw new Error(`Failed to exchange Google auth code: ${res.status} ${text}`);
+            this.logger.error(
+                `[GoogleOAuthService] Falha ao trocar código Google: ${res.status} ${text}`,
+            );
+            throw new InternalServerErrorException('Falha na autenticação com Google');
         }
         return (await res.json()) as GoogleTokenResponse;
     }
@@ -64,7 +73,10 @@ export class GoogleOAuthService {
         const clientId = this.config.get<string>('GOOGLE_CLIENT_ID');
         const clientSecret = this.config.get<string>('GOOGLE_CLIENT_SECRET');
         if (!clientId || !clientSecret) {
-            throw new Error('GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be configured');
+            this.logger.error(
+                '[GoogleOAuthService] GOOGLE_CLIENT_ID ou GOOGLE_CLIENT_SECRET ausentes',
+            );
+            throw new InternalServerErrorException('Integração Google não configurada');
         }
         const body = new URLSearchParams({
             refresh_token: refreshToken,
@@ -79,7 +91,10 @@ export class GoogleOAuthService {
         });
         if (!res.ok) {
             const text = await res.text();
-            throw new Error(`Failed to refresh Google access token: ${res.status} ${text}`);
+            this.logger.error(
+                `[GoogleOAuthService] Falha ao renovar token Google: ${res.status} ${text}`,
+            );
+            throw new InternalServerErrorException('Falha ao renovar autenticação com Google');
         }
         return (await res.json()) as GoogleTokenResponse;
     }

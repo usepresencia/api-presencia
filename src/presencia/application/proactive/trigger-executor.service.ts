@@ -170,14 +170,15 @@ export class TriggerExecutorService {
                 source: 'SYSTEM',
             });
         } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            this.logger.error(`Trigger ${task.id} (${task.type}) failed: ${message}`);
+            const fullMessage = error instanceof Error ? error.message : String(error);
+            this.logger.error(`Trigger ${task.id} (${task.type}) failed: ${fullMessage}`);
+            const safeMessage = `Falha na execução do trigger (${task.type})`;
 
             const newAttempts = task.attempts + 1;
             if (newAttempts >= task.maxAttempts) {
                 await this.prisma.triggerTask.update({
                     where: { id: task.id },
-                    data: { status: 'FAILED', lastError: message },
+                    data: { status: 'FAILED', lastError: safeMessage },
                 });
 
                 this.domainEventEmitter.emit({
@@ -185,13 +186,13 @@ export class TriggerExecutorService {
                     tenantId: task.tenantId,
                     contactId: task.contactId ?? undefined,
                     occurredAt: new Date(),
-                    payload: { triggerTaskId: task.id, type: task.type, error: message },
+                    payload: { triggerTaskId: task.id, type: task.type, error: safeMessage },
                     source: 'SYSTEM',
                 });
             } else {
                 await this.prisma.triggerTask.update({
                     where: { id: task.id },
-                    data: { status: 'PENDING', lastError: message },
+                    data: { status: 'PENDING', lastError: safeMessage },
                 });
             }
         }

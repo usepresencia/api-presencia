@@ -1,4 +1,4 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Query, BadRequestException } from '@nestjs/common';
 import { GoogleOAuthService } from '@/integrations/google/google-oauth.service';
 import { GOOGLE_CALENDAR_CONNECTION_REPOSITORY } from '@/shared/infrastructure/persistence/agenda-persistence.module';
 import type {
@@ -26,7 +26,7 @@ export class GoogleCalendarCallbackController {
         @Query('state') state: string,
     ): Promise<{ success: boolean }> {
         if (!code || !state) {
-            throw new Error('Missing code or state');
+            throw new BadRequestException('Parâmetros de callback inválidos');
         }
 
         const { tenantId, professionalProfileId } = decodeState<{
@@ -37,8 +37,8 @@ export class GoogleCalendarCallbackController {
 
         const tokens = await this.oauth.exchangeCodeForTokens(code);
         if (!tokens.refresh_token) {
-            throw new Error(
-                'Google OAuth did not return a refresh_token. Please reconnect with offline access.',
+            throw new BadRequestException(
+                'Autorização Google incompleta. Reconecte com acesso offline.',
             );
         }
 

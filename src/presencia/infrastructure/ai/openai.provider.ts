@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import OpenAI from 'openai';
 import type {
@@ -12,6 +12,7 @@ import type { ToolCall, ToolDefinition } from '../../domain/tools.types';
 @Injectable()
 export class OpenAIProvider implements IConversationalAiProvider {
     private client: OpenAI | null = null;
+    private readonly logger = new Logger(OpenAIProvider.name);
 
     constructor(private readonly config: ConfigService) {}
 
@@ -19,7 +20,8 @@ export class OpenAIProvider implements IConversationalAiProvider {
         if (!this.client) {
             const apiKey = this.config.get<string>('OPENAI_API_KEY');
             if (!apiKey) {
-                throw new Error('OPENAI_API_KEY is required for OpenAI provider');
+                this.logger.error('[OpenAIProvider] OPENAI_API_KEY não configurada');
+                throw new InternalServerErrorException('Serviço de IA indisponível');
             }
             this.client = new OpenAI({ apiKey });
         }
