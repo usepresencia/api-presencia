@@ -3,17 +3,25 @@
  * @module shared/application/auth
  * @author Agendaflow <@agendaflow.com.br>
  */
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { firebaseAuth } from '@/shared/infrastructure/auth/firebase.config';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import type { UserProfileDto } from '@/shared/presentation/common/dto/user.dto';
 import { ContactLinkerService } from '@/shared/application/contacts/contact-linker.service';
+import { FirestoreService } from '@/shared/infrastructure/firestore/firestore.service';
+import type { AuthenticatedUser } from '@/shared/infrastructure/auth/auth-user.types';
+import type { PlanCode } from '@prisma/client';
 
 @Injectable()
 export class AuthService {
+    private readonly logger = new Logger(AuthService.name);
+
     constructor(
         private readonly prisma: PrismaService,
         private readonly contactLinker: ContactLinkerService,
+        private readonly firestore: FirestoreService,
+        private readonly config: ConfigService,
     ) {}
 
     /**
@@ -92,19 +100,149 @@ export class AuthService {
     }
 
     /**
-     * Create session bootstrap with user and tenant data.
-     * Auto-links user to Contacts by phoneE164 / normalizedEmail (ContactLink).
+     * Troca um Firebase custom token por sessão.
+     *
+     * O serviço de pagamento gera um custom token (Admin SDK) com a claim
+     * `activationCompleted: true`. Esse token não pode ser verificado com
+     * `verifyIdToken()` — precisa primeiro ser trocado por um ID token via
+     * Firebase Identity Toolkit REST API.
      */
-    async createSession(user: {
-        userId: string;
-        firebaseUid: string;
-        email?: string | null;
-        name?: string | null;
-        avatarUrl?: string | null;
-        phone?: string | null;
-        isFounder?: boolean;
-    }) {
-        const memberships = await this.getUserMemberships(user.userId);
+    async claimSession(customToken: string) {
+        const webApiKey = this.config.get<string>('FIREBASE_WEB_API_KEY');
+        if (!webApiKey) {
+            throw new BadRequestException('FIREBASE_WEB_API_KEY não configurada');
+        }
+
+        const url = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${webApiKey}`;
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token: customToken, returnSecureToken: true }),
+        });
+
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            this.logger.warn(
+                `[AuthService] claimSession: troca de token falhou: ${JSON.stringify(err)}`,
+            );
+            throw new BadRequestException('Custom token inválido ou expirado');
+        }
+
+        const { idToken } = (await res.json()) as { idToken: string };
+        const decodedToken = await firebaseAuth().verifyIdToken(idToken);
+
+        await firebaseAuth().setCustomUserClaims(decodedToken.uid, { activationCompleted: true });
+
+        let user = await this.prisma.user.findUnique({
+            where: { firebaseUid: decodedToken.uid },
+            include: {
+                memberships: { where: { isActive: true }, include: { tenant: true } },
+                platformAccess: true,
+            },
+        });
+
+        if (!user) {
+            user = await this.prisma.user.create({
+                data: {
+                    firebaseUid: decodedToken.uid,
+                    email: decodedToken.email ?? '',
+                    name: decodedToken.name ?? decodedToken.email?.split('@')[0] ?? 'User',
+                    avatarUrl: decodedToken.picture,
+                    phone: decodedToken.phone_number,
+                },
+                include: {
+                    memberships: { where: { isActive: true }, include: { tenant: true } },
+                    platformAccess: true,
+                },
+            });
+        }
+
+        const authenticatedUser = {
+            userId: user.id,
+            firebaseUid: user.firebaseUid,
+            email: user.email,
+            name: user.name,
+            avatarUrl: user.avatarUrl,
+            phone: user.phone,
+            isFounder: user.isFounder,
+            memberships: user.memberships.map(m => ({
+                tenantId: m.tenantId,
+                userId: m.userId,
+                role: m.role,
+                isActive: m.isActive,
+                tenant: { id: m.tenant.id, name: m.tenant.name, slug: m.tenant.slug },
+            })),
+            activationCompleted: decodedToken['activationCompleted'] === true,
+            ...(user.platformAccess
+                ? { isPlatformUser: true as const, platformRole: user.platformAccess.role }
+                : { isPlatformUser: false as const }),
+        };
+
+        return this.createSession(authenticatedUser);
+    }
+
+    /**
+     * Cria a sessão bootstrap com dados do usuário e tenants.
+     *
+     * Fluxo:
+     * 1. Verifica a claim `activationCompleted` do token Firebase.
+     * 2. Double-check no Firestore para mitigar claims stale (tokens têm validade de 1h).
+     * 3. Se primeiro login (sem memberships): setup completo do workspace.
+     * 4. Se login subsequente: sincroniza Entitlement e garante ProfessionalProfile.
+     * 5. Auto-vincula usuário a Contacts por phoneE164 / normalizedEmail.
+     */
+    async createSession(user: AuthenticatedUser) {
+        let isActivationCompleted = user.activationCompleted;
+        const fsUser = await this.firestore.getFirestoreUser(user.firebaseUid);
+
+        // Auto-heal: Se o token estiver pendente, mas no Firestore já está Ativo,
+        // sincroniza o Firebase Auth para incluir a claim e permite o login.
+        if (!isActivationCompleted && fsUser?.activationStatus === 'completed') {
+            this.logger.log(
+                `[AuthService] Token stale para ${user.firebaseUid}. Atualizando custom claims.`,
+            );
+            await firebaseAuth().setCustomUserClaims(user.firebaseUid, {
+                activationCompleted: true,
+            });
+            isActivationCompleted = true;
+        }
+
+        if (!isActivationCompleted) {
+            return { status: 'not_activated' as const };
+        }
+
+        if (fsUser?.activationStatus !== 'completed') {
+            return { status: 'not_activated' as const };
+        }
+
+        let memberships = await this.getUserMemberships(user.userId);
+        let isFirstLogin = false;
+
+        if (memberships.length === 0) {
+            await this.setupFirstLogin(fsUser, user.userId);
+            memberships = await this.getUserMemberships(user.userId);
+            isFirstLogin = true;
+
+            // No primeiro login, o Firestore é a fonte da verdade para os dados do onboarding
+            if (fsUser?.phone && user.phone !== fsUser.phone) {
+                await this.prisma.user.update({
+                    where: { id: user.userId },
+                    data: { phone: fsUser.phone },
+                });
+                user.phone = fsUser.phone;
+            }
+        } else {
+            const results = await Promise.allSettled(
+                memberships.map(m => this.syncEntitlement(user.userId, m.tenantId)),
+            );
+            results.forEach((r, i) => {
+                if (r.status === 'rejected') {
+                    this.logger.warn(
+                        `[AuthService] Sync Entitlement falhou para tenant ${memberships[i].tenantId}: ${r.reason}`,
+                    );
+                }
+            });
+        }
 
         await this.contactLinker.linkByUserIdentity({
             userId: user.userId,
@@ -112,7 +250,7 @@ export class AuthService {
             email: user.email ?? undefined,
         });
 
-        const sessionData = {
+        return {
             user: {
                 id: user.userId,
                 firebaseUid: user.firebaseUid,
@@ -121,6 +259,7 @@ export class AuthService {
                 avatarUrl: user.avatarUrl,
                 phone: user.phone,
                 isFounder: user.isFounder,
+                platformRole: user.isPlatformUser ? user.platformRole : null,
             },
             tenants: memberships.map(m => ({
                 tenantId: m.tenantId,
@@ -130,9 +269,140 @@ export class AuthService {
                 isActive: m.isActive,
                 joinedAt: m.joinedAt,
             })),
+            isFirstLogin,
         };
+    }
 
-        return sessionData;
+    /**
+     * Setup completo do workspace no primeiro login do usuário.
+     * Lê os dados já provisionados no Firestore pelo serviço externo de pagamento
+     * e cria os registros locais necessários: Tenant, Membership, Entitlement,
+     * ProfessionalProfile e Address.
+     */
+    private async setupFirstLogin(
+        fsUser: Awaited<ReturnType<FirestoreService['getFirestoreUser']>>,
+        userId: string,
+    ): Promise<void> {
+        if (!fsUser?.workspaceId) {
+            this.logger.warn(`[AuthService] Firestore user sem workspaceId — setup ignorado`);
+            return;
+        }
+
+        const workspace = await this.firestore.getWorkspaceById(fsUser.workspaceId);
+        if (!workspace) {
+            this.logger.warn(
+                `[AuthService] Workspace ${fsUser.workspaceId} não encontrado no Firestore`,
+            );
+            return;
+        }
+
+        const workspaceId = fsUser.workspaceId;
+        const isActive = workspace.status === 'active';
+        const plan = workspace.planId as PlanCode;
+
+        await this.prisma.$transaction(async tx => {
+            const tenant = await tx.tenant.upsert({
+                where: { firestoreWorkspaceId: workspaceId },
+                create: {
+                    id: workspaceId,
+                    name: workspace.onboarding?.businessName ?? workspaceId,
+                    firestoreWorkspaceId: workspaceId,
+                    ownerUserId: userId,
+                },
+                update: {},
+            });
+
+            await tx.membership.upsert({
+                where: { tenantId_userId: { tenantId: tenant.id, userId } },
+                create: { tenantId: tenant.id, userId, role: 'ADMIN', isActive: true },
+                update: {},
+            });
+
+            await tx.entitlement.upsert({
+                where: { tenantId: tenant.id },
+                create: { tenantId: tenant.id, isActive, plan, features: '{}' },
+                update: { isActive, plan },
+            });
+
+            const user = await tx.user.findUnique({
+                where: { id: userId },
+                select: { name: true },
+            });
+            const profile = await tx.professionalProfile.upsert({
+                where: { tenantId_userId: { tenantId: tenant.id, userId } },
+                create: { tenantId: tenant.id, userId, displayName: user?.name ?? '' },
+                update: {},
+            });
+
+            const addr = fsUser.address;
+            if (addr?.street && addr.city && addr.state) {
+                const existing = await tx.address.findFirst({
+                    where: { professionalProfileId: profile.id, isPrimary: true },
+                });
+                if (!existing) {
+                    await tx.address.create({
+                        data: {
+                            professionalProfileId: profile.id,
+                            street: addr.street,
+                            number: addr.number,
+                            complement: addr.complement,
+                            neighborhood: addr.neighborhood,
+                            city: addr.city,
+                            state: addr.state,
+                            zipCode: addr.cep,
+                            isPrimary: true,
+                        },
+                    });
+                }
+            }
+        });
+
+        this.logger.log(`[AuthService] Workspace ${workspaceId} configurado para user ${userId}`);
+    }
+
+    /**
+     * Sincroniza o Entitlement e garante que o ProfessionalProfile exista.
+     * Chamado em logins subsequentes — falhas não bloqueiam o login.
+     */
+    private async syncEntitlement(userId: string, tenantId: string): Promise<void> {
+        const tenant = await this.prisma.tenant.findUnique({
+            where: { id: tenantId },
+            select: { firestoreWorkspaceId: true },
+        });
+
+        if (!tenant?.firestoreWorkspaceId) {
+            this.logger.warn(
+                `[AuthService] Tenant ${tenantId} sem firestoreWorkspaceId — sync ignorado`,
+            );
+            return;
+        }
+
+        const workspace = await this.firestore.getWorkspaceById(tenant.firestoreWorkspaceId);
+        if (!workspace) {
+            this.logger.warn(
+                `[AuthService] Workspace ${tenant.firestoreWorkspaceId} não encontrado no Firestore`,
+            );
+            return;
+        }
+
+        const isActive = workspace.status === 'active';
+        const plan = workspace.planId as PlanCode;
+
+        await this.prisma.entitlement.upsert({
+            where: { tenantId },
+            create: { tenantId, isActive, plan, features: '{}' },
+            update: { isActive, plan },
+        });
+
+        const user = await this.prisma.user.findUnique({
+            where: { id: userId },
+            select: { name: true },
+        });
+        await this.prisma.professionalProfile.upsert({
+            where: { tenantId_userId: { tenantId, userId } },
+            create: { tenantId, userId, displayName: user?.name ?? '' },
+            update: {},
+        });
     }
 
     toUserProfile(user: {

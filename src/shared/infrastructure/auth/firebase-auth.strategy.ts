@@ -1,7 +1,8 @@
 import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { Strategy } from 'passport-custom';
-import type { AuthenticatedUser, AuthenticatedUserMembership } from './auth-user.types';
+import type { SessionUser, SessionUserMembership } from './auth-user.types';
+import { MembershipRole } from '@prisma/client';
 import { firebaseAuth } from './firebase.config';
 import { PrismaService } from '../persistence/prisma.service';
 
@@ -19,11 +20,11 @@ function toMembershipShape(m: {
     role: string;
     isActive: boolean;
     tenant: { id: string; name: string; slug: string | null };
-}): AuthenticatedUserMembership {
+}): SessionUserMembership {
     return {
         tenantId: m.tenantId,
         userId: m.userId,
-        role: m.role,
+        role: m.role as MembershipRole,
         isActive: m.isActive,
         tenant: { id: m.tenant.id, name: m.tenant.name, slug: m.tenant.slug },
     };
@@ -37,7 +38,7 @@ export class FirebaseAuthStrategy extends PassportStrategy(Strategy, 'firebase')
         super();
     }
 
-    async validate(req: { headers: { authorization?: string } }): Promise<AuthenticatedUser> {
+    async validate(req: { headers: { authorization?: string } }): Promise<SessionUser> {
         const authHeader = req.headers.authorization;
         if (!authHeader || !authHeader.startsWith('Bearer ')) {
             throw new UnauthorizedException('Token não fornecido');
@@ -75,14 +76,18 @@ export class FirebaseAuthStrategy extends PassportStrategy(Strategy, 'firebase')
                 phone: user.phone,
                 isFounder: user.isFounder,
                 memberships: user.memberships.map(toMembershipShape),
+                activationCompleted: decodedToken['activationCompleted'] === true,
             };
 
             if (user.platformAccess) {
                 return { ...base, isPlatformUser: true, platformRole: user.platformAccess.role };
             }
             return { ...base, isPlatformUser: false };
-        } catch {
-            this.logger.warn('Token validation failed');
+        } catch (error) {
+            this.logger.error(
+                `Token validation failed: ${error instanceof Error ? error.message : String(error)}`,
+                error instanceof Error ? error.stack : undefined,
+            );
             throw new UnauthorizedException('Token Firebase inválido');
         }
     }

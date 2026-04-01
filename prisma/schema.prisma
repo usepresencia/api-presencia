@@ -35,15 +35,14 @@ model Tenant {
   ownerUserId              String
   createdAt                DateTime                  @default(now())
   updatedAt                DateTime                  @updatedAt
+  firestoreWorkspaceId     String?                   @unique
   appointments             Appointment[]
   entitlement              Entitlement?
   memberships              Membership[]
   notifications            Notification[]
-  payments                 Payment[]
   professionalProfiles     ProfessionalProfile[]
   reviews                  Review[]
   services                 Service[]
-  subscription             Subscription?
   conversations            Conversation[]
   assistantProfiles        AssistantProfile[]
   whatsAppConnections      WhatsAppConnection[]
@@ -52,6 +51,7 @@ model Tenant {
   contactLinks             ContactLink[]
   googleCalendarConnections GoogleCalendarConnection[]
   calendarBlocks           CalendarBlock[]
+  triggerTasks             TriggerTask[]
   owner                    User                      @relation("TenantOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
 
   @@index([ownerUserId])
@@ -214,6 +214,7 @@ model Appointment {
   service                  Service?            @relation(fields: [serviceId], references: [id])
   tenant                   Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   review                   Review?
+  triggerTasks             TriggerTask[]
 
   @@unique([tenantId, professionalProfileId, dateTime])
   @@index([tenantId, dateTime])
@@ -284,28 +285,6 @@ model UserNotificationPreferences {
   user                         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
-model Subscription {
-  id                     String             @id @default(cuid())
-  tenantId               String             @unique
-  status                 SubscriptionStatus
-  plan                   PlanCode
-  currentPeriodStart     DateTime?
-  currentPeriodEnd       DateTime?
-  gracePeriodEnd         DateTime?
-  cancelAtPeriodEnd      Boolean            @default(false)
-  provider               BillingProvider
-  providerCustomerId     String?
-  providerSubscriptionId String?
-  createdAt              DateTime           @default(now())
-  updatedAt              DateTime           @updatedAt
-  payments               Payment[]
-  tenant                 Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-
-  @@index([status, currentPeriodEnd])
-  @@index([provider, providerSubscriptionId])
-  @@index([providerCustomerId])
-}
-
 model Entitlement {
   id        String   @id @default(cuid())
   tenantId  String   @unique
@@ -318,26 +297,6 @@ model Entitlement {
 
   @@index([isActive])
   @@index([plan])
-}
-
-model Payment {
-  id                String          @id @default(cuid())
-  tenantId          String
-  subscriptionId    String?
-  amount            Decimal
-  method            PaymentMethod
-  status            PaymentStatus
-  provider          BillingProvider
-  providerPaymentId String?
-  paidAt            DateTime?
-  createdAt         DateTime        @default(now())
-  subscription      Subscription?   @relation(fields: [subscriptionId], references: [id])
-  tenant            Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-
-  @@index([tenantId, createdAt])
-  @@index([subscriptionId, createdAt])
-  @@index([status, createdAt])
-  @@index([provider, providerPaymentId])
 }
 
 enum AppointmentStatus {
@@ -361,36 +320,15 @@ enum MembershipRole {
 }
 
 enum PlatformRole {
-  SUPPORT
-  ADMIN
-}
-
-enum SubscriptionStatus {
-  trialing
-  active
-  past_due
-  canceled
-  expired
+  INTERNAL_ADMIN
+  INTERNAL_SUPPORT
+  INTERNAL_BILLING
 }
 
 enum PlanCode {
   essential
   pro
   studio
-}
-
-enum BillingProvider {
-  stripe
-  asaas
-  other
-}
-
-enum PaymentStatus {
-  pending
-  paid
-  failed
-  refunded
-  voided
 }
 
 enum ContactSource {
@@ -449,6 +387,7 @@ model Contact {
   appointments       Appointment[]
   behaviorSnapshot   ContactBehaviorSnapshot?
   reviews            Review[]
+  triggerTasks       TriggerTask[]
 
   @@unique([tenantId, phoneE164])
   @@index([tenantId])
@@ -487,6 +426,7 @@ model Conversation {
   contact          Contact?           @relation(fields: [contactId], references: [id], onDelete: SetNull)
   messages         Message[]
   state            ConversationState?
+  triggerTasks     TriggerTask[]
 
   @@unique([tenantId, clientIdentifier])
   @@index([tenantId])
@@ -782,6 +722,10 @@ model TriggerTask {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   executedAt      DateTime?
+  tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact         Contact?      @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  conversation    Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  appointment     Appointment?  @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
 
   @@index([status, scheduledFor])
   @@index([tenantId, status])

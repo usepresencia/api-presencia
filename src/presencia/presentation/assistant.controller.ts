@@ -1,13 +1,13 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
 import { TenantIsolationGuard } from '@/shared/infrastructure/auth/tenant-isolation.guard';
-import { TenantBillingGuard } from '@/shared/infrastructure/auth/tenant-billing.guard';
+import { TenantEntitlementGuard } from '@/shared/infrastructure/auth/tenant-entitlement.guard';
 import { ProfessionalGuard } from '@/shared/infrastructure/auth/professional.guard';
 import { AssistantProfileService } from '../application/assistant/assistant-profile.service';
 import { AssistantProfileDto, CreateAssistantProfileBodyDto } from './dto/assistant-profile.dto';
 
 @Controller('assistant')
-@UseGuards(FirebaseAuthGuard, TenantIsolationGuard, TenantBillingGuard, ProfessionalGuard)
+@UseGuards(FirebaseAuthGuard, TenantIsolationGuard, TenantEntitlementGuard, ProfessionalGuard)
 export class AssistantController {
     constructor(private readonly assistantProfileService: AssistantProfileService) {}
 
