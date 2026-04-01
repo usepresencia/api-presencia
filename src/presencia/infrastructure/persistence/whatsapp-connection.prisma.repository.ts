@@ -5,6 +5,8 @@ import type {
     WhatsAppConnectionEntity,
     CreateWhatsAppConnectionData,
     UpdateWhatsAppConnectionData,
+    UpdateWhatsAppConnectionTokenData,
+    UpdateWhatsAppConnectionStatusData,
 } from '../../domain/whatsapp-connection.types';
 import { WhatsAppConnectionStatus } from '@prisma/client';
 
@@ -14,6 +16,7 @@ type WhatsAppConnectionRow = {
     phoneNumberId: string;
     whatsAppBusinessAccountId: string;
     accessToken: string;
+    facebookUserId: string | null;
     connectionType: string;
     phoneNumberMasked: string | null;
     displayName: string | null;
@@ -34,6 +37,7 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
                 phoneNumberId: data.phoneNumberId,
                 whatsAppBusinessAccountId: data.whatsAppBusinessAccountId,
                 accessToken: data.accessToken,
+                facebookUserId: data.facebookUserId ?? null,
                 connectionType: data.connectionType ?? 'embedded_signup',
                 phoneNumberMasked: data.phoneNumberMasked ?? null,
                 displayName: data.displayName ?? null,
@@ -98,6 +102,31 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
         return this.toEntity(row as WhatsAppConnectionRow);
     }
 
+    async updateToken(id: string, data: UpdateWhatsAppConnectionTokenData): Promise<void> {
+        await this.prisma.whatsAppConnection.update({
+            where: { id },
+            data: {
+                accessToken: data.accessToken,
+                ...(data.facebookUserId !== undefined && { facebookUserId: data.facebookUserId }),
+                updatedAt: new Date(),
+            },
+        });
+    }
+
+    async findByFacebookUserId(facebookUserId: string): Promise<WhatsAppConnectionEntity[]> {
+        const rows = await this.prisma.whatsAppConnection.findMany({
+            where: { facebookUserId },
+        });
+        return rows.map(r => this.toEntity(r as WhatsAppConnectionRow));
+    }
+
+    async updateStatus(id: string, data: UpdateWhatsAppConnectionStatusData): Promise<void> {
+        await this.prisma.whatsAppConnection.update({
+            where: { id },
+            data: { status: data.status, updatedAt: new Date() },
+        });
+    }
+
     async setDefault(tenantId: string, connectionId: string): Promise<void> {
         await this.prisma.$transaction([
             this.prisma.whatsAppConnection.updateMany({
@@ -124,6 +153,7 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
             phoneNumberId: row.phoneNumberId,
             whatsAppBusinessAccountId: row.whatsAppBusinessAccountId,
             accessToken: row.accessToken,
+            facebookUserId: row.facebookUserId,
             connectionType: row.connectionType as WhatsAppConnectionEntity['connectionType'],
             phoneNumberMasked: row.phoneNumberMasked,
             displayName: row.displayName,

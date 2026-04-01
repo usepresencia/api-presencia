@@ -2,6 +2,8 @@ import type {
     WhatsAppConnectionEntity,
     CreateWhatsAppConnectionData,
     UpdateWhatsAppConnectionData,
+    UpdateWhatsAppConnectionTokenData,
+    UpdateWhatsAppConnectionStatusData,
 } from './whatsapp-connection.types';
 
 export interface IWhatsAppConnectionRepository {
@@ -18,6 +20,12 @@ export interface IWhatsAppConnectionRepository {
     findByPhoneNumberId(phoneNumberId: string): Promise<WhatsAppConnectionEntity | null>;
 
     update(id: string, data: UpdateWhatsAppConnectionData): Promise<WhatsAppConnectionEntity>;
+
+    updateToken(id: string, data: UpdateWhatsAppConnectionTokenData): Promise<void>;
+
+    findByFacebookUserId(facebookUserId: string): Promise<WhatsAppConnectionEntity[]>;
+
+    updateStatus(id: string, data: UpdateWhatsAppConnectionStatusData): Promise<void>;
 
     setDefault(tenantId: string, connectionId: string): Promise<void>;
 

@@ -6,6 +6,7 @@ export interface WhatsAppConnectionEntity {
     phoneNumberId: string;
     whatsAppBusinessAccountId: string;
     accessToken: string;
+    facebookUserId: string | null;
     connectionType: WhatsAppConnectionType;
     phoneNumberMasked: string | null;
     displayName: string | null;
@@ -20,6 +21,7 @@ export interface CreateWhatsAppConnectionData {
     phoneNumberId: string;
     whatsAppBusinessAccountId: string;
     accessToken: string;
+    facebookUserId?: string | null;
     connectionType?: WhatsAppConnectionType;
     phoneNumberMasked?: string | null;
     displayName?: string | null;
@@ -30,4 +32,13 @@ export interface CreateWhatsAppConnectionData {
 export interface UpdateWhatsAppConnectionData {
     displayName?: string | null;
     isDefault?: boolean;
+}
+
+export interface UpdateWhatsAppConnectionTokenData {
+    accessToken: string;
+    facebookUserId?: string | null;
+}
+
+export interface UpdateWhatsAppConnectionStatusData {
+    status: WhatsAppConnectionStatus;
 }
