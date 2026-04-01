@@ -32,6 +32,8 @@ export const envSchema = z.object({
     GOOGLE_CLIENT_SECRET: z.string().optional(),
     GOOGLE_REDIRECT_URI: z.string().optional(),
 
+    FIREBASE_WEB_API_KEY: z.string().optional(),
+
     OPENAI_API_KEY: z.string().optional(),
     OPENAI_MODEL: z.string().default('gpt-4o-mini'),
 
