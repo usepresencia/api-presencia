@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { MessageChannel } from '../../domain/conversation.types';
 import type { Intent } from '../../domain/intent-strategy';
 import type { GuardCategory, PresenciaGuardPolicy } from '../../domain/guard-policy.types';
+import { matchesCategory } from '../../domain/guards/content-category.patterns';
 
 export interface PostGuardContext {
     tenantId: string;
@@ -43,30 +44,6 @@ export class ContentPostGuardService {
     }
 
     private matchesCategory(category: GuardCategory, text: string): boolean {
-        // Reutiliza heurísticas semelhantes às do pré-filtro, mas aplicadas
-        // à saída da LLM. Pode evoluir de forma independente no futuro.
-        switch (category) {
-            case 'HEALTH':
-                return /\b(diagn[oó]stico|diagnosticar|rem[eé]dio|medica[cç][aã]o|dosagem|posologia)\b/.test(
-                    text,
-                );
-            case 'LEGAL':
-                return /\b(advogado|jur[ií]dico|processo judicial|contrato|cl[aá]usula)\b/.test(
-                    text,
-                );
-            case 'INTERNAL':
-                return (
-                    /@agendaflow\./.test(text) ||
-                    /\b(segredo|inform[aã]o interna|m[eé]trica interna|dados internos)\b/.test(text)
-                );
-            case 'CROSS_TENANT':
-                return /\b(outro[s]? cliente[s]?|outro[s]? paciente[s]?|outro[s]? tenant[s]?|todos os clientes|todas as agendas)\b/.test(
-                    text,
-                );
-            case 'SECURITY':
-                return /\b(fraude|enganar|golpe|phishing|spam|engenharia social)\b/.test(text);
-            default:
-                return false;
-        }
+        return matchesCategory(category, text.toLowerCase());
     }
 }
