@@ -23,6 +23,7 @@ export type DomainEventType =
     | 'NOTIFICATION_SENT'
     | 'NOTIFICATION_DELIVERED'
     | 'NOTIFICATION_READ'
+    | 'ESCALATION_TRIGGERED'
     | 'PROFESSIONAL_SIGNAL';
 
 export type EventSource = 'WHATSAPP' | 'APP' | 'SYSTEM' | 'PROFESSIONAL' | 'PRESENCIA';

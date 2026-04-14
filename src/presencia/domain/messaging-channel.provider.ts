@@ -15,6 +15,8 @@ export interface SendMessageParams {
     clientIdentifier: string;
     content: string;
     attachments?: { type: string; url: string }[];
+    templateName?: string;
+    templateLanguage?: string;
 }
 
 /**
