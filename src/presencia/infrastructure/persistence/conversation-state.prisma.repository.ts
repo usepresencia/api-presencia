@@ -58,6 +58,19 @@ export class ConversationStatePrismaRepository implements IConversationStateRepo
         return this.toDomain(row as ConversationStateRow);
     }
 
+    async deleteOlderThan(cutoffDate: Date, tenantId?: string): Promise<number> {
+        const whereClause: any = { updatedAt: { lt: cutoffDate } };
+        if (tenantId) {
+            whereClause.tenantId = tenantId;
+        }
+
+        const result = await this.prisma.conversationState.deleteMany({
+            where: whereClause,
+        });
+
+        return result.count;
+    }
+
     private toDomain(row: ConversationStateRow): ConversationState {
         return {
             id: row.id,

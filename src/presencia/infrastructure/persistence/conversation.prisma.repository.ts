@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import type { IConversationRepository } from '../../domain/conversation.repository.interface';
-import type { Conversation } from '../../domain/conversation.types';
+import type { Conversation, MessageChannel } from '../../domain/conversation.types';
+import { normalizePhoneNumber } from '@/shared/utils/phone-normalizer.util';
 
 type ConversationRow = {
     id: string;
@@ -10,6 +11,7 @@ type ConversationRow = {
     contactId: string | null;
     channel: string;
     autoReplyEnabled: boolean;
+    presenciaEnabled: boolean;
     createdAt: Date;
     updatedAt: Date;
 };
@@ -18,18 +20,29 @@ type ConversationRow = {
 export class ConversationPrismaRepository implements IConversationRepository {
     constructor(private readonly prisma: PrismaService) {}
 
-    /** @param tenantId - Tenant id. @param clientIdentifier - Client id (e.g. userId or phone). @returns Existing or newly created conversation. */
+    /** @param tenantId - Tenant id. @param clientIdentifier - Client id (e.g. userId or phone). @returns Existing or newly created conversation (channel: app). */
     async findOrCreate(tenantId: string, clientIdentifier: string): Promise<Conversation> {
-        const existing = await this.prisma.conversation.findUnique({
-            where: { tenantId_clientIdentifier: { tenantId, clientIdentifier } },
+        return this.findOrCreateByChannel(tenantId, clientIdentifier, 'app');
+    }
+
+    /** @param tenantId - Tenant id. @param clientIdentifier - Client id (e.g. userId or phone). @param channel - Channel to set on creation. @returns Existing or newly created conversation. */
+    async findOrCreateByChannel(
+        tenantId: string,
+        clientIdentifier: string,
+        channel: MessageChannel,
+    ): Promise<Conversation> {
+        // Normalizar clientIdentifier se parecer um número de telefone (WhatsApp)
+        const normalizedIdentifier =
+            channel === 'whatsapp' ? normalizePhoneNumber(clientIdentifier) : clientIdentifier;
+
+        const row = await this.prisma.conversation.upsert({
+            where: {
+                tenantId_clientIdentifier: { tenantId, clientIdentifier: normalizedIdentifier },
+            },
+            create: { tenantId, clientIdentifier: normalizedIdentifier, channel },
+            update: {},
         });
-        if (existing) {
-            return this.toConversation(existing as ConversationRow);
-        }
-        const created = await this.prisma.conversation.create({
-            data: { tenantId, clientIdentifier, channel: 'app' },
-        });
-        return this.toConversation(created as ConversationRow);
+        return this.toConversation(row as ConversationRow);
     }
 
     /** @param id - Conversation id. @returns Conversation or null. */
@@ -57,6 +70,14 @@ export class ConversationPrismaRepository implements IConversationRepository {
         });
     }
 
+    /** @param id - Conversation id. @param presenciaEnabled - New value. */
+    async updatePresenciaEnabled(id: string, presenciaEnabled: boolean): Promise<void> {
+        await this.prisma.conversation.update({
+            where: { id },
+            data: { presenciaEnabled, updatedAt: new Date() },
+        });
+    }
+
     private toConversation(c: ConversationRow): Conversation {
         return {
             id: c.id,
@@ -65,6 +86,7 @@ export class ConversationPrismaRepository implements IConversationRepository {
             contactId: c.contactId ?? undefined,
             channel: c.channel as Conversation['channel'],
             autoReplyEnabled: c.autoReplyEnabled,
+            presenciaEnabled: c.presenciaEnabled,
             createdAt: c.createdAt,
             updatedAt: c.updatedAt,
         };
