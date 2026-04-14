@@ -69,6 +69,25 @@ export class GoogleOAuthService {
         return (await res.json()) as GoogleTokenResponse;
     }
 
+    async revokeToken(token: string): Promise<void> {
+        const body = new URLSearchParams({ token });
+        const res = await fetch('https://oauth2.googleapis.com/revoke', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body,
+        });
+        if (!res.ok) {
+            const text = await res.text();
+            if (res.status === 400) {
+                this.logger.warn(`[GoogleOAuthService] Token já inválido ao revogar: ${text}`);
+            } else {
+                this.logger.error(
+                    `[GoogleOAuthService] Falha ao revogar token Google: ${res.status} ${text}`,
+                );
+            }
+        }
+    }
+
     async refreshAccessToken(refreshToken: string): Promise<GoogleTokenResponse> {
         const clientId = this.config.get<string>('GOOGLE_CLIENT_ID');
         const clientSecret = this.config.get<string>('GOOGLE_CLIENT_SECRET');
