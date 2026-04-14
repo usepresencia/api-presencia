@@ -15,7 +15,7 @@ type WhatsAppConnectionRow = {
     tenantId: string;
     phoneNumberId: string;
     whatsAppBusinessAccountId: string;
-    accessToken: string;
+    accessToken: string | null;
     facebookUserId: string | null;
     connectionType: string;
     phoneNumberMasked: string | null;
@@ -30,6 +30,7 @@ type WhatsAppConnectionRow = {
 export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRepository {
     constructor(private readonly prisma: PrismaService) {}
 
+    /** Cria uma nova conexão WhatsApp para o tenant. */
     async create(data: CreateWhatsAppConnectionData): Promise<WhatsAppConnectionEntity> {
         const row = await this.prisma.whatsAppConnection.create({
             data: {
@@ -38,7 +39,7 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
                 whatsAppBusinessAccountId: data.whatsAppBusinessAccountId,
                 accessToken: data.accessToken,
                 facebookUserId: data.facebookUserId ?? null,
-                connectionType: data.connectionType ?? 'embedded_signup',
+                connectionType: data.connectionType ?? 'coex',
                 phoneNumberMasked: data.phoneNumberMasked ?? null,
                 displayName: data.displayName ?? null,
                 isDefault: data.isDefault ?? false,
@@ -48,6 +49,7 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
         return this.toEntity(row as WhatsAppConnectionRow);
     }
 
+    /** Busca uma conexão pelo ID. Retorna `null` se não encontrada. */
     async findById(id: string): Promise<WhatsAppConnectionEntity | null> {
         const row = await this.prisma.whatsAppConnection.findUnique({
             where: { id },
@@ -55,6 +57,7 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
         return row ? this.toEntity(row as WhatsAppConnectionRow) : null;
     }
 
+    /** Busca uma conexão garantindo que ela pertença ao tenant (evita vazamento entre tenants). */
     async findByTenantAndId(
         tenantId: string,
         id: string,
@@ -65,6 +68,7 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
         return row ? this.toEntity(row as WhatsAppConnectionRow) : null;
     }
 
+    /** Lista todas as conexões de um tenant, ordenadas por data de criação decrescente. */
     async findManyByTenantId(tenantId: string): Promise<WhatsAppConnectionEntity[]> {
         const rows = await this.prisma.whatsAppConnection.findMany({
             where: { tenantId },
@@ -73,6 +77,7 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
         return rows.map((r: WhatsAppConnectionRow) => this.toEntity(r));
     }
 
+    /** Retorna a conexão padrão e ativa (`connected`) do tenant, ou `null` se não houver. */
     async findDefaultByTenantId(tenantId: string): Promise<WhatsAppConnectionEntity | null> {
         const row = await this.prisma.whatsAppConnection.findFirst({
             where: { tenantId, isDefault: true, status: WhatsAppConnectionStatus.connected },
@@ -80,6 +85,7 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
         return row ? this.toEntity(row as WhatsAppConnectionRow) : null;
     }
 
+    /** Busca uma conexão ativa pelo phoneNumberId (ID do número na API do Meta). */
     async findByPhoneNumberId(phoneNumberId: string): Promise<WhatsAppConnectionEntity | null> {
         const row = await this.prisma.whatsAppConnection.findFirst({
             where: { phoneNumberId, status: WhatsAppConnectionStatus.connected },
@@ -87,6 +93,7 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
         return row ? this.toEntity(row as WhatsAppConnectionRow) : null;
     }
 
+    /** Atualiza campos editáveis da conexão (displayName, isDefault). */
     async update(
         id: string,
         data: UpdateWhatsAppConnectionData,
@@ -102,6 +109,7 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
         return this.toEntity(row as WhatsAppConnectionRow);
     }
 
+    /** Atualiza o access token e opcionalmente o facebookUserId da conexão. */
     async updateToken(id: string, data: UpdateWhatsAppConnectionTokenData): Promise<void> {
         await this.prisma.whatsAppConnection.update({
             where: { id },
@@ -113,6 +121,7 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
         });
     }
 
+    /** Lista todas as conexões associadas a um facebookUserId. */
     async findByFacebookUserId(facebookUserId: string): Promise<WhatsAppConnectionEntity[]> {
         const rows = await this.prisma.whatsAppConnection.findMany({
             where: { facebookUserId },
@@ -120,6 +129,7 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
         return rows.map(r => this.toEntity(r as WhatsAppConnectionRow));
     }
 
+    /** Atualiza o status da conexão (ex: `connected` → `disconnected`). */
     async updateStatus(id: string, data: UpdateWhatsAppConnectionStatusData): Promise<void> {
         await this.prisma.whatsAppConnection.update({
             where: { id },
@@ -127,6 +137,7 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
         });
     }
 
+    /** Define uma conexão como padrão, removendo o flag das demais (transacional). */
     async setDefault(tenantId: string, connectionId: string): Promise<void> {
         await this.prisma.$transaction([
             this.prisma.whatsAppConnection.updateMany({
@@ -140,6 +151,7 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
         ]);
     }
 
+    /** Remove permanentemente a conexão. */
     async delete(id: string): Promise<void> {
         await this.prisma.whatsAppConnection.delete({
             where: { id },
