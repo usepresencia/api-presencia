@@ -7,52 +7,57 @@ datasource db {
 }
 
 model User {
-  id                   String                @id @default(cuid())
-  firebaseUid          String                @unique
-  name                 String
-  email                String                @unique
-  avatarUrl            String?
-  phone                String?
-  createdAt            DateTime              @default(now())
-  updatedAt            DateTime              @updatedAt
-  isFounder            Boolean               @default(true)
-  favorites            Favorite[]
-  memberships          Membership[]
-  notifications        Notification[]
-  grantedAccesses      PlatformAccess[]      @relation("GrantedAccess")
-  platformAccess       PlatformAccess?
-  professionalProfiles ProfessionalProfile[]
-  reviews              Review[]
-  ownedTenants         Tenant[]              @relation("TenantOwner")
-  contactLinks         ContactLink[]
+  id                      String                       @id @default(cuid())
+  firebaseUid             String                       @unique
+  name                    String
+  email                   String                       @unique
+  avatarUrl               String?
+  phone                   String?
+  createdAt               DateTime                     @default(now())
+  updatedAt               DateTime                     @updatedAt
+  isFounder               Boolean                      @default(true)
+  favorites               Favorite[]
+  memberships             Membership[]
+  notifications           Notification[]
+  grantedAccesses         PlatformAccess[]             @relation("GrantedAccess")
+  platformAccess          PlatformAccess?
+  professionalProfiles    ProfessionalProfile[]
+  reviews                 Review[]
+  ownedTenants            Tenant[]                     @relation("TenantOwner")
+  contactLinks            ContactLink[]
   notificationPreferences UserNotificationPreferences?
+  policyAuditLogs         PolicyAuditLog[]
 }
 
 model Tenant {
-  id                       String                    @id @default(cuid())
-  name                     String
-  slug                     String?                   @unique
-  ownerUserId              String
-  createdAt                DateTime                  @default(now())
-  updatedAt                DateTime                  @updatedAt
-  firestoreWorkspaceId     String?                   @unique
-  appointments             Appointment[]
-  entitlement              Entitlement?
-  memberships              Membership[]
-  notifications            Notification[]
-  professionalProfiles     ProfessionalProfile[]
-  reviews                  Review[]
-  services                 Service[]
-  conversations            Conversation[]
-  assistantProfiles        AssistantProfile[]
-  whatsAppConnections      WhatsAppConnection[]
-  automationActivityEvents AutomationActivityEvent[]
-  contacts                 Contact[]
-  contactLinks             ContactLink[]
+  id                        String                     @id @default(cuid())
+  name                      String
+  slug                      String?                    @unique
+  ownerUserId               String
+  createdAt                 DateTime                   @default(now())
+  updatedAt                 DateTime                   @updatedAt
+  firestoreWorkspaceId      String?                    @unique
+  isSandbox                 Boolean                    @default(false)
+  appointments              Appointment[]
+  entitlement               Entitlement?
+  memberships               Membership[]
+  notifications             Notification[]
+  professionalProfiles      ProfessionalProfile[]
+  reviews                   Review[]
+  services                  Service[]
+  conversations             Conversation[]
+  assistantProfiles         AssistantProfile[]
+  whatsAppConnections       WhatsAppConnection[]
+  automationActivityEvents  AutomationActivityEvent[]
+  contacts                  Contact[]
+  contactLinks              ContactLink[]
   googleCalendarConnections GoogleCalendarConnection[]
-  calendarBlocks           CalendarBlock[]
-  triggerTasks             TriggerTask[]
-  owner                    User                      @relation("TenantOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  calendarBlocks            CalendarBlock[]
+  triggerTasks              TriggerTask[]
+  presenciaPolicy           TenantPresenciaPolicy?
+  escalationLogs            EscalationLog[]
+  owner                     User                       @relation("TenantOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  policyAuditLogs           PolicyAuditLog[]
 
   @@index([ownerUserId])
 }
@@ -116,36 +121,36 @@ model Address {
 }
 
 model ProfessionalProfile {
-  id                       String                     @id @default(cuid())
-  tenantId                 String
-  userId                   String
-  displayName              String
-  photoUrl                 String?
-  roleTitle                String?
-  bio                      String?
-  isSponsor                Boolean                    @default(false)
-  isHomeService            Boolean                    @default(false)
-  isInPerson               Boolean                    @default(true)
-  isVerified               Boolean                    @default(false)
-  allowOverrun             Boolean                    @default(false)
-  badgeText                String?
-  shareProfileUrl          String?
-  portfolioImageUrls       String                     @default("[]")
-  ratingAvg                Float                      @default(0)
-  reviewCount              Int                        @default(0)
-  createdAt                DateTime                   @default(now())
-  updatedAt                DateTime                   @updatedAt
-  addresses                Address[]
-  appointments             Appointment[]
-  favorites                Favorite[]
-  availabilities           ProfessionalAvailability[]
-  automationActivityEvents AutomationActivityEvent[]
-  tenant                   Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  user                     User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  reviews                  Review[]
-  services                 Service[]
+  id                        String                     @id @default(cuid())
+  tenantId                  String
+  userId                    String
+  displayName               String
+  photoUrl                  String?
+  roleTitle                 String?
+  bio                       String?
+  isSponsor                 Boolean                    @default(false)
+  isHomeService             Boolean                    @default(false)
+  isInPerson                Boolean                    @default(true)
+  isVerified                Boolean                    @default(false)
+  allowOverrun              Boolean                    @default(false)
+  badgeText                 String?
+  shareProfileUrl           String?
+  portfolioImageUrls        String                     @default("[]")
+  ratingAvg                 Float                      @default(0)
+  reviewCount               Int                        @default(0)
+  createdAt                 DateTime                   @default(now())
+  updatedAt                 DateTime                   @updatedAt
+  addresses                 Address[]
+  appointments              Appointment[]
+  favorites                 Favorite[]
+  availabilities            ProfessionalAvailability[]
+  automationActivityEvents  AutomationActivityEvent[]
+  tenant                    Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user                      User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reviews                   Review[]
+  services                  Service[]
   googleCalendarConnections GoogleCalendarConnection[]
-  calendarBlocks           CalendarBlock[]
+  calendarBlocks            CalendarBlock[]
 
   @@unique([tenantId, userId])
   @@index([tenantId])
@@ -277,12 +282,12 @@ model Notification {
 }
 
 model UserNotificationPreferences {
-  userId                       String   @id
-  receiveRemindersOnConfirm    Boolean  @default(true)
-  receiveEventStatusNotifications Boolean @default(true)
-  createdAt                    DateTime @default(now())
-  updatedAt                    DateTime @updatedAt
-  user                         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId                          String   @id
+  receiveRemindersOnConfirm       Boolean  @default(true)
+  receiveEventStatusNotifications Boolean  @default(true)
+  createdAt                       DateTime @default(now())
+  updatedAt                       DateTime @updatedAt
+  user                            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Entitlement {
@@ -316,6 +321,7 @@ enum MembershipRole {
   CLIENT
   PROFESSIONAL
   RECEPTION
+  SUPPORT
   ADMIN
 }
 
@@ -378,16 +384,16 @@ model Contact {
   lastOutboundAt DateTime?
   lastMessageAt  DateTime?
 
-  deletedAt  DateTime?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
-  links              ContactLink[]
-  conversations      Conversation[]
-  appointments       Appointment[]
-  behaviorSnapshot   ContactBehaviorSnapshot?
-  reviews            Review[]
-  triggerTasks       TriggerTask[]
+  links            ContactLink[]
+  conversations    Conversation[]
+  appointments     Appointment[]
+  behaviorSnapshot ContactBehaviorSnapshot?
+  reviews          Review[]
+  triggerTasks     TriggerTask[]
 
   @@unique([tenantId, phoneE164])
   @@index([tenantId])
@@ -420,6 +426,7 @@ model Conversation {
   clientIdentifier String
   channel          MessageChannel     @default(app)
   autoReplyEnabled Boolean            @default(true)
+  presenciaEnabled Boolean            @default(true)
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
   tenant           Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -451,26 +458,30 @@ model Message {
 }
 
 model AssistantProfile {
-  id                                String   @id @default(cuid())
-  tenantId                          String
-  name                              String
-  personaBackground                 String
-  speakingStyle                     String
-  principles                        String[]
-  avoid                             String[]
-  linguisticTraitsOpenings         String[]  @default([])
-  linguisticTraitsFillers          String[]  @default([])
-  linguisticTraitsEmpathyMarkers   String[]  @default([])
-  linguisticTraitsClarificationTactics String[] @default([])
-  salesStrategy                     String?
-  tone                              String?  // enum do front: Elegant_Warmth | Charismatic | friendly | warm | professional | direct
-  isActive                          Boolean  @default(true)
-  isDefault                         Boolean  @default(false)
-  createdAt                         DateTime @default(now())
-  updatedAt                         DateTime @updatedAt
-  tenant                            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  intentModes                       AssistantProfileIntentMode[]
-  toneAdjustments                   AssistantProfileToneAdjustment[]
+  id                                   String                           @id @default(cuid())
+  tenantId                             String
+  name                                 String
+  personaBackground                    String
+  speakingStyle                        String
+  principles                           String[]
+  avoid                                String[]
+  linguisticTraitsOpenings             String[]                         @default([])
+  linguisticTraitsFillers              String[]                         @default([])
+  linguisticTraitsEmpathyMarkers       String[]                         @default([])
+  linguisticTraitsClarificationTactics String[]                         @default([])
+  salesStrategy                        String?
+  tone                                 String? // enum do front: Elegant_Warmth | Charismatic | friendly | warm | professional | direct
+  isActive                             Boolean                          @default(true)
+  isDefault                            Boolean                          @default(false)
+  // Presencia fields
+  specialization                       String?
+  timezone                             String?
+  languages                            String[]                         @default(["pt-BR"])
+  createdAt                            DateTime                         @default(now())
+  updatedAt                            DateTime                         @updatedAt
+  tenant                               Tenant                           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  intentModes                          AssistantProfileIntentMode[]
+  toneAdjustments                      AssistantProfileToneAdjustment[]
 
   @@index([tenantId])
   @@index([tenantId, isDefault])
@@ -501,7 +512,7 @@ model AssistantProfileToneAdjustment {
 
 enum WhatsAppConnectionType {
   coex
-  embedded_signup
+  platform_exclusive
 }
 
 enum WhatsAppConnectionStatus {
@@ -516,9 +527,9 @@ model WhatsAppConnection {
   tenantId                  String
   phoneNumberId             String
   whatsAppBusinessAccountId String
-  accessToken               String
+  accessToken               String?
   facebookUserId            String?
-  connectionType            WhatsAppConnectionType   @default(embedded_signup)
+  connectionType            WhatsAppConnectionType   @default(coex)
   phoneNumberMasked         String?
   displayName               String?
   isDefault                 Boolean                  @default(false)
@@ -568,7 +579,7 @@ model AutomationActivityEvent {
 }
 
 model GoogleCalendarConnection {
-  id                    String   @id @default(cuid())
+  id                    String              @id @default(cuid())
   tenantId              String
   professionalProfileId String
   googleUserId          String
@@ -579,17 +590,17 @@ model GoogleCalendarConnection {
   watchChannelId        String?
   watchResourceId       String?
   watchExpiration       DateTime?
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
-  tenant                Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  tenant                Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   professionalProfile   ProfessionalProfile @relation(fields: [professionalProfileId], references: [id], onDelete: Cascade)
 
-  @@index([tenantId, professionalProfileId])
   @@unique([professionalProfileId, calendarId])
+  @@index([tenantId, professionalProfileId])
 }
 
 model CalendarBlock {
-  id                    String   @id @default(cuid())
+  id                    String              @id @default(cuid())
   tenantId              String
   professionalProfileId String
   source                String
@@ -597,13 +608,13 @@ model CalendarBlock {
   calendarId            String
   start                 DateTime
   end                   DateTime
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
-  tenant                Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  tenant                Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   professionalProfile   ProfessionalProfile @relation(fields: [professionalProfileId], references: [id], onDelete: Cascade)
 
-  @@index([tenantId, professionalProfileId, start, end])
   @@unique([professionalProfileId, externalEventId, calendarId])
+  @@index([tenantId, professionalProfileId, start, end])
 }
 
 // ─── Phase 1: ConversationState ──────────────────────────────────────────────
@@ -627,6 +638,247 @@ enum ConversationFlow {
   BOOKING
   RESCHEDULE
   CANCEL
+}
+
+// ─── Presencia: Policies ──────────────────────────────────────────────────────
+
+/**
+ * TenantPresenciaPolicy
+ * Armazena as políticas de comportamento e identidade da secretária Presencia para cada tenant.
+ * Cada tenant pode customizar completamente como Presencia se apresenta, quais operações permite,
+ * e como escala para supervisores.
+ * @example
+ * ```
+ * const policy = await prisma.tenantPresenciaPolicy.findUnique({
+ * where: { tenantId: "clinic-123" },
+ * include: { operational: true, content: true, escalation: true }
+ * });
+ * ```
+ */
+model TenantPresenciaPolicy {
+  /// Identificador único
+  id       String @id @default(cuid())
+  /// Tenant associado (1:1)
+  tenantId String @unique
+
+  /// Descrição do que a empresa faz (usado em system prompt)
+  /// @example "Clínica veterinária com foco em pequenos animais"
+  businessContext String
+
+  /// Políticas operacionais (booking, cancelamento, remarcação)
+  operational TenantOperationalPolicy?
+  /// Restrições de conteúdo (o que pode falar)
+  content     TenantContentPolicy?
+  /// Políticas de escalação (quando e como escalar)
+  escalation  TenantEscalationPolicy?
+
+  /// Número do supervisor para notificações de escalação (E.164: +55 11 98765-4321)
+  escalationAdminPhone String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+/**
+ * TenantOperationalPolicy
+ * Políticas operacionais de agendamento, cancelamento e remarcação.
+ * Garante que Presencia respeita limites de tempo e quantidade de operações.
+ * @example
+ * ```
+ * // Cliente pode agendar até 90 dias no futuro, mínimo 1 dia de antecedência
+ * // Pode remarcar no máximo 3 vezes, até 24 horas antes
+ * ```
+ */
+model TenantOperationalPolicy {
+  /// Identificador único
+  id       String @id @default(cuid())
+  /// Referência à política pai (1:1)
+  policyId String @unique
+
+  /// Máximo dias no futuro que permite agendar
+  /// @default 90
+  maxAdvanceBookingDays   Int     @default(90)
+  /// Mínimo dias de antecedência obrigatórios
+  /// @default 1
+  minAdvanceBookingDays   Int     @default(1)
+  /// Permite remarcar agendamentos?
+  /// @default true
+  allowReschedule         Boolean @default(true)
+  /// Máximo de remarcações permitidas
+  /// @default 3
+  maxReschedules          Int     @default(3)
+  /// Prazo antes da consulta para permitir remarcação (em horas)
+  /// @default 24
+  rescheduleDeadlineHours Int     @default(24)
+
+  /// Permite cancelamento de agendamentos?
+  /// @default true
+  allowCancellation         Boolean @default(true)
+  /// Prazo antes da consulta para permitir cancelamento (em horas)
+  /// @default 24
+  cancellationDeadlineHours Int     @default(24)
+
+  createdAt DateTime              @default(now())
+  updatedAt DateTime              @updatedAt
+  policy    TenantPresenciaPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+
+  @@index([policyId])
+}
+
+/**
+ * TenantContentPolicy
+ * Restrições de conteúdo: define o que Presencia pode ou não falar.
+ * Exemplo: alguns tenants não querem que Presencia fale sobre preços.
+ * @example
+ * ```
+ * {
+ * canTalkAboutPricing: false,  // Redireciona para supervisor
+ * forbiddenTopics: ["política", "religião"]
+ * }
+ * ```
+ */
+model TenantContentPolicy {
+  /// Identificador único
+  id       String @id @default(cuid())
+  /// Referência à política pai (1:1)
+  policyId String @unique
+
+  /// Presencia pode mencionar preços e custos?
+  /// @default true
+  canTalkAboutPricing      Boolean  @default(true)
+  /// Presencia pode mencionar promoções?
+  /// @default true
+  canTalkAboutPromo        Boolean  @default(true)
+  /// Presencia pode falar sobre disponibilidade de profissionais?
+  /// @default true
+  canTalkAboutAvailability Boolean  @default(true)
+  /// Array de tópicos proibidos (ex: ["política", "religião"])
+  /// @default []
+  forbiddenTopics          String[] @default([])
+
+  createdAt DateTime              @default(now())
+  updatedAt DateTime              @updatedAt
+  policy    TenantPresenciaPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+
+  @@index([policyId])
+}
+
+/**
+ * TenantEscalationPolicy
+ * Define quando e em quais circunstâncias Presencia deve escalar para um supervisor.
+ * Usa contadores para detectar padrões (ex: 3 mensagens agressivas = escala).
+ * @example
+ * ```
+ * {
+ * abusiveLanguageThreshold: 3,    // Escala após 3 mensagens agressivas
+ * offTopicThreshold: 3,            // Escala após 3 respostas "não entendi"
+ * toolErrorThreshold: 4            // Escala se ferramenta falha 4x
+ * }
+ * ```
+ */
+model TenantEscalationPolicy {
+  /// Identificador único
+  id       String @id @default(cuid())
+  /// Referência à política pai (1:1)
+  policyId String @unique
+
+  /// Escalar imediatamente se detectar ameaça legal?
+  /// @default true
+  escalateOnLegalThreat    Boolean @default(true)
+  /// Quantas mensagens agressivas antes de escalar?
+  /// @default 3
+  abusiveLanguageThreshold Int     @default(3)
+  /// Quantas respostas "não entendi" antes de escalar?
+  /// @default 3
+  offTopicThreshold        Int     @default(3)
+  /// Quantas falhas de ferramenta antes de escalar?
+  /// @default 4
+  toolErrorThreshold       Int     @default(4)
+  /// Quantas reclamações em poucas mensagens antes de escalar?
+  /// @default 2
+  frustratedHighThreshold  Int     @default(2)
+
+  createdAt DateTime              @default(now())
+  updatedAt DateTime              @updatedAt
+  policy    TenantPresenciaPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+
+  @@index([policyId])
+}
+
+// ─── Presencia: Audit Logs ───────────────────────────────────────────────────
+
+/**
+ * PolicyAuditLog
+ * Registra quem alterou o quê nas políticas do assistente Presencia de um determinado Tenant.
+ * Para compliance corporativo de modificações de contexto, proibições e guardrails.
+ */
+model PolicyAuditLog {
+  id       String  @id @default(cuid())
+  tenantId String
+  userId   String? // Opcional para cobrir casos onde um System Job possa alterar
+  entity   String // qual painel/componente foi alterado? 'business_context', 'operational', 'content', 'escalation'
+
+  /// Estado ANTES da modificação correspondente
+  beforeData Json
+  /// Estado DEPOIS da modificação correspondente
+  afterData  Json
+
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+}
+
+/**
+ * EscalationLog
+ * Histórico de todas as escalações de Presencia para supervisores.
+ * Usado para auditoria, análise e estatísticas de comportamento.
+ * @example
+ * ```
+ * {
+ * reason: "abusive_language",
+ * priority: "high",
+ * context: { abusiveMessages: 3, lastMessage: "vocês são incompetentes!" }
+ * }
+ * ```
+ */
+model EscalationLog {
+  /// Identificador único
+  id             String  @id @default(cuid())
+  /// Tenant em que ocorreu a escalação
+  tenantId       String
+  /// Conversa que foi escalada
+  conversationId String
+  /// Nome do cliente que gerou a escalação
+  contactName    String
+  /// Telefone do cliente (E.164)
+  contactPhone   String
+  /// Nome do admin/supervisor que foi escalada para
+  adminName      String?
+
+  /// Motivo da escalação (legal_threat | abusive_language | repeated_off_topic | tool_error_after_retries | frustrated_high | data_not_found)
+  reason   String
+  /// Prioridade (critical | high | normal)
+  priority String
+  /// Contexto adicional em JSON (ex: { abusiveMessages: 3, lastMessage: "..." })
+  context  Json?
+
+  /// Quando a notificação foi enviada para o supervisor
+  notificationSentAt DateTime?
+  /// Quando a escalação foi resolvida
+  resolvedAt         DateTime?
+
+  createdAt DateTime @default(now())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, reason])
+  @@index([conversationId])
 }
 
 // ─── Phase 1: DomainEvent ────────────────────────────────────────────────────
@@ -678,6 +930,7 @@ enum DomainEventType {
   NOTIFICATION_DELIVERED
   NOTIFICATION_READ
   PROFESSIONAL_SIGNAL
+  ESCALATION_TRIGGERED
 }
 
 enum EventSource {
@@ -812,4 +1065,19 @@ enum NotificationDeliveryStatus {
   DELIVERED
   READ
   FAILED
+}
+
+model WhatsAppTemplate {
+  id        String   @id @default(cuid())
+  name      String
+  language  String
+  wabaId    String
+  category  String?
+  bodyText  String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([name, language, wabaId])
+  @@index([wabaId])
 }
