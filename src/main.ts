@@ -1,21 +1,44 @@
-import { ValidationPipe } from '@nestjs/common';
+import { ValidationPipe, RequestMethod } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
 import { WsAdapter } from '@nestjs/platform-ws';
+import { json } from 'express';
+import type { Request } from 'express';
 import { AppModule } from '@/app.module';
 import { GlobalExceptionFilter } from '@/shared/presentation/filters/http-exception.filter';
 
 async function bootstrap() {
-    const app = await NestFactory.create(AppModule);
+    const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+    app.use(
+        json({
+            verify: (req: Request, _res, buf: Buffer) => {
+                // Preserva rawBody para validação HMAC de webhooks (Meta/WhatsApp).
+                (req as Request & { rawBody?: Buffer }).rawBody = Buffer.from(buf);
+            },
+        }),
+    );
     app.useWebSocketAdapter(new WsAdapter(app));
 
+    const configService = app.get(ConfigService);
+    const allowedOrigins = configService
+        .get<string>('CORS_ALLOWED_ORIGINS', '')
+        .split(',')
+        .map(o => o.trim())
+        .filter(Boolean);
+
     app.enableCors({
-        origin: '*',
-        methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
+        origin: allowedOrigins.length > 0 ? allowedOrigins : false,
+        methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
         credentials: true,
     });
 
-    app.setGlobalPrefix('api/v1');
+    app.setGlobalPrefix('api/v1', {
+        exclude: [
+            { path: 'oauth/google/calendar/callback', method: RequestMethod.GET },
+            { path: 'webhook/google/calendar', method: RequestMethod.POST },
+        ],
+    });
     app.useGlobalFilters(new GlobalExceptionFilter());
     app.useGlobalPipes(
         new ValidationPipe({

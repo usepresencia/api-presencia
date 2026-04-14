@@ -3,10 +3,16 @@ import { MembershipRole } from '@prisma/client';
 import { PrismaService } from '../persistence/prisma.service';
 import type { SessionUser, ResolvedTenantCtx } from './auth-user.types';
 
+/**
+ * Valida que o usuário autenticado possui membership ativa no tenant indicado
+ * pelo header `X-Tenant-Id` ou query param `tenantId`.
+ * Popula `request.tenantCtx` com `{ tenantId, membershipRole }` para uso pelos guards e controllers subsequentes.
+ */
 @Injectable()
 export class TenantIsolationGuard implements CanActivate {
     constructor(private prisma: PrismaService) {}
 
+    /** @throws ForbiddenException se o usuário não tiver membership ativa no tenant */
     async canActivate(context: ExecutionContext): Promise<boolean> {
         const request = context.switchToHttp().getRequest();
         const user = request.user as SessionUser | undefined;
@@ -23,26 +29,9 @@ export class TenantIsolationGuard implements CanActivate {
             throw new ForbiddenException('Contexto de tenant obrigatório');
         }
 
-        if (user.isPlatformUser) {
-            // Opção B: verifica se o platform user tem membership real no tenant.
-            // Se sim, usa o role da membership (respeita a role dentro do próprio negócio).
-            // Se não (acesso de oversight a tenant de terceiro), concede ADMIN por convenção.
-            const membership = await this.prisma.membership.findUnique({
-                where: { tenantId_userId: { tenantId, userId: user.userId } },
-            });
-
-            const membershipRole = membership?.isActive
-                ? (membership.role as MembershipRole)
-                : MembershipRole.ADMIN;
-
-            const tenantCtx: ResolvedTenantCtx = { tenantId, membershipRole };
-            request.tenantCtx = tenantCtx;
-            request.tenantId = tenantId; // alias de compatibilidade para controllers legados
-            return true;
-        }
-
         const membership = await this.prisma.membership.findUnique({
             where: { tenantId_userId: { tenantId, userId: user.userId } },
+            include: { tenant: { select: { isSandbox: true } } },
         });
 
         if (!membership || !membership.isActive) {
@@ -52,6 +41,7 @@ export class TenantIsolationGuard implements CanActivate {
         const tenantCtx: ResolvedTenantCtx = {
             tenantId,
             membershipRole: membership.role as MembershipRole,
+            isSandbox: membership.tenant.isSandbox,
         };
         request.tenantCtx = tenantCtx;
         request.tenantId = tenantId; // alias de compatibilidade para controllers legados

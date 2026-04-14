@@ -6,8 +6,13 @@
 import { Controller, Get, Post, Patch, Delete, Body, Param, UseGuards } from '@nestjs/common';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
 import { TenantIsolationGuard } from '@/shared/infrastructure/auth/tenant-isolation.guard';
+import { PlatformAccessGuard } from '@/shared/infrastructure/auth/platform-access.guard';
+import { AdminRoleGuard } from '@/shared/infrastructure/auth/admin-role.guard';
 import { CurrentUser } from '@/shared/infrastructure/auth/current-user.decorator';
-import { TenantContext } from '@/shared/infrastructure/auth/tenant-context.decorator';
+import {
+    TenantContext,
+    type TenantContextPayload,
+} from '@/shared/infrastructure/auth/tenant-context.decorator';
 import { ZodValidationPipe } from '@/shared/presentation/common/pipes/zod-validation.pipe';
 import { TenantsService } from '@/shared/application/tenants/tenants.service';
 import { MembershipsService } from '@/shared/application/tenants/memberships.service';
@@ -18,6 +23,7 @@ import {
 import { UpdateTenantDto } from '@/shared/presentation/tenants/dto/update-tenant.dto';
 import { InviteMemberDto } from '@/shared/presentation/tenants/dto/invite-member.dto';
 import { UpdateMemberRoleDto } from '@/shared/presentation/tenants/dto/update-member-role.dto';
+import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 
 @Controller('tenants')
 @UseGuards(FirebaseAuthGuard)
@@ -25,7 +31,18 @@ export class TenantsController {
     constructor(
         private readonly tenants: TenantsService,
         private readonly memberships: MembershipsService,
+        private readonly prisma: PrismaService,
     ) {}
+
+    /** Lista todos os tenants — restrito a usuários de plataforma interna. */
+    @Get()
+    @UseGuards(PlatformAccessGuard)
+    async listAll() {
+        return this.prisma.tenant.findMany({
+            orderBy: { name: 'asc' },
+            select: { id: true, name: true, slug: true },
+        });
+    }
 
     @Post()
     create(
@@ -64,24 +81,33 @@ export class TenantsController {
     }
 
     @Post(':id/members')
-    @UseGuards(TenantIsolationGuard)
-    inviteMember(@Param('id') id: string, @Body() body: InviteMemberDto) {
+    @UseGuards(TenantIsolationGuard, AdminRoleGuard)
+    inviteMember(
+        @Param('id') id: string,
+        @TenantContext() _ctx: TenantContextPayload,
+        @Body() body: InviteMemberDto,
+    ) {
         return this.memberships.invite(id, body.email, body.role);
     }
 
     @Patch(':id/members/:userId')
-    @UseGuards(TenantIsolationGuard)
+    @UseGuards(TenantIsolationGuard, AdminRoleGuard)
     updateMemberRole(
         @Param('id') id: string,
         @Param('userId') userId: string,
+        @TenantContext() _ctx: TenantContextPayload,
         @Body() body: UpdateMemberRoleDto,
     ) {
         return this.memberships.updateRole(id, userId, body.role);
     }
 
     @Delete(':id/members/:userId')
-    @UseGuards(TenantIsolationGuard)
-    removeMember(@Param('id') id: string, @Param('userId') userId: string) {
+    @UseGuards(TenantIsolationGuard, AdminRoleGuard)
+    removeMember(
+        @Param('id') id: string,
+        @Param('userId') userId: string,
+        @TenantContext() _ctx: TenantContextPayload,
+    ) {
         return this.memberships.remove(id, userId);
     }
 }

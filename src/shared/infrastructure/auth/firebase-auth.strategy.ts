@@ -2,9 +2,12 @@ import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { Strategy } from 'passport-custom';
 import type { SessionUser, SessionUserMembership } from './auth-user.types';
-import { MembershipRole } from '@prisma/client';
+import { MembershipRole, PlatformRole } from '@prisma/client';
 import { firebaseAuth } from './firebase.config';
 import { PrismaService } from '../persistence/prisma.service';
+import { ignoreUniqueConstraint } from '@/shared/utils/prisma.utils';
+
+const VALID_PLATFORM_ROLES = new Set<string>(Object.values(PlatformRole));
 
 const userInclude = {
     memberships: {
@@ -19,14 +22,19 @@ function toMembershipShape(m: {
     userId: string;
     role: string;
     isActive: boolean;
-    tenant: { id: string; name: string; slug: string | null };
+    tenant: { id: string; name: string; slug: string | null; isSandbox: boolean };
 }): SessionUserMembership {
     return {
         tenantId: m.tenantId,
         userId: m.userId,
         role: m.role as MembershipRole,
         isActive: m.isActive,
-        tenant: { id: m.tenant.id, name: m.tenant.name, slug: m.tenant.slug },
+        tenant: {
+            id: m.tenant.id,
+            name: m.tenant.name,
+            slug: m.tenant.slug,
+            isSandbox: m.tenant.isSandbox,
+        },
     };
 }
 
@@ -38,6 +46,14 @@ export class FirebaseAuthStrategy extends PassportStrategy(Strategy, 'firebase')
         super();
     }
 
+    /**
+     * Valida o Bearer token do Firebase, sincroniza o usuário no Postgres e resolve
+     * memberships, PlatformAccess e role. Retorna o `SessionUser` que é injetado em `request.user`.
+     *
+     * @param req - Requisição HTTP contendo o header `Authorization: Bearer <token>`
+     * @returns SessionUser com memberships e informações de plataforma resolvidas
+     * @throws UnauthorizedException se o token for inválido ou ausente
+     */
     async validate(req: { headers: { authorization?: string } }): Promise<SessionUser> {
         const authHeader = req.headers.authorization;
         if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -79,8 +95,74 @@ export class FirebaseAuthStrategy extends PassportStrategy(Strategy, 'firebase')
                 activationCompleted: decodedToken['activationCompleted'] === true,
             };
 
-            if (user.platformAccess) {
-                return { ...base, isPlatformUser: true, platformRole: user.platformAccess.role };
+            // Resolve platform role: Postgres é a fonte de verdade após o primeiro login.
+            // No primeiro login, o role vem da claim Firebase e o PlatformAccess é provisionado.
+            let platformRole = user.platformAccess?.role ?? null;
+
+            if (!platformRole) {
+                const claimedRole = decodedToken['platformRole'] as string | undefined;
+                if (claimedRole && VALID_PLATFORM_ROLES.has(claimedRole)) {
+                    platformRole = claimedRole as PlatformRole;
+                    let isNewRecord = false;
+                    try {
+                        const result = await this.prisma.platformAccess.upsert({
+                            where: { userId: user.id },
+                            create: { userId: user.id, role: platformRole },
+                            update: {},
+                        });
+                        // upsert com update:{} retorna o registro existente sem modificá-lo;
+                        // detectamos criação real comparando createdAt ≈ updatedAt
+                        isNewRecord = result.createdAt.getTime() === result.updatedAt.getTime();
+                    } catch (upsertError: unknown) {
+                        // P2002 = unique constraint violation — a concurrent request already
+                        // created the platformAccess record. Re-fetch it so we use the
+                        // persisted role rather than the transient claim.
+                        const isUniqueConstraint =
+                            upsertError instanceof Error &&
+                            'code' in upsertError &&
+                            (upsertError as { code: string }).code === 'P2002';
+
+                        if (isUniqueConstraint) {
+                            const existing = await this.prisma.platformAccess.findUnique({
+                                where: { userId: user.id },
+                            });
+                            platformRole = existing?.role ?? platformRole;
+                        } else {
+                            throw upsertError;
+                        }
+                    }
+
+                    if (isNewRecord) {
+                        // Primeiro provisionamento via claim: garante SUPPORT em todos os tenants
+                        const tenants = await this.prisma.tenant.findMany({
+                            select: { id: true },
+                            where: { isSandbox: false },
+                        });
+                        await Promise.all(
+                            tenants.map(t =>
+                                this.prisma.membership
+                                    .upsert({
+                                        where: {
+                                            tenantId_userId: { tenantId: t.id, userId: user.id },
+                                        },
+                                        create: {
+                                            tenantId: t.id,
+                                            userId: user.id,
+                                            role: MembershipRole.SUPPORT,
+                                            isActive: true,
+                                            joinedAt: new Date(),
+                                        },
+                                        update: {},
+                                    })
+                                    .catch(ignoreUniqueConstraint),
+                            ),
+                        );
+                    }
+                }
+            }
+
+            if (platformRole) {
+                return { ...base, isPlatformUser: true, platformRole };
             }
             return { ...base, isPlatformUser: false };
         } catch (error) {

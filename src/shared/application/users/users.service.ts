@@ -30,6 +30,14 @@ export class UsersService {
             data,
         });
 
+        // Propagate avatar to professional profiles that still have no photo
+        if (data.avatarUrl) {
+            await this.prisma.professionalProfile.updateMany({
+                where: { userId, photoUrl: null },
+                data: { photoUrl: data.avatarUrl },
+            });
+        }
+
         type UserRow = Parameters<AuthService['toUserProfile']>[0];
         return this.auth.toUserProfile(user as UserRow);
     }

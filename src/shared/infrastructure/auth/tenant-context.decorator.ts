@@ -17,6 +17,7 @@ export const TenantContext = createParamDecorator(
         return {
             tenantId: tenantCtx.tenantId,
             membershipRole: tenantCtx.membershipRole,
+            isSandbox: tenantCtx.isSandbox,
             userId: user.userId,
         };
     },

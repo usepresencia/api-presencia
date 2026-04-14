@@ -8,7 +8,7 @@ export interface SessionUserMembership {
     userId: string;
     role: MembershipRole;
     isActive: boolean;
-    tenant: { id: string; name: string; slug: string | null };
+    tenant: { id: string; name: string; slug: string | null; isSandbox: boolean };
 }
 
 /**
@@ -53,20 +53,15 @@ export type SessionUser =
  *
  * membershipRole is always a MembershipRole — never a PlatformRole.
  * For platform users accessing their own tenant: real membership role.
- * For platform users accessing foreign tenants: ADMIN by convention.
+ * For platform users accessing foreign tenants without membership: RECEPTION (read-only fallback).
+ *
+ * isSandbox indicates if the tenant is a sandbox (for feature flags and access control).
  */
 export interface ResolvedTenantCtx {
     tenantId: string;
     membershipRole: MembershipRole;
+    isSandbox: boolean;
 }
 
 /** Re-export for use in guards and controllers. */
 export type { PlatformRole, MembershipRole };
-
-// ---------------------------------------------------------------------------
-// Legacy aliases — kept for gradual migration, prefer SessionUser going forward
-// ---------------------------------------------------------------------------
-/** @deprecated Use SessionUser instead */
-export type AuthenticatedUser = SessionUser;
-/** @deprecated Use SessionUserMembership instead */
-export type AuthenticatedUserMembership = SessionUserMembership;

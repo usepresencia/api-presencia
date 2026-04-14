@@ -1,11 +1,17 @@
 import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { MembershipRole } from '@prisma/client';
+import { ignoreUniqueConstraint } from '@/shared/utils/prisma.utils';
 
 @Injectable()
 export class MembershipsService {
     constructor(private readonly prisma: PrismaService) {}
 
+    /**
+     * Convida um usuário existente para o tenant com o role informado.
+     * @throws NotFoundException se o usuário com o e-mail não existir
+     * @throws ConflictException se o usuário já for membro do tenant
+     */
     async invite(tenantId: string, email: string, role: MembershipRole) {
         const user = await this.prisma.user.findUnique({
             where: { email },
@@ -38,6 +44,7 @@ export class MembershipsService {
         });
     }
 
+    /** Atualiza o role de um membro existente no tenant. */
     async updateRole(tenantId: string, userId: string, role: MembershipRole) {
         return this.prisma.membership.update({
             where: {
@@ -47,6 +54,7 @@ export class MembershipsService {
         });
     }
 
+    /** Desativa a membership de um usuário no tenant (soft-delete). */
     async remove(tenantId: string, userId: string) {
         await this.prisma.membership.update({
             where: {
@@ -56,11 +64,116 @@ export class MembershipsService {
         });
     }
 
+    /** Lista memberships ativas de um tenant, incluindo dados do usuário. */
     async list(tenantId: string) {
         return this.prisma.membership.findMany({
             where: { tenantId, isActive: true },
             include: { user: true },
             orderBy: { joinedAt: 'desc' },
+        });
+    }
+
+    /**
+     * Garante membership SUPPORT e ProfessionalProfile em todos os tenants (incluindo sandbox) para um usuário de plataforma.
+     * Chamado quando PlatformAccess é concedido a um usuário.
+     * Usa upsert com update vazio — não sobrescreve roles ou dados de perfil já existentes.
+     */
+    async syncSupportForUser(userId: string): Promise<void> {
+        const [tenants, user] = await Promise.all([
+            this.prisma.tenant.findMany({
+                select: { id: true },
+            }),
+            this.prisma.user.findUniqueOrThrow({
+                where: { id: userId },
+                select: { name: true, avatarUrl: true },
+            }),
+        ]);
+
+        await Promise.all(
+            tenants.map(async t => {
+                await this.prisma.membership
+                    .upsert({
+                        where: { tenantId_userId: { tenantId: t.id, userId } },
+                        create: {
+                            tenantId: t.id,
+                            userId,
+                            role: MembershipRole.SUPPORT,
+                            isActive: true,
+                            joinedAt: new Date(),
+                        },
+                        update: {},
+                    })
+                    .catch(ignoreUniqueConstraint);
+
+                await this.prisma.professionalProfile
+                    .upsert({
+                        where: { tenantId_userId: { tenantId: t.id, userId } },
+                        create: {
+                            tenantId: t.id,
+                            userId,
+                            displayName: user.name,
+                            photoUrl: user.avatarUrl ?? null,
+                        },
+                        update: {},
+                    })
+                    .catch(ignoreUniqueConstraint);
+            }),
+        );
+    }
+
+    /**
+     * Garante membership SUPPORT e ProfessionalProfile para todos os usuários de plataforma em um tenant específico.
+     * Chamado quando um novo tenant é criado.
+     * Usa upsert com update vazio — não sobrescreve roles ou dados de perfil já existentes.
+     */
+    async syncSupportForTenant(tenantId: string): Promise<void> {
+        const platformUsers = await this.prisma.platformAccess.findMany({
+            select: {
+                userId: true,
+                user: { select: { name: true, avatarUrl: true } },
+            },
+        });
+
+        await Promise.all(
+            platformUsers.map(async p => {
+                await this.prisma.membership
+                    .upsert({
+                        where: { tenantId_userId: { tenantId, userId: p.userId } },
+                        create: {
+                            tenantId,
+                            userId: p.userId,
+                            role: MembershipRole.SUPPORT,
+                            isActive: true,
+                            joinedAt: new Date(),
+                        },
+                        update: {},
+                    })
+                    .catch(ignoreUniqueConstraint);
+
+                await this.prisma.professionalProfile
+                    .upsert({
+                        where: { tenantId_userId: { tenantId, userId: p.userId } },
+                        create: {
+                            tenantId,
+                            userId: p.userId,
+                            displayName: p.user.name,
+                            photoUrl: p.user.avatarUrl ?? null,
+                        },
+                        update: {},
+                    })
+                    .catch(ignoreUniqueConstraint);
+            }),
+        );
+    }
+
+    /**
+     * Remove memberships SUPPORT criadas automaticamente por PlatformAccess.
+     * Chamado quando PlatformAccess é revogado.
+     * Preserva memberships com outros roles (atribuídos manualmente por ADMINs).
+     */
+    async removeSupportForUser(userId: string): Promise<void> {
+        await this.prisma.membership.deleteMany({
+            where: { userId, role: MembershipRole.SUPPORT },
         });
     }
 }
