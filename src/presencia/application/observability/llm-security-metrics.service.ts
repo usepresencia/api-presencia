@@ -72,4 +72,19 @@ export class LlmSecurityMetricsService {
             }
         );
     }
+
+    /**
+     * Registra um contador genérico de operações (ex: state.cleanup.deleted_count).
+     * Útil para métricas operacionais que não se encaixam nos contadores LLM-específicos.
+     */
+    recordCustomCounter(metricName: string, value: number): void {
+        const current = this.customCounters.get(metricName) ?? 0;
+        this.customCounters.set(metricName, current + value);
+    }
+
+    snapshotCustomCounters(): Record<string, number> {
+        return Object.fromEntries(this.customCounters.entries());
+    }
+
+    private readonly customCounters = new Map<string, number>();
 }

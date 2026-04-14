@@ -2,12 +2,21 @@ const MULTI_MSG_MARKER = '---MSG_BREAK---';
 const DEFAULT_MAX_PARTS = 3;
 
 /**
- * Quebra uma resposta da LLM em múltiplas partes de mensagem, usando o marcador
- * ---MSG_BREAK---. Remove espaços extras, descarta partes vazias e aplica um
- * limite máximo de partes.
+ * Tamanho mínimo de uma parte para que o fallback por `\n\n` a considere
+ * uma mensagem válida. Evita splits espúrios em listas curtas.
+ */
+const MIN_PART_LENGTH_FOR_PARAGRAPH_SPLIT = 15;
+
+/**
+ * Quebra uma resposta da LLM em múltiplas partes de mensagem.
  *
- * - Se não houver marcador, retorna um array com o texto original (trimado).
- * - Se, após limpeza, não houver partes não vazias, retorna array vazio.
+ * **Estratégia (por prioridade):**
+ * 1. Se contém `---MSG_BREAK---`, splita por ele (marcador explícito).
+ * 2. Se contém `\n\n` (dupla quebra de linha), splita por ele — simula
+ *    como um humano digitaria: cada parágrafo vira uma mensagem separada.
+ * 3. Caso contrário, retorna o texto inteiro como uma única mensagem.
+ *
+ * Remove espaços extras, descarta partes vazias e aplica limite máximo.
  */
 export function splitIntoMessageParts(
     raw: string | null | undefined,
@@ -17,22 +26,35 @@ export function splitIntoMessageParts(
     const text = raw.trim();
     if (!text) return [];
 
-    if (!text.includes(MULTI_MSG_MARKER)) {
-        return [text];
+    // Estratégia 1: marcador explícito ---MSG_BREAK---
+    if (text.includes(MULTI_MSG_MARKER)) {
+        return applyMaxParts(
+            text
+                .split(MULTI_MSG_MARKER)
+                .map(p => p.trim())
+                .filter(p => p.length > 0),
+            maxParts,
+        );
     }
 
-    const parts = text
-        .split(MULTI_MSG_MARKER)
-        .map(p => p.trim())
-        .filter(p => p.length > 0);
+    // Estratégia 2: fallback por dupla quebra de linha (\n\n)
+    if (text.includes('\n\n')) {
+        const paragraphs = text
+            .split(/\n\n+/)
+            .map(p => p.trim())
+            .filter(p => p.length >= MIN_PART_LENGTH_FOR_PARAGRAPH_SPLIT);
 
-    if (!parts.length) {
-        return [];
+        if (paragraphs.length > 0) {
+            return applyMaxParts(paragraphs, maxParts);
+        }
     }
 
-    if (parts.length > maxParts) {
-        return parts.slice(0, maxParts);
-    }
+    // Estratégia 3: mensagem única
+    return [text];
+}
 
-    return parts;
+/** Aplica o limite máximo de partes, retornando array vazio se não houver partes válidas. */
+function applyMaxParts(parts: string[], maxParts: number): string[] {
+    if (!parts.length) return [];
+    return parts.length > maxParts ? parts.slice(0, maxParts) : parts;
 }

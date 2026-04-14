@@ -1,6 +1,8 @@
 import { splitIntoMessageParts } from './message-splitter.util';
 
 describe('splitIntoMessageParts', () => {
+    // ── Estratégia 1: marcador ---MSG_BREAK--- ──
+
     it('returns single trimmed part when there is no marker', () => {
         const parts = splitIntoMessageParts('  Olá, tudo bem?  ');
         expect(parts).toEqual(['Olá, tudo bem?']);
@@ -33,5 +35,66 @@ describe('splitIntoMessageParts', () => {
         const raw = 'p1---MSG_BREAK------MSG_BREAK---p2';
         const parts = splitIntoMessageParts(raw);
         expect(parts).toEqual(['p1', 'p2']);
+    });
+
+    // ── Estratégia 2: fallback por \n\n ──
+
+    it('splits on double newline when no marker is present', () => {
+        const raw =
+            'Oi, Maria! Tudo bem?\n\nEncontrei 3 horários para quinta: 9h, 14h e 16h.\n\nQual horário você prefere?';
+        const parts = splitIntoMessageParts(raw);
+        expect(parts).toEqual([
+            'Oi, Maria! Tudo bem?',
+            'Encontrei 3 horários para quinta: 9h, 14h e 16h.',
+            'Qual horário você prefere?',
+        ]);
+    });
+
+    it('prioritizes MSG_BREAK over double newline', () => {
+        const raw = 'Parte A\n\nParte B---MSG_BREAK---Parte C\n\nParte D';
+        const parts = splitIntoMessageParts(raw);
+        // MSG_BREAK splits first, \n\n is preserved inside each part
+        expect(parts).toEqual(['Parte A\n\nParte B', 'Parte C\n\nParte D']);
+    });
+
+    it('does not split on double newline if parts are too short', () => {
+        const raw = 'Oi!\n\nTchau!';
+        const parts = splitIntoMessageParts(raw);
+        // Both parts < 15 chars, so no paragraph split → returns as single message
+        expect(parts).toEqual(['Oi!\n\nTchau!']);
+    });
+
+    it('filters short parts but keeps valid ones in paragraph split', () => {
+        const raw =
+            'Ok\n\nEncontrei os seguintes horários disponíveis para você.\n\nQual horário fica melhor?';
+        const parts = splitIntoMessageParts(raw);
+        // "Ok" (2 chars) is filtered, the other two are long enough
+        expect(parts).toEqual([
+            'Encontrei os seguintes horários disponíveis para você.',
+            'Qual horário fica melhor?',
+        ]);
+    });
+
+    it('respects maxParts in paragraph split', () => {
+        const raw =
+            'Primeira mensagem longa o bastante.\n\nSegunda mensagem longa o bastante.\n\nTerceira mensagem longa.\n\nQuarta mensagem longa.';
+        const parts = splitIntoMessageParts(raw, 2);
+        expect(parts).toEqual([
+            'Primeira mensagem longa o bastante.',
+            'Segunda mensagem longa o bastante.',
+        ]);
+    });
+
+    it('returns single message when only one paragraph after filtering', () => {
+        const raw = 'Oi\n\nEssa é uma mensagem longa com conteúdo relevante para o cliente.';
+        const parts = splitIntoMessageParts(raw);
+        // "Oi" is too short → only 1 valid part → single message
+        expect(parts).toEqual(['Essa é uma mensagem longa com conteúdo relevante para o cliente.']);
+    });
+
+    it('handles triple+ newlines as paragraph separator', () => {
+        const raw = 'Primeira parte da mensagem.\n\n\n\nSegunda parte da mensagem.';
+        const parts = splitIntoMessageParts(raw);
+        expect(parts).toEqual(['Primeira parte da mensagem.', 'Segunda parte da mensagem.']);
     });
 });
