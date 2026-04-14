@@ -223,45 +223,20 @@ export class ProfessionalAppointmentsService {
                 dateTo: filters.dateTo,
             },
         );
-        const contactIds = [...new Set(list.map(a => a.contactId))];
-        const serviceIds = [...new Set(list.map(a => a.serviceId).filter(Boolean))] as string[];
-        const contacts =
-            contactIds.length > 0
-                ? await this.prisma.contact.findMany({
-                      where: { id: { in: contactIds }, deletedAt: null },
-                      select: { id: true, name: true },
-                  })
-                : [];
-        const contactMap = new Map(
-            contacts.map(c => [c.id, c.name ?? 'Cliente']) as Iterable<readonly [string, string]>,
-        );
-        const serviceMap = new Map<string, string>();
-        for (const id of serviceIds) {
-            const s = await this.serviceRepo.findById(id);
-            serviceMap.set(id, s?.name ?? 'Serviço');
-        }
-        return list.map(a => {
-            const priceValue =
-                a.totalPrice != null ? a.totalPrice.getValue() : (a.servicePriceSnapshot ?? null);
-            const priceCentsValue =
-                a.totalPrice != null
-                    ? Math.round(a.totalPrice.getValue() * 100)
-                    : a.servicePriceSnapshot != null
-                      ? Math.round(a.servicePriceSnapshot * 100)
-                      : null;
-            return {
-                id: a.id,
-                dateTime: a.dateTime.toISOString(),
-                serviceName: a.serviceId ? (serviceMap.get(a.serviceId) ?? 'Serviço') : 'Serviço',
-                clientName: contactMap.get(a.contactId) ?? 'Cliente',
-                status: toPrismaStatus(a.status),
-                cancellationReason: a.cancellationReason,
-                addressSnapshot: a.addressSnapshot,
-                notes: a.notes,
-                price: priceValue,
-                priceCents: priceCentsValue,
-            };
-        });
+        const { contactMap, serviceMap } = await this.buildContactServiceMaps(list);
+        return list.map(a => ({
+            id: a.id,
+            dateTime: a.dateTime.toISOString(),
+            serviceName: a.serviceId ? (serviceMap.get(a.serviceId) ?? 'Serviço') : 'Serviço',
+            clientName: contactMap.get(a.contactId) ?? 'Cliente',
+            status: toPrismaStatus(a.status),
+            cancellationReason: a.cancellationReason,
+            addressSnapshot: a.addressSnapshot,
+            notes: a.notes,
+            price:
+                a.totalPrice != null ? a.totalPrice.getValue() : (a.servicePriceSnapshot ?? null),
+            priceCents: this.toPriceCents(a),
+        }));
     }
 
     async getMyAppointmentStats(
@@ -305,42 +280,9 @@ export class ProfessionalAppointmentsService {
                   professionalProfileId,
               );
 
-        const contactIds = [...new Set(listForPeriod.map(a => a.contactId))];
-        const serviceIds = [
-            ...new Set(listForPeriod.map(a => a.serviceId).filter(Boolean)),
-        ] as string[];
-        const contacts =
-            contactIds.length > 0
-                ? await this.prisma.contact.findMany({
-                      where: { id: { in: contactIds }, deletedAt: null },
-                      select: { id: true, name: true },
-                  })
-                : [];
-        const contactMap = new Map(
-            contacts.map(c => [c.id, c.name ?? 'Cliente']) as Iterable<readonly [string, string]>,
-        );
-        const serviceMap = new Map<string, string>();
-        for (const id of serviceIds) {
-            const s = await this.serviceRepo.findById(id);
-            serviceMap.set(id, s?.name ?? 'Serviço');
-        }
-
-        const toItem = (a: (typeof listForPeriod)[0]): ProfessionalAppointmentStatsItemDto => ({
-            id: a.id,
-            professionalProfileId: a.professionalProfileId,
-            serviceId: a.serviceId,
-            dateTime: a.dateTime.toISOString(),
-            notes: a.notes,
-            status: toPrismaStatus(a.status),
-            serviceName: a.serviceId ? (serviceMap.get(a.serviceId) ?? null) : null,
-            contactName: contactMap.get(a.contactId) ?? null,
-            priceCents:
-                a.totalPrice != null
-                    ? Math.round(a.totalPrice.getValue() * 100)
-                    : a.servicePriceSnapshot != null
-                      ? Math.round(a.servicePriceSnapshot * 100)
-                      : null,
-        });
+        const { contactMap, serviceMap } = await this.buildContactServiceMaps(listForPeriod);
+        const toItem = (a: (typeof listForPeriod)[0]) =>
+            this.toStatsItem(a, contactMap, serviceMap);
 
         if (hasPeriod) {
             const forRevenueAndOccupied = listForPeriod.filter(
@@ -421,40 +363,7 @@ export class ProfessionalAppointmentsService {
             { dateFrom: startOfToday, dateTo: endOfNextMonth },
         );
 
-        const contactIds = [...new Set(list.map(a => a.contactId))];
-        const serviceIds = [...new Set(list.map(a => a.serviceId).filter(Boolean))] as string[];
-        const contacts =
-            contactIds.length > 0
-                ? await this.prisma.contact.findMany({
-                      where: { id: { in: contactIds }, deletedAt: null },
-                      select: { id: true, name: true },
-                  })
-                : [];
-        const contactMap = new Map(
-            contacts.map(c => [c.id, c.name ?? 'Cliente']) as Iterable<readonly [string, string]>,
-        );
-        const serviceMap = new Map<string, string>();
-        for (const id of serviceIds) {
-            const s = await this.serviceRepo.findById(id);
-            serviceMap.set(id, s?.name ?? 'Serviço');
-        }
-
-        const toItem = (a: (typeof list)[0]): ProfessionalAppointmentStatsItemDto => ({
-            id: a.id,
-            professionalProfileId: a.professionalProfileId,
-            serviceId: a.serviceId,
-            dateTime: a.dateTime.toISOString(),
-            notes: a.notes,
-            status: toPrismaStatus(a.status),
-            serviceName: a.serviceId ? (serviceMap.get(a.serviceId) ?? null) : null,
-            contactName: contactMap.get(a.contactId) ?? null,
-            priceCents:
-                a.totalPrice != null
-                    ? Math.round(a.totalPrice.getValue() * 100)
-                    : a.servicePriceSnapshot != null
-                      ? Math.round(a.servicePriceSnapshot * 100)
-                      : null,
-        });
+        const { contactMap, serviceMap } = await this.buildContactServiceMaps(list);
 
         return list
             .filter(
@@ -465,7 +374,7 @@ export class ProfessionalAppointmentsService {
             )
             .sort((x, y) => x.dateTime.getTime() - y.dateTime.getTime())
             .slice(0, limit)
-            .map(toItem);
+            .map(a => this.toStatsItem(a, contactMap, serviceMap));
     }
 
     /**
@@ -487,40 +396,7 @@ export class ProfessionalAppointmentsService {
             { dateFrom: startOfDaysAgo30, dateTo: now },
         );
 
-        const contactIds = [...new Set(list.map(a => a.contactId))];
-        const serviceIds = [...new Set(list.map(a => a.serviceId).filter(Boolean))] as string[];
-        const contacts =
-            contactIds.length > 0
-                ? await this.prisma.contact.findMany({
-                      where: { id: { in: contactIds }, deletedAt: null },
-                      select: { id: true, name: true },
-                  })
-                : [];
-        const contactMap = new Map(
-            contacts.map(c => [c.id, c.name ?? 'Cliente']) as Iterable<readonly [string, string]>,
-        );
-        const serviceMap = new Map<string, string>();
-        for (const id of serviceIds) {
-            const s = await this.serviceRepo.findById(id);
-            serviceMap.set(id, s?.name ?? 'Serviço');
-        }
-
-        const toItem = (a: (typeof list)[0]): ProfessionalAppointmentStatsItemDto => ({
-            id: a.id,
-            professionalProfileId: a.professionalProfileId,
-            serviceId: a.serviceId,
-            dateTime: a.dateTime.toISOString(),
-            notes: a.notes,
-            status: toPrismaStatus(a.status),
-            serviceName: a.serviceId ? (serviceMap.get(a.serviceId) ?? null) : null,
-            contactName: contactMap.get(a.contactId) ?? null,
-            priceCents:
-                a.totalPrice != null
-                    ? Math.round(a.totalPrice.getValue() * 100)
-                    : a.servicePriceSnapshot != null
-                      ? Math.round(a.servicePriceSnapshot * 100)
-                      : null,
-        });
+        const { contactMap, serviceMap } = await this.buildContactServiceMaps(list);
 
         return list
             .filter(
@@ -533,7 +409,7 @@ export class ProfessionalAppointmentsService {
             )
             .sort((x, y) => y.dateTime.getTime() - x.dateTime.getTime())
             .slice(0, limit)
-            .map(toItem);
+            .map(a => this.toStatsItem(a, contactMap, serviceMap));
     }
 
     async getNext(
@@ -726,5 +602,53 @@ export class ProfessionalAppointmentsService {
             occurredAt: e.occurredAt.toISOString(),
             description: e.description,
         }));
+    }
+
+    private async buildContactServiceMaps(list: AppointmentEntity[]): Promise<{
+        contactMap: Map<string, string>;
+        serviceMap: Map<string, string>;
+    }> {
+        const contactIds = [...new Set(list.map(a => a.contactId))];
+        const serviceIds = [...new Set(list.map(a => a.serviceId).filter(Boolean))] as string[];
+        const contacts =
+            contactIds.length > 0
+                ? await this.prisma.contact.findMany({
+                      where: { id: { in: contactIds }, deletedAt: null },
+                      select: { id: true, name: true },
+                  })
+                : [];
+        const contactMap = new Map(
+            contacts.map(c => [c.id, c.name ?? 'Cliente']) as Iterable<readonly [string, string]>,
+        );
+        const serviceMap = new Map<string, string>();
+        for (const id of serviceIds) {
+            const s = await this.serviceRepo.findById(id);
+            serviceMap.set(id, s?.name ?? 'Serviço');
+        }
+        return { contactMap, serviceMap };
+    }
+
+    private toPriceCents(a: AppointmentEntity): number | null {
+        if (a.totalPrice != null) return Math.round(a.totalPrice.getValue() * 100);
+        if (a.servicePriceSnapshot != null) return Math.round(a.servicePriceSnapshot * 100);
+        return null;
+    }
+
+    private toStatsItem(
+        a: AppointmentEntity,
+        contactMap: Map<string, string>,
+        serviceMap: Map<string, string>,
+    ): ProfessionalAppointmentStatsItemDto {
+        return {
+            id: a.id,
+            professionalProfileId: a.professionalProfileId,
+            serviceId: a.serviceId,
+            dateTime: a.dateTime.toISOString(),
+            notes: a.notes,
+            status: toPrismaStatus(a.status),
+            serviceName: a.serviceId ? (serviceMap.get(a.serviceId) ?? null) : null,
+            contactName: contactMap.get(a.contactId) ?? null,
+            priceCents: this.toPriceCents(a),
+        };
     }
 }

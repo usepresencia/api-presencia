@@ -2,6 +2,10 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { ContactStage } from '@prisma/client';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 
+function normalizeEmail(email: string | null | undefined): string | undefined {
+    return email ? email.trim().toLowerCase() : undefined;
+}
+
 const contactInclude = {
     conversations: {
         take: 1,
@@ -76,6 +80,7 @@ type ContactListItemRow = {
 export class ProfessionalContactsService {
     constructor(private readonly prisma: PrismaService) {}
 
+    /** Lista contatos ativos de um tenant com suporte a busca, filtros de stage/tag e paginação por cursor. */
     async list(tenantId: string, filters: ListContactsFilters): Promise<ContactListItemDto[]> {
         const limit = Math.min(100, Math.max(1, filters.limit ?? 20));
         const where: {
@@ -127,6 +132,10 @@ export class ProfessionalContactsService {
         return contact;
     }
 
+    /**
+     * Atualiza campos de um contato existente. E-mail é normalizado (lowercase + trim).
+     * @throws NotFoundException se o contato não existir no tenant
+     */
     async update(
         tenantId: string,
         contactId: string,
@@ -155,7 +164,7 @@ export class ProfessionalContactsService {
         if (dto.name !== undefined) data.name = dto.name;
         if (dto.email !== undefined) {
             data.email = dto.email;
-            data.normalizedEmail = dto.email ? dto.email.trim().toLowerCase() : undefined;
+            data.normalizedEmail = normalizeEmail(dto.email);
         }
 
         const updated = await this.prisma.contact.update({
@@ -167,8 +176,12 @@ export class ProfessionalContactsService {
         return this.toListItem(updated as ContactListItemRow);
     }
 
+    /**
+     * Cria um novo contato. Se já existir um contato deletado com o mesmo telefone, restaura-o.
+     * @throws ConflictException se já existir um contato ativo com o mesmo telefone
+     */
     async create(tenantId: string, dto: CreateContactDto): Promise<ContactListItemDto> {
-        const normalizedEmail = dto.email ? dto.email.trim().toLowerCase() : undefined;
+        const normalizedEmail = normalizeEmail(dto.email);
 
         if (dto.phoneE164?.trim()) {
             const phoneE164 = dto.phoneE164.trim();
@@ -214,6 +227,10 @@ export class ProfessionalContactsService {
         return this.toListItem(created as ContactListItemRow);
     }
 
+    /**
+     * Faz soft-delete de um contato (define `deletedAt`).
+     * @throws NotFoundException se o contato não existir ou já estiver deletado
+     */
     async delete(tenantId: string, contactId: string): Promise<void> {
         const existing = await this.prisma.contact.findFirst({
             where: { id: contactId, tenantId, deletedAt: null },

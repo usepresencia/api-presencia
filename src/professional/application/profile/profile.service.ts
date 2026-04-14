@@ -75,11 +75,7 @@ export class ProfessionalProfileService {
             includeServices: true,
         });
         if (!profile || profile.tenantId !== tenantId) return null;
-        const user = await this.prisma.user.findUnique({
-            where: { id: profile.userId },
-            select: { phone: true },
-        });
-        return this.entityToResponse(profile, (user?.phone ?? null) as string | null);
+        return this.entityToResponse(profile, await this.getUserPhone(profile.userId));
     }
 
     async updateMyProfile(
@@ -111,11 +107,16 @@ export class ProfessionalProfileService {
                 portfolioImageUrls: dto.portfolioImageUrls,
             }),
         });
-        const user = await this.prisma.user.findUnique({
-            where: { id: updated.userId },
-            select: { phone: true },
-        });
-        return this.entityToResponse(updated, (user?.phone ?? null) as string | null);
+
+        // Propagate photo to the user account if it still has no avatar
+        if (dto.photoUrl) {
+            await this.prisma.user.updateMany({
+                where: { id: updated.userId, avatarUrl: null },
+                data: { avatarUrl: dto.photoUrl },
+            });
+        }
+
+        return this.entityToResponse(updated, await this.getUserPhone(updated.userId));
     }
 
     async createMyProfile(
@@ -139,11 +140,15 @@ export class ProfessionalProfileService {
             roleTitle: dto.roleTitle ?? null,
             bio: dto.bio ?? null,
         });
+        return this.entityToResponse(profile, await this.getUserPhone(profile.userId));
+    }
+
+    private async getUserPhone(userId: string): Promise<string | null> {
         const user = await this.prisma.user.findUnique({
-            where: { id: profile.userId },
+            where: { id: userId },
             select: { phone: true },
         });
-        return this.entityToResponse(profile, (user?.phone ?? null) as string | null);
+        return user?.phone ?? null;
     }
 
     private entityToResponse(
