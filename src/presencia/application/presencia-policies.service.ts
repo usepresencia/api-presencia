@@ -8,9 +8,8 @@ import type {
 } from '@prisma/client';
 import { PolicyEventType } from '@/presencia/domain/guards/policy-event.enum';
 import type { TenantPolicyWithRelations } from '@/presencia/domain/presencia-policy.types';
-import { TextRedactionService } from './helpers/text-redaction.service';
-import { isLikelyPromptInjection } from './security/prompt-injection.util';
 import { RedisService } from '@/shared/infrastructure/cache/redis.service';
+import { sanitizeTenantText } from './security/sanitize-tenant-text.util';
 
 const MAX_BUSINESS_CONTEXT_LENGTH = 2000;
 const MAX_FORBIDDEN_TOPIC_LENGTH = 120;
@@ -32,26 +31,10 @@ export class PresenciaPoliciesService {
 
     constructor(
         private readonly prisma: PrismaService,
-        private readonly textRedactor: TextRedactionService,
         private readonly redis: RedisService,
     ) {}
 
-    /**
-     * Sanitiza um texto livre vindo do admin do tenant antes de persistir
-     * (e subsequentemente enviar ao LLM como parte do system prompt).
-     * - Rejeita tentativas óbvias de prompt injection
-     * - Redige PII
-     * - Limita tamanho
-     */
-    private sanitizeTenantFreeText(raw: string, maxLength: number, fieldName: string): string {
-        if (isLikelyPromptInjection(raw)) {
-            this.logger.warn(
-                `${PolicyEventType.POLICY_VALIDATION_FAILED}: prompt injection detected in ${fieldName}`,
-            );
-            throw new BadRequestException(`Conteúdo de ${fieldName} contém padrão não permitido.`);
-        }
-        return this.textRedactor.redactAll(raw).slice(0, maxLength).trim();
-    }
+    // Removed internal sanitizeTenantFreeText in favor of shared sanitizeTenantText util.
 
     /**
      * Obtém a política atual de um tenant
@@ -204,7 +187,7 @@ export class PresenciaPoliciesService {
     ): Promise<TenantPolicyWithRelations> {
         const beforeState = await this.get(tenantId);
 
-        const sanitized = this.sanitizeTenantFreeText(
+        const sanitized = sanitizeTenantText(
             context,
             MAX_BUSINESS_CONTEXT_LENGTH,
             'businessContext',
@@ -333,8 +316,8 @@ export class PresenciaPoliciesService {
                     `forbiddenTopics excede o máximo de ${MAX_FORBIDDEN_TOPICS_COUNT} itens`,
                 );
             }
-            sanitizedContent.forbiddenTopics = content.forbiddenTopics.map(topic =>
-                this.sanitizeTenantFreeText(topic, MAX_FORBIDDEN_TOPIC_LENGTH, 'forbiddenTopics[]'),
+            sanitizedContent.forbiddenTopics = content.forbiddenTopics.map((topic, idx) =>
+                sanitizeTenantText(topic, MAX_FORBIDDEN_TOPIC_LENGTH, `forbiddenTopics[${idx}]`),
             );
         }
 
