@@ -58,6 +58,63 @@ export class ConversationStatePrismaRepository implements IConversationStateRepo
         return this.toDomain(row as ConversationStateRow);
     }
 
+    async incrementToolFailure(conversationId: string, toolName: string): Promise<void> {
+        // UPDATE atômico: sem read-modify-write. O Postgres adquire row lock e executa
+        // a expressão jsonb_set lendo o valor atual dentro da mesma transação.
+        // Dois UPDATEs concorrentes serializados naturalmente pelo row lock do Postgres.
+        await this.prisma.$executeRaw`
+            UPDATE "ConversationState"
+            SET "pendingData" = jsonb_set(
+                jsonb_set(
+                    jsonb_set(
+                        COALESCE("pendingData", '{}'),
+                        ARRAY['toolFailures', ${toolName}::text],
+                        to_jsonb(
+                            COALESCE(("pendingData" -> 'toolFailures' ->> ${toolName})::int, 0) + 1
+                        )
+                    ),
+                    ARRAY['totalFailures'],
+                    to_jsonb(
+                        COALESCE(("pendingData" ->> 'totalFailures')::int, 0) + 1
+                    )
+                ),
+                ARRAY['lastFailureAt'],
+                to_jsonb(NOW()::text)
+            ),
+            "updatedAt" = NOW()
+            WHERE "conversationId" = ${conversationId}
+        `;
+    }
+
+    async incrementToolFailureBy(
+        conversationId: string,
+        toolName: string,
+        count: number,
+    ): Promise<void> {
+        await this.prisma.$executeRaw`
+            UPDATE "ConversationState"
+            SET "pendingData" = jsonb_set(
+                jsonb_set(
+                    jsonb_set(
+                        COALESCE("pendingData", '{}'),
+                        ARRAY['toolFailures', ${toolName}::text],
+                        to_jsonb(
+                            COALESCE(("pendingData" -> 'toolFailures' ->> ${toolName})::int, 0) + ${count}
+                        )
+                    ),
+                    ARRAY['totalFailures'],
+                    to_jsonb(
+                        COALESCE(("pendingData" ->> 'totalFailures')::int, 0) + ${count}
+                    )
+                ),
+                ARRAY['lastFailureAt'],
+                to_jsonb(NOW()::text)
+            ),
+            "updatedAt" = NOW()
+            WHERE "conversationId" = ${conversationId}
+        `;
+    }
+
     async deleteOlderThan(cutoffDate: Date, tenantId?: string): Promise<number> {
         const whereClause: any = { updatedAt: { lt: cutoffDate } };
         if (tenantId) {

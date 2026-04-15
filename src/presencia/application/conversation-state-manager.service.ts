@@ -3,6 +3,7 @@ import type {
     IConversationStateRepository,
     ConversationPendingData,
 } from '../domain/conversation-state.types';
+import type { TurnAccumulator } from './turn-accumulator';
 
 /**
  * ConversationStateManagerService
@@ -79,44 +80,25 @@ export class ConversationStateManagerService {
     }
 
     /**
-     * Incrementa o contador de falhas para uma ferramenta específica
+     * Incrementa atomicamente o contador de falhas para uma ferramenta.
      *
-     * Nota: Armazena contadores de falha no campo pendingData como JSON
+     * Delega ao repositório que usa UPDATE atômico via jsonb_set no Postgres —
+     * eliminando o read-modify-write e a race condition sob requests concorrentes
+     * para o mesmo conversationId (Sprint 2 #2.6).
      *
      * @param conversationId - ID da conversa
-     * @param tenantId - ID do tenant
-     * @param toolName - Nome da ferramenta
+     * @param tenantId - ID do tenant (mantido na assinatura para compatibilidade)
+     * @param toolName - Nome da ferramenta que falhou
      */
     async incrementToolFailure(
         conversationId: string,
-        tenantId: string,
+        _tenantId: string,
         toolName: string,
     ): Promise<void> {
         try {
-            const state = await this.stateRepo.findByConversationId(conversationId);
-            if (!state) {
-                return;
-            }
-
-            // Extrair contadores já existentes
-            const existingData = (state.pendingData as ConversationPendingData) || {};
-            const failureCounters = existingData.toolFailures || {};
-
-            // Incrementar contador para essa ferramenta
-            const currentCount = failureCounters[toolName] || 0;
-            failureCounters[toolName] = currentCount + 1;
-
-            await this.stateRepo.upsert(conversationId, tenantId, {
-                pendingData: {
-                    ...existingData,
-                    toolFailures: failureCounters,
-                    lastFailureAt: new Date().toISOString(),
-                    totalFailures: (existingData.totalFailures || 0) + 1,
-                },
-            });
-
+            await this.stateRepo.incrementToolFailure(conversationId, toolName);
             this.logger.debug(
-                `[STATE_MANAGER] Tool ${toolName} execution failed (count: ${failureCounters[toolName]})`,
+                `[STATE_MANAGER] Tool ${toolName} failure incremented atomically for conversation ${conversationId}`,
             );
         } catch (error) {
             this.logger.error(
@@ -156,6 +138,83 @@ export class ConversationStateManagerService {
         } catch (error) {
             this.logger.error(
                 `[STATE_MANAGER_ERROR] Failed to mark escalated: ${error instanceof Error ? error.message : String(error)}`,
+            );
+        }
+    }
+
+    /**
+     * Batch: prepende todas as ferramentas usadas no turno à lista rotativa (últimas 5).
+     * Faz 1 read + 1 write independente de quantas ferramentas foram usadas no turno.
+     *
+     * @param conversationId - ID da conversa
+     * @param tenantId - ID do tenant
+     * @param toolNames - ferramentas usadas no turno (em ordem de execução)
+     */
+    async addToolsUsedBatch(
+        conversationId: string,
+        tenantId: string,
+        toolNames: string[],
+    ): Promise<void> {
+        if (toolNames.length === 0) return;
+        try {
+            const state = await this.stateRepo.findByConversationId(conversationId);
+            if (!state) return;
+
+            const existingData = (state.pendingData as ConversationPendingData) || {};
+            const existing = existingData.toolsUsed || [];
+            // Prepend na ordem de execução e mantém janela deslizante de 5
+            const updated = [...toolNames, ...existing].slice(0, 5);
+
+            await this.stateRepo.upsert(conversationId, tenantId, {
+                pendingData: {
+                    ...existingData,
+                    toolsUsed: updated,
+                    lastToolAt: new Date().toISOString(),
+                },
+            });
+        } catch (error) {
+            this.logger.error(
+                `[STATE_MANAGER_ERROR] Batch tool-used flush failed: ${error instanceof Error ? error.message : String(error)}`,
+            );
+        }
+    }
+
+    /**
+     * Flush único do TurnAccumulator ao fim do turno (Sprint 2 #2.10).
+     *
+     * Substitui N chamadas inline a addToolUsed + incrementToolFailure por:
+     *   - 1 read + 1 write para a lista de ferramentas usadas
+     *   - 1 UPDATE atômico por ferramenta única que falhou
+     *
+     * @param conversationId - ID da conversa
+     * @param tenantId - ID do tenant
+     * @param accumulator - acumulador preenchido durante o tool loop
+     */
+    async flushTurnAccumulator(
+        conversationId: string,
+        tenantId: string,
+        accumulator: TurnAccumulator,
+    ): Promise<void> {
+        if (!accumulator.hasAnyData) return;
+
+        try {
+            // 1. Batch write das ferramentas usadas (1 read + 1 write)
+            if (accumulator.toolsUsed.length > 0) {
+                await this.addToolsUsedBatch(conversationId, tenantId, [...accumulator.toolsUsed]);
+            }
+
+            // 2. Um UPDATE atômico por ferramenta única que falhou
+            for (const [toolName, count] of accumulator.failureCounts) {
+                await this.stateRepo.incrementToolFailureBy(conversationId, toolName, count);
+            }
+
+            this.logger.debug(
+                `[STATE_MANAGER] Turn flush: ${accumulator.toolsUsed.length} tools used, ` +
+                    `${accumulator.failureCounts.size} unique failed tools for conversation ${conversationId}`,
+            );
+        } catch (error) {
+            this.logger.error(
+                `[STATE_MANAGER_ERROR] flushTurnAccumulator failed: ${error instanceof Error ? error.message : String(error)}`,
             );
         }
     }

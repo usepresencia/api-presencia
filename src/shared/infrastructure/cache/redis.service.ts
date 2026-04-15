@@ -107,4 +107,27 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
         const result = await this.client.expire(key, ttlSeconds);
         return result === 1;
     }
+
+    /**
+     * Incrementa um contador de rate-limit atomicamente via Lua script.
+     *
+     * O script Redis executa INCR + EXPIRE em uma única transação atômica,
+     * eliminando a race condition do padrão INCR → (check) → EXPIRE que pode
+     * deixar a chave sem TTL em caso de falha entre os dois comandos.
+     *
+     * @param key - Chave Redis do contador
+     * @param ttlSeconds - Janela de tempo em segundos (TTL definido apenas na primeira chamada)
+     * @returns O valor atual do contador após o incremento
+     */
+    async throttledIncr(key: string, ttlSeconds: number): Promise<number> {
+        const luaScript = `
+            local count = redis.call('INCR', KEYS[1])
+            if count == 1 then
+                redis.call('EXPIRE', KEYS[1], ARGV[1])
+            end
+            return count
+        `;
+        const result = await this.client.eval(luaScript, 1, key, String(ttlSeconds));
+        return result as number;
+    }
 }
