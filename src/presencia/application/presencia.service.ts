@@ -39,9 +39,12 @@ import { TextRedactionService } from './helpers/text-redaction.service';
 import { serializeError } from '@/shared/infrastructure/logging/safe-error.serializer';
 import { EscalationOrchestratorService } from './escalation/escalation-orchestrator.service';
 import { RedisService } from '@/shared/infrastructure/cache/redis.service';
+import { TurnAccumulator } from './turn-accumulator';
 
 const MAX_TOOL_ITERATIONS = 5;
 const UNKNOWN_STREAK_THRESHOLD = 3;
+/** Sprint 2 #2.8 — deadline global por turno (AI + tool loop). */
+const TURN_TIMEOUT_MS = 30_000;
 
 @Injectable()
 export class PresenciaService {
@@ -89,18 +92,38 @@ export class PresenciaService {
     }): Promise<string> {
         const { tenantId, conversationId, channel, contentText } = params;
 
-        // BUG 4.1.1: Rate Limiting Anti-Abuso (10 reqs/minuto)
+        // Rate Limiting Anti-Abuso (10 reqs/minuto, janela deslizante de 60s).
+        // Sprint 2 #2.7: throttledIncr usa Lua script atômico — elimina race condition
+        // entre INCR e EXPIRE que podia deixar a chave sem TTL.
         const rateLimitKey = `rate_limit:ai:${conversationId}`;
-        const reqCount = await this.redis.incr(rateLimitKey);
-        if (reqCount === 1) {
-            await this.redis.expire(rateLimitKey, 60); // 60 segundos
-        }
+        const reqCount = await this.redis.throttledIncr(rateLimitKey, 60);
 
         if (reqCount > 10) {
             this.logger.warn(
                 `[RATE_LIMIT_EXCEEDED]: AI process blocked for ${conversationId} (req=${reqCount}/60s)`,
             );
-            return ''; // Drop silencioso (ataque bloqueado mas mensagens continuam sendo salvas no banco)
+            // Sprint 2 #2.7b: mensagem polida ao invés de drop silencioso.
+            // Persiste + emite evento para que a UI saia do estado "digitando...".
+            const throttleMsg =
+                'Estou recebendo muitas mensagens em pouco tempo. Por favor, aguarde um momento antes de continuar.';
+
+            await this.messageRepo.create(conversationId, {
+                sender: 'presencia',
+                channel,
+                contentText: throttleMsg,
+            });
+
+            this.domainEventEmitter.emit({
+                type: 'MESSAGE_OUTBOUND_AI',
+                tenantId,
+                conversationId,
+                contactId: undefined,
+                occurredAt: new Date(),
+                payload: { intent: 'other', contentLength: throttleMsg.length },
+                source: 'PRESENCIA',
+            });
+
+            return throttleMsg;
         }
 
         // BUG 2.5: Redigir a mensagem do usuário UMA única vez no topo.
@@ -112,13 +135,47 @@ export class PresenciaService {
                 `[MESSAGE_RECEIVED]: Processing message for conversation ${conversationId} (tenant: ${tenantId}, channel: ${channel})`,
             );
 
+            // Sprint 2 #2.2b: buscar policy do tenant cedo para derivar opt-out de guard categories
+            const policy = await this.policiesService.get(tenantId);
+
             const guardPolicy: PresenciaGuardPolicy = this.guardPolicyService.getPolicyFor(
                 tenantId,
                 channel,
+                policy,
             );
 
-            // Validar segurança da mensagem (prompt injection, PII, padrões perigosos)
-            this.securityService.validateUserMessage(redactedContent, tenantId);
+            // Sprint 2 #2.3b: bloquear quando isSecure=false (prompt injection, padrões perigosos)
+            const securityResult = this.securityService.validateUserMessage(
+                redactedContent,
+                tenantId,
+            );
+            if (!securityResult.isSecure) {
+                this.logger.warn(
+                    `[MESSAGE_BLOCKED_SECURITY]: Message blocked for tenant ${tenantId} ` +
+                        `(injection=${securityResult.hasPromptInjection}, patterns=${securityResult.detectedPatterns.join(',')})`,
+                );
+                const refusal = securityResult.hasPromptInjection
+                    ? 'Desculpe, não consigo processar essa mensagem. Posso ajudar com algo relacionado aos nossos serviços?'
+                    : 'Entendo sua frustração. Vou chamar meu supervisor para ajudá-lo melhor.';
+
+                await this.messageRepo.create(conversationId, {
+                    sender: 'presencia',
+                    channel,
+                    contentText: refusal,
+                });
+
+                this.domainEventEmitter.emit({
+                    type: 'MESSAGE_OUTBOUND_AI',
+                    tenantId,
+                    conversationId,
+                    contactId: undefined,
+                    occurredAt: new Date(),
+                    payload: { intent: 'other', contentLength: refusal.length },
+                    source: 'PRESENCIA',
+                });
+
+                return refusal;
+            }
 
             const preGuardDecision = this.contentGuard.evaluateUserRequest(
                 {
@@ -156,7 +213,6 @@ export class PresenciaService {
             const level = await this.getPresenciaLevel.getPresenciaLevel(tenantId);
             const profile = await this.personalityResolver.getActiveProfile(tenantId);
             const tenantContext = await this.tenantContextService.getTenantContext(tenantId);
-            const policy = await this.policiesService.get(tenantId);
 
             const convState = await this.conversationStateRepo.findByConversationId(conversationId);
             if (convState?.pendingData?.escalated) {
@@ -271,115 +327,159 @@ export class PresenciaService {
                 `[AI_PROVIDER_CALL]: Calling AI provider with ${chatMessages.length} messages and ${PRESENCIA_TOOL_DEFINITIONS.length} tools available`,
             );
 
-            while (iterations < MAX_TOOL_ITERATIONS) {
-                iterations++;
-                const response = await this.aiProvider.chat({
-                    messages: currentMessages,
-                    tools: PRESENCIA_TOOL_DEFINITIONS,
-                    systemPrompt,
-                    temperature,
-                });
-                responseContent = response.content;
+            // Sprint 2 #2.10 — acumula tracking em memória; flush único pós-loop.
+            // As chamadas inline de addToolUsed/incrementToolFailure (N por iteração)
+            // são substituídas por trackToolUsed/trackToolFailure (sem await).
+            const turnAccumulator = new TurnAccumulator();
 
-                if (!response.toolCalls?.length) {
-                    this.logger.debug(
-                        `[AI_RESPONSE_FINAL]: AI returned final response (no tool calls needed)`,
-                    );
-                    break;
-                }
+            // Sprint 2 #2.8 — deadline global de 30s cobrindo aiProvider.chat + tool loop inteiro.
+            // As variáveis acima (responseContent, iterations, toolErrorCount) são mutadas
+            // dentro do IIFE via closure — sem necessidade de refatorar em método separado.
+            let turnTimedOut = false;
+            let timeoutOutcomeMessage: string | undefined;
 
-                this.logger.debug(
-                    `[TOOL_CALLS_DETECTED]: AI requested ${response.toolCalls.length} tool calls (iteration ${iterations}/${MAX_TOOL_ITERATIONS})`,
-                );
+            const turnLoopPromise = (async () => {
+                while (iterations < MAX_TOOL_ITERATIONS) {
+                    iterations++;
+                    const response = await this.aiProvider.chat({
+                        messages: currentMessages,
+                        tools: PRESENCIA_TOOL_DEFINITIONS,
+                        systemPrompt,
+                        temperature,
+                    });
+                    responseContent = response.content;
 
-                const toolResults: {
-                    toolCallId: string;
-                    content: string;
-                    isError?: boolean;
-                    name: string;
-                }[] = [];
-                for (const tc of response.toolCalls) {
-                    try {
-                        // Execute with automatic retry and fallback strategies
-                        const toolResult = await this.toolsExecutor.executeWithRetry(
-                            tc,
-                            toolsContext,
+                    if (!response.toolCalls?.length) {
+                        this.logger.debug(
+                            `[AI_RESPONSE_FINAL]: AI returned final response (no tool calls needed)`,
                         );
-
-                        // Convert ToolResult format to expected result format
-                        const isError = toolResult.status === 'error';
-                        const content =
-                            toolResult.status === 'success'
-                                ? typeof toolResult.data === 'string'
-                                    ? toolResult.data
-                                    : JSON.stringify(toolResult.data || '')
-                                : toolResult.message || '';
-
-                        toolResults.push({
-                            toolCallId: tc.id,
-                            content,
-                            isError,
-                            name: tc.name,
-                        });
-
-                        // Track tool execution in state
-                        await this.stateManager.addToolUsed(conversationId, tenantId, tc.name);
-
-                        if (isError) {
-                            toolErrorCount++;
-                            // Track tool failure for escalation detection
-                            await this.stateManager.incrementToolFailure(
-                                conversationId,
-                                tenantId,
-                                tc.name,
-                            );
-                        }
-                    } catch (toolError) {
-                        // If tool execution completely fails, log and treat as error
-                        this.logger.error(
-                            `[TOOL_EXECUTION_ERROR]: Tool "${tc.name}" failed: ${
-                                toolError instanceof Error ? toolError.message : String(toolError)
-                            }`,
-                        );
-
-                        toolResults.push({
-                            toolCallId: tc.id,
-                            content: `Erro ao executar ferramenta "${tc.name}": falha técnica interna.`,
-                            isError: true,
-                            name: tc.name,
-                        });
-
-                        // Track tool execution and failure
-                        await this.stateManager.addToolUsed(conversationId, tenantId, tc.name);
-                        toolErrorCount++;
-                        await this.stateManager.incrementToolFailure(
-                            conversationId,
-                            tenantId,
-                            tc.name,
-                        );
+                        break;
                     }
-                }
 
-                currentMessages = [
-                    ...currentMessages,
-                    {
-                        role: 'assistant',
-                        content: response.content || '',
-                        toolCalls: response.toolCalls,
-                    },
-                    ...response.toolCalls.map(tc => {
-                        const tr = toolResults.find(r => r.toolCallId === tc.id);
-                        return {
-                            role: 'tool' as const,
-                            name: tr?.name ?? tc.name,
-                            toolCallId: tc.id,
-                            // BUG 2.2: erros já são saneados na origem (tools-registry.service.ts)
-                            // Não é necessário redactPII redundante aqui
-                            content: tr?.content ?? '',
-                        };
-                    }),
-                ];
+                    this.logger.debug(
+                        `[TOOL_CALLS_DETECTED]: AI requested ${response.toolCalls.length} tool calls (iteration ${iterations}/${MAX_TOOL_ITERATIONS})`,
+                    );
+
+                    const toolResults: {
+                        toolCallId: string;
+                        content: string;
+                        isError?: boolean;
+                        name: string;
+                    }[] = [];
+                    for (const tc of response.toolCalls) {
+                        try {
+                            // Execute with automatic retry and fallback strategies
+                            const toolResult = await this.toolsExecutor.executeWithRetry(
+                                tc,
+                                toolsContext,
+                            );
+
+                            // Convert ToolResult format to expected result format
+                            const isError = toolResult.status === 'error';
+                            const content =
+                                toolResult.status === 'success'
+                                    ? typeof toolResult.data === 'string'
+                                        ? toolResult.data
+                                        : JSON.stringify(toolResult.data || '')
+                                    : toolResult.message || '';
+
+                            toolResults.push({
+                                toolCallId: tc.id,
+                                content,
+                                isError,
+                                name: tc.name,
+                            });
+
+                            // Sprint 2 #2.10: acumular em memória (sem await); flush pós-loop
+                            turnAccumulator.trackToolUsed(tc.name);
+
+                            if (isError) {
+                                toolErrorCount++;
+                                turnAccumulator.trackToolFailure(tc.name);
+                            }
+                        } catch (toolError) {
+                            // If tool execution completely fails, log and treat as error
+                            this.logger.error(
+                                `[TOOL_EXECUTION_ERROR]: Tool "${tc.name}" failed: ${
+                                    toolError instanceof Error
+                                        ? toolError.message
+                                        : String(toolError)
+                                }`,
+                            );
+
+                            toolResults.push({
+                                toolCallId: tc.id,
+                                content: `Erro ao executar ferramenta "${tc.name}": falha técnica interna.`,
+                                isError: true,
+                                name: tc.name,
+                            });
+
+                            // Sprint 2 #2.10: acumular em memória
+                            turnAccumulator.trackToolUsed(tc.name);
+                            toolErrorCount++;
+                            turnAccumulator.trackToolFailure(tc.name);
+                        }
+                    }
+
+                    currentMessages = [
+                        ...currentMessages,
+                        {
+                            role: 'assistant',
+                            content: response.content || '',
+                            toolCalls: response.toolCalls,
+                        },
+                        ...response.toolCalls.map(tc => {
+                            const tr = toolResults.find(r => r.toolCallId === tc.id);
+                            return {
+                                role: 'tool' as const,
+                                name: tr?.name ?? tc.name,
+                                toolCallId: tc.id,
+                                // BUG 2.2: erros já são saneados na origem (tools-registry.service.ts)
+                                // Não é necessário redactPII redundante aqui
+                                content: tr?.content ?? '',
+                            };
+                        }),
+                    ];
+                }
+            })(); // fecha IIFE do turn loop
+
+            try {
+                await Promise.race([
+                    turnLoopPromise,
+                    new Promise<never>((_, reject) =>
+                        setTimeout(() => reject(new Error('TURN_TIMEOUT')), TURN_TIMEOUT_MS),
+                    ),
+                ]);
+            } catch (err: unknown) {
+                if (err instanceof Error && err.message === 'TURN_TIMEOUT') {
+                    this.logger.error(
+                        `[TURN_TIMEOUT]: Turn exceeded ${TURN_TIMEOUT_MS / 1000}s for conversation ${conversationId}, forcing escalation`,
+                    );
+                    const outcome = await this.escalationOrchestrator.execute({
+                        trigger: 'turn_timeout',
+                        tenantId,
+                        conversationId,
+                        contactId,
+                        unknownStreak: convState?.unknownStreak ?? 0,
+                        toolErrorCount,
+                        redactedRecentMessages: redactedRecentMessages.map(m =>
+                            m.split(': ').slice(1).join(': '),
+                        ),
+                        policy,
+                    });
+                    turnTimedOut = true;
+                    timeoutOutcomeMessage = outcome.message ?? '';
+                } else {
+                    throw err;
+                }
             }
+
+            if (turnTimedOut) {
+                return timeoutOutcomeMessage!;
+            }
+
+            // Sprint 2 #2.10 — flush único pós-loop: 1–2 round-trips ao invés de N×2
+            await this.stateManager.flushTurnAccumulator(conversationId, tenantId, turnAccumulator);
 
             if (iterations >= MAX_TOOL_ITERATIONS) {
                 this.logger.error(
@@ -450,13 +550,29 @@ export class PresenciaService {
                 return responseContent;
             }
 
+            // Sprint 2 #2.2c: escalar ao invés de retornar refusal silencioso
             this.logger.error(
-                `[MESSAGE_BLOCKED_POST_GUARD]: Response blocked by post-guard (category: ${postGuardResult.category})`,
+                `[MESSAGE_BLOCKED_POST_GUARD]: Response blocked by post-guard (category: ${postGuardResult.category}), escalating`,
             );
             this.llmMetrics.recordGuardBlockedResponse(
                 tenantId,
                 postGuardResult.category as NonNullable<typeof postGuardResult.category>,
             );
+
+            const postGuardOutcome = await this.escalationOrchestrator.execute({
+                trigger: 'post_guard_violation',
+                tenantId,
+                conversationId,
+                contactId,
+                unknownStreak: 0,
+                toolErrorCount: 0,
+                redactedRecentMessages: [],
+                policy,
+                blockedCategory: postGuardResult.category,
+            });
+            if (postGuardOutcome.escalated) {
+                return postGuardOutcome.message ?? '';
+            }
             return getGuardRefusalMessage(
                 postGuardResult.category as NonNullable<typeof postGuardResult.category>,
             );

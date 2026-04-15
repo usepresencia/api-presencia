@@ -94,6 +94,7 @@ import { TenantContextService } from './application/tenant-context.service';
 import { MetaSignatureGuard } from './presentation/guards/meta-signature.guard';
 import { EscalationOrchestratorService } from './application/escalation/escalation-orchestrator.service';
 import { StateCleanupCronService } from './application/proactive/state-cleanup.cron';
+import { WhatsAppTokenExpiredListener } from './application/events/whatsapp-token-expired.listener';
 import { RedisCacheModule } from '@/shared/infrastructure/cache/redis-cache.module';
 
 const CONVERSATION_REPOSITORY = Symbol('IConversationRepository');
@@ -249,6 +250,7 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         MetaSignatureGuard,
         EscalationOrchestratorService,
         StateCleanupCronService,
+        WhatsAppTokenExpiredListener,
     ],
     exports: [
         PresenciaService,

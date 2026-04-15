@@ -23,7 +23,12 @@ import { PresenciaWebSocketGateway } from '@/presencia/presentation/websocket.ga
 import type { TenantPolicyWithRelations } from '@/presencia/domain/presencia-policy.types';
 
 export interface EscalationTriggerInput {
-    trigger: 'unknown_streak' | 'tool_loop_exhausted' | 'tool_error';
+    trigger:
+        | 'unknown_streak'
+        | 'tool_loop_exhausted'
+        | 'tool_error'
+        | 'post_guard_violation'
+        | 'turn_timeout';
     tenantId: string;
     conversationId: string;
     contactId?: string;
@@ -32,6 +37,8 @@ export interface EscalationTriggerInput {
     /** Mensagens já redacted (BUG 2.4) */
     redactedRecentMessages: string[];
     policy: TenantPolicyWithRelations;
+    /** Sprint 2 #2.2c — categoria bloqueada pelo post-guard (quando trigger='post_guard_violation') */
+    blockedCategory?: string;
 }
 
 export interface EscalationOutcome {
@@ -96,6 +103,58 @@ export class EscalationOrchestratorService {
             toolErrorCount,
             recentMessages: redactedRecentMessages,
         };
+
+        // Sprint 2 #2.2c — post-guard violation: força escalation (em vez de drop silencioso)
+        if (trigger === 'post_guard_violation') {
+            this.logger.warn(
+                `[POST_GUARD_ESCALATION]: Post-guard blocked category=${input.blockedCategory} for conversation ${conversationId}`,
+            );
+            await this.persistAndNotify(
+                conversationId,
+                tenantId,
+                'tool_error_after_retries',
+                escalationContext,
+                policy,
+                {
+                    detected: true,
+                    reason: 'tool_error_after_retries' as any,
+                    priority: 'high' as any,
+                    escalationLogId: 'post-guard',
+                    message: `Post-guard bloqueou categoria ${input.blockedCategory}`,
+                },
+            );
+            return {
+                escalated: true,
+                reason: `post_guard_${input.blockedCategory}`,
+                message: ESCALATION_REPLY,
+            };
+        }
+
+        // Sprint 2 #2.8 — turn timeout: AI+tools excedeu 30s, força escalation
+        if (trigger === 'turn_timeout') {
+            this.logger.error(
+                `[TURN_TIMEOUT_ESCALATION]: Turn timeout forcing escalation for conversation ${conversationId}`,
+            );
+            await this.persistAndNotify(
+                conversationId,
+                tenantId,
+                'turn_timeout',
+                escalationContext,
+                policy,
+                {
+                    detected: true,
+                    reason: 'tool_error_after_retries' as any,
+                    priority: 'high' as any,
+                    escalationLogId: 'turn-timeout',
+                    message: 'Turno de IA excedeu o tempo limite de 30s',
+                },
+            );
+            return {
+                escalated: true,
+                reason: 'turn_timeout',
+                message: ESCALATION_REPLY,
+            };
+        }
 
         // Para tool_loop_exhausted forçamos escalation diretamente
         if (trigger === 'tool_loop_exhausted') {

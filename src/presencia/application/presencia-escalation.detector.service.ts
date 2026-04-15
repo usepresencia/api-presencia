@@ -11,6 +11,13 @@ import {
     escalationReasonToLabel,
     escalationPriorityToSymbol,
 } from '@/presencia/domain/presencia-escalation.event';
+import {
+    LEGAL_THREAT_PATTERNS_TEST,
+    ABUSIVE_LANGUAGE_PATTERNS_GLOBAL,
+    FRUSTRATED_PATTERNS_GLOBAL,
+    countPatternMatches,
+    testPatterns,
+} from '@/presencia/domain/guards/patterns';
 
 /**
  * Contexto para detecção de escalação
@@ -109,58 +116,6 @@ export interface NoEscalationResult {
 @Injectable()
 export class PresenciaEscalationDetectorService {
     private readonly logger = new Logger(PresenciaEscalationDetectorService.name);
-
-    /**
-     * Padrões regex para detecção de ameaça legal
-     * Procura por termos como: sue, lawyer, process, court, legal action, etc
-     * @internal
-     */
-    private readonly legalThreatPatterns = [
-        /\bsue\b/gi,
-        /\blawyer\b/gi,
-        /\battorney\b/gi,
-        /\bcourt\b/gi,
-        /\bprocess\b/gi,
-        /\blegal\s+action/gi,
-        /\blawsuit\b/gi,
-        /\bprocesso/gi, // Portuguese
-        /\badvogado/gi,
-        /\bação\s+judicial/gi,
-    ];
-
-    /**
-     * Padrões regex para detecção de linguagem abusiva
-     * @internal
-     */
-    private readonly abusiveLanguagePatterns = [
-        /\bstupid\b/gi,
-        /\bidiot\b/gi,
-        /\bfuck/gi,
-        /\bshit\b/gi,
-        /\basshole\b/gi,
-        /\bworthless\b/gi,
-        /\bursoburro\b/gi, // Portuguese
-        /\bescroto\b/gi,
-        /\bestúpido\b/gi,
-        /\bcretino\b/gi,
-    ];
-
-    /**
-     * Padrões regex para detecção de frustração
-     * @internal
-     */
-    private readonly frustratedPatterns = [
-        /\bnever\s+works?/gi,
-        /\buseless\b/gi,
-        /\bwaste\s+of\s+time/gi,
-        /\bso\s+(?:frustrated|angry|upset)/gi,
-        /\bfed\s+up/gi,
-        /\bcan't\s+(?:do|handle|use)/gi,
-        /\bnunca\s+funciona/gi, // Portuguese
-        /\btotalmente\s+inútil/gi,
-        /\bperdendo\s+tempo/gi,
-        /\bfrustrado\b/gi,
-    ];
 
     constructor(
         private readonly prisma: PrismaService,
@@ -336,42 +291,19 @@ export class PresenciaEscalationDetectorService {
         };
     }
 
-    /**
-     * Detecta ameaça legal em texto
-     * @internal
-     */
+    /** @internal */
     private detectsLegalThreat(text: string): boolean {
-        return this.legalThreatPatterns.some(pattern => pattern.test(text));
+        return testPatterns(text, LEGAL_THREAT_PATTERNS_TEST);
     }
 
-    /**
-     * Conta quantos padrões abusivos foram detectados
-     * @internal
-     */
+    /** @internal */
     private countAbusivePatterns(text: string): number {
-        let count = 0;
-        for (const pattern of this.abusiveLanguagePatterns) {
-            const matches = text.match(pattern);
-            if (matches) {
-                count += matches.length;
-            }
-        }
-        return count;
+        return countPatternMatches(text, ABUSIVE_LANGUAGE_PATTERNS_GLOBAL);
     }
 
-    /**
-     * Conta quantos padrões de frustração foram detectados
-     * @internal
-     */
+    /** @internal */
     private countFrustratedPatterns(text: string): number {
-        let count = 0;
-        for (const pattern of this.frustratedPatterns) {
-            const matches = text.match(pattern);
-            if (matches) {
-                count += matches.length;
-            }
-        }
-        return count;
+        return countPatternMatches(text, FRUSTRATED_PATTERNS_GLOBAL);
     }
 
     /**
