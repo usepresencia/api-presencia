@@ -1,11 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type {
-    GuardCategory,
     GuardEvaluationResult,
     GuardRequestContext,
     PresenciaGuardPolicy,
 } from '../../domain/guard-policy.types';
-import { matchesCategory } from '../../domain/guards/content-category.patterns';
+import { matchesCategory } from '../../domain/guards/patterns';
 
 /**
  * Pré-filtro de conteúdo: avalia se um pedido do usuário deve ou não ser
@@ -21,10 +20,12 @@ export class ContentGuardService {
         ctx: GuardRequestContext,
         policy: PresenciaGuardPolicy,
     ): GuardEvaluationResult {
-        const text = ctx.message.toLowerCase();
-
+        // Não fazemos `.toLowerCase()` aqui: os patterns consolidados em
+        // `domain/guards/patterns.ts` usam flag `/i`, e várias regex dependem
+        // de boundaries que lowercase duplicado não afetam. Lowercase extra
+        // era ruído morto pré-Sprint 2.
         for (const category of policy.enabledCategories) {
-            if (this.matchesCategory(category, text)) {
+            if (matchesCategory(category, ctx.message)) {
                 return {
                     decision: 'deny',
                     category,
@@ -34,9 +35,5 @@ export class ContentGuardService {
         }
 
         return { decision: 'allow' };
-    }
-
-    private matchesCategory(category: GuardCategory, text: string): boolean {
-        return matchesCategory(category, text.toLowerCase());
     }
 }

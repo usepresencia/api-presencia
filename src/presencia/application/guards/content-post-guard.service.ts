@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { MessageChannel } from '../../domain/conversation.types';
 import type { Intent } from '../../domain/intent-strategy';
 import type { GuardCategory, PresenciaGuardPolicy } from '../../domain/guard-policy.types';
-import { matchesCategory } from '../../domain/guards/content-category.patterns';
+import { matchesCategoryOutput } from '../../domain/guards/patterns';
 
 export interface PostGuardContext {
     tenantId: string;
@@ -19,7 +19,7 @@ export interface PostGuardResult {
 /**
  * Pós-filtro de conteúdo: valida a resposta da LLM antes de enviá-la
  * ao usuário. Caso identifique violação de política, sinaliza para que
- * a resposta seja substituída por uma recusa padronizada.
+ * a resposta seja substituída por uma recusa padronizada ou escalada.
  */
 @Injectable()
 export class ContentPostGuardService {
@@ -28,10 +28,10 @@ export class ContentPostGuardService {
         responseText: string,
         policy: PresenciaGuardPolicy,
     ): PostGuardResult {
-        const text = responseText.toLowerCase();
-
+        // Patterns em `domain/guards/patterns.ts` já usam flag `/i`.
+        // Não aplicamos `.toLowerCase()` extra aqui (Sprint 2 #2.3a).
         for (const category of policy.enabledCategories) {
-            if (this.matchesCategory(category, text)) {
+            if (matchesCategoryOutput(category, responseText)) {
                 return {
                     ok: false,
                     category,
@@ -41,9 +41,5 @@ export class ContentPostGuardService {
         }
 
         return { ok: true };
-    }
-
-    private matchesCategory(category: GuardCategory, text: string): boolean {
-        return matchesCategory(category, text.toLowerCase());
     }
 }
