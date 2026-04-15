@@ -528,6 +528,9 @@ model WhatsAppConnection {
   phoneNumberId             String
   whatsAppBusinessAccountId String
   accessToken               String?
+  /// Data de expiração do token de acesso BYOA (alinhado com GoogleCalendarConnection).
+  /// Nulo para conexões platform_exclusive (token gerenciado internamente).
+  accessTokenExpiresAt      DateTime?
   facebookUserId            String?
   connectionType            WhatsAppConnectionType   @default(coex)
   phoneNumberMasked         String?
@@ -758,6 +761,11 @@ model TenantContentPolicy {
   /// Array de tópicos proibidos (ex: ["política", "religião"])
   /// @default []
   forbiddenTopics          String[] @default([])
+  /// Sprint 2 #2.2b — Guard categories que este tenant desabilita explicitamente.
+  /// Valores válidos: HEALTH, LEGAL, INTERNAL, CROSS_TENANT, SECURITY.
+  /// Por padrão todas as categorias ficam ativas (opt-out).
+  /// @default []
+  disabledGuardCategories  String[] @default([])
 
   createdAt DateTime              @default(now())
   updatedAt DateTime              @updatedAt
@@ -931,6 +939,7 @@ enum DomainEventType {
   NOTIFICATION_READ
   PROFESSIONAL_SIGNAL
   ESCALATION_TRIGGERED
+  WHATSAPP_TOKEN_EXPIRED
 }
 
 enum EventSource {
