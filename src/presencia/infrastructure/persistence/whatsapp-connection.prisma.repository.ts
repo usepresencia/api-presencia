@@ -16,6 +16,7 @@ type WhatsAppConnectionRow = {
     phoneNumberId: string;
     whatsAppBusinessAccountId: string;
     accessToken: string | null;
+    accessTokenExpiresAt: Date | null;
     facebookUserId: string | null;
     connectionType: string;
     phoneNumberMasked: string | null;
@@ -165,6 +166,7 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
             phoneNumberId: row.phoneNumberId,
             whatsAppBusinessAccountId: row.whatsAppBusinessAccountId,
             accessToken: row.accessToken,
+            accessTokenExpiresAt: row.accessTokenExpiresAt,
             facebookUserId: row.facebookUserId,
             connectionType: row.connectionType as WhatsAppConnectionEntity['connectionType'],
             phoneNumberMasked: row.phoneNumberMasked,

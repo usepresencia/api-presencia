@@ -10,6 +10,7 @@ import type {
 } from '../../../domain/messaging-channel.provider';
 import type { IWhatsAppConnectionRepository } from '../../../domain/whatsapp-connection.repository.interface';
 import { MessageChannel } from '../../../domain/conversation.types';
+import { DomainEventEmitterService } from '../../../application/events/domain-event-emitter.service';
 
 const META_GRAPH_VERSION = 'v25.0';
 
@@ -42,6 +43,7 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
         @Inject('IWhatsAppConnectionRepository')
         private readonly connectionRepo: IWhatsAppConnectionRepository,
         private readonly config: ConfigService,
+        private readonly domainEventEmitter: DomainEventEmitterService,
     ) {}
 
     private toPhoneE164(raw: string): string {
@@ -138,6 +140,34 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
 
         if (!res.ok) {
             const text = await res.text();
+
+            // Sprint 2 #2.9b — detectar token expirado/inválido (Meta error code 190).
+            // Atualiza o status da conexão e emite evento para que o listener notifique o admin.
+            if (res.status === 401) {
+                try {
+                    const errBody = JSON.parse(text) as { error?: { code?: number } };
+                    if (errBody.error?.code === 190) {
+                        this.logger.error(
+                            `[WHATSAPP_TOKEN_EXPIRED]: Token inválido/expirado para tenant ${params.tenantId}, ` +
+                                `connection ${connection.id} (Meta error code 190)`,
+                        );
+                        await this.connectionRepo.updateStatus(connection.id, { status: 'error' });
+                        this.domainEventEmitter.emit({
+                            type: 'WHATSAPP_TOKEN_EXPIRED',
+                            tenantId: params.tenantId,
+                            occurredAt: new Date(),
+                            payload: {
+                                connectionId: connection.id,
+                                phoneNumberId: connection.phoneNumberId,
+                            },
+                            source: 'WHATSAPP',
+                        });
+                    }
+                } catch {
+                    // body parse failed — fall through to generic error
+                }
+            }
+
             this.logger.error(
                 `[WhatsAppChannelProvider] WhatsApp API error: ${res.status} ${text}`,
             );

@@ -6,6 +6,8 @@ export interface WhatsAppConnectionEntity {
     phoneNumberId: string;
     whatsAppBusinessAccountId: string;
     accessToken: string | null;
+    /** Sprint 2 #2.9 — data de expiração do token BYOA. Nulo = platform_exclusive ou não definido. */
+    accessTokenExpiresAt: Date | null;
     facebookUserId: string | null;
     connectionType: WhatsAppConnectionType;
     phoneNumberMasked: string | null;
