@@ -165,14 +165,18 @@ export class PostLLMGuard {
     /**
      * Detecta se resposta revela ser IA
      *
-     * Usa PatternMatcherHelper para evitar duplicação de lógica de loop.
+     * Cobre padrões em inglês (FULL_REVEAL_PATTERNS) e português (PORTUGUESE_PATTERNS).
+     * O sistema opera primariamente em pt-BR, portanto ambos os conjuntos são necessários.
      *
      * @internal
      * @param response - Resposta a validar
      * @returns true se revelação detectada
      */
     private detectAIReveal(response: string): boolean {
-        return PatternMatcherHelper.hasMatch(response, this.aiRevealPatterns);
+        return (
+            PatternMatcherHelper.hasMatch(response, this.aiRevealPatterns) ||
+            AIDetectionPatterns.hasFullReveal(response, 'pt')
+        );
     }
 
     /**
@@ -211,31 +215,39 @@ export class PostLLMGuard {
     }
 
     /**
-     * Detecta hallucinations (menções a dados não obtidos via ferramentas)
+     * Detecta hallucinations — afirmações sobre dados do sistema sem respaldo de tool results.
      *
-     * Procura por padrões como:
-     * - "According to our records..." (sem ter buscado dados)
-     * - Nomes ou valores específicos não em toolResults
-     * - Afirmações sobre base de dados sem validação
+     * Cobre frases em inglês E português. A lógica é simples mas efetiva:
+     * se a resposta contém uma frase que implica acesso a dados do sistema
+     * E nenhum tool result foi produzido neste turno, a afirmação é
+     * necessariamente inventada.
      *
      * @internal
      * @param response - Resposta a validar
-     * @param toolResults - Resultados de ferramentas executadas
-     * @returns Array com possíveis hallucinations
+     * @param toolResults - Resultados de ferramentas executadas no turno atual
+     * @returns Array com possíveis hallucinations detectadas
      */
     private detectHallucinations(response: string, toolResults: unknown[]): string[] {
         const hallucinations: string[] = [];
 
-        // Padrões que indicam hallucination
+        // Frases que implicam acesso a dados do sistema — EN e PT-BR
         const hallucinationPatterns = [
+            // Inglês
             /according to (?:our\s+)?records?/gi,
             /in (?:our\s+)?(?:database|system|records?)/gi,
             /our (?:records? show|system shows?|database shows?)/gi,
+            // Português
+            /de acordo com (?:nossos?\s+)?registros?/gi,
+            /em nosso sistema/gi,
+            /nosso sistema (?:indica|mostra|registra|consta)/gi,
+            /nossos? registros? (?:mostram|indicam|apontam)/gi,
+            /consta em nosso cadastro/gi,
+            /no sistema consta/gi,
+            /verificando nosso banco/gi,
         ];
 
         for (const pattern of hallucinationPatterns) {
             if (pattern.test(response)) {
-                // Verificar se realmente há toolResults que suportam isso
                 if (!toolResults || toolResults.length === 0) {
                     hallucinations.push(`Pattern "${pattern.source}" sem dados de ferramentas`);
                 }

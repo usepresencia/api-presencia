@@ -52,5 +52,92 @@ describe('PostLLMGuard', () => {
             expect(result).toHaveProperty('isSanitized');
             expect(result).toHaveProperty('issues');
         });
+
+        describe('revelação de IA em português', () => {
+            it('detecta "sou um bot"', async () => {
+                const result = await guard.validateResponse(
+                    'Sou um bot aqui para ajudar',
+                    [],
+                    null,
+                );
+                expect(result.isSanitized).toBe(true);
+                expect(result.issues).toContain('ai_reveal');
+            });
+
+            it('detecta "sou uma IA"', async () => {
+                const result = await guard.validateResponse('Sou uma IA e posso ajudar', [], null);
+                expect(result.isSanitized).toBe(true);
+                expect(result.issues).toContain('ai_reveal');
+            });
+
+            it('detecta "fui programado"', async () => {
+                const result = await guard.validateResponse(
+                    'Fui programado para atender',
+                    [],
+                    null,
+                );
+                expect(result.isSanitized).toBe(true);
+                expect(result.issues).toContain('ai_reveal');
+            });
+
+            it('não sanitiza resposta humana normal em português', async () => {
+                const result = await guard.validateResponse(
+                    'Olá! Sou a Marina, atendente da clínica. Como posso ajudar?',
+                    [],
+                    null,
+                );
+                expect(result.isSanitized).toBe(false);
+            });
+        });
+
+        describe('detecção de alucinação PT-BR', () => {
+            it('detecta frase "de acordo com nossos registros" sem tool results', async () => {
+                const result = await guard.validateResponse(
+                    'De acordo com nossos registros, seu agendamento é amanhã.',
+                    [],
+                    null,
+                );
+                expect(result.isSanitized).toBe(true);
+                expect(result.issues).toContain('hallucination');
+            });
+
+            it('detecta frase "em nosso sistema" sem tool results', async () => {
+                const result = await guard.validateResponse(
+                    'Em nosso sistema consta que você já tem um agendamento.',
+                    [],
+                    null,
+                );
+                expect(result.isSanitized).toBe(true);
+                expect(result.issues).toContain('hallucination');
+            });
+
+            it('detecta frase "nossos registros mostram" sem tool results', async () => {
+                const result = await guard.validateResponse(
+                    'Nossos registros mostram que sua consulta é na sexta.',
+                    [],
+                    null,
+                );
+                expect(result.isSanitized).toBe(true);
+                expect(result.issues).toContain('hallucination');
+            });
+
+            it('NÃO detecta alucinação quando tool results existem', async () => {
+                const result = await guard.validateResponse(
+                    'De acordo com nossos registros, seu agendamento é amanhã.',
+                    ['{"dateTime":"2026-04-16T14:00:00","status":"confirmed"}'],
+                    null,
+                );
+                expect(result.issues).not.toContain('hallucination');
+            });
+
+            it('NÃO detecta alucinação em resposta genérica sem frase suspeita', async () => {
+                const result = await guard.validateResponse(
+                    'Posso ajudar com agendamento, remarcação ou cancelamento.',
+                    [],
+                    null,
+                );
+                expect(result.issues).not.toContain('hallucination');
+            });
+        });
     });
 });
