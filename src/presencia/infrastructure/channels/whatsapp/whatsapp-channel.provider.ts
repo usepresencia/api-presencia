@@ -11,11 +11,15 @@ import type {
 import type { IWhatsAppConnectionRepository } from '../../../domain/whatsapp-connection.repository.interface';
 import { MessageChannel } from '../../../domain/conversation.types';
 import { DomainEventEmitterService } from '../../../application/events/domain-event-emitter.service';
+import { normalizePhoneNumber } from '@/shared/utils/phone-normalizer.util';
 
 const META_GRAPH_VERSION = 'v25.0';
 
 interface WhatsAppWebhookValue {
     metadata?: { phone_number_id?: string };
+    contacts?: Array<{
+        profile?: { name?: string };
+    }>;
     messages?: Array<{
         id?: string;
         from: string;
@@ -46,11 +50,6 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
         private readonly domainEventEmitter: DomainEventEmitterService,
     ) {}
 
-    private toPhoneE164(raw: string): string {
-        const digits = raw.replace(/\D/g, '');
-        return digits ? `+${digits}` : raw;
-    }
-
     /** @param payload - Raw WhatsApp webhook body. @returns Normalized message or null if no actionable message. */
     async parseIncoming(payload: unknown): Promise<NormalizedIncomingMessage | null> {
         const body = payload as WhatsAppWebhookPayload;
@@ -77,13 +76,14 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
             msg.text?.body ?? msg.image?.caption ?? (msg.type === 'text' ? '' : `[${msg.type}]`);
         return {
             tenantId: connection.tenantId,
-            clientIdentifier: this.toPhoneE164(msg.from),
+            clientIdentifier: normalizePhoneNumber(msg.from),
             contentText: contentText.trim() || '[no text]',
             channel: 'whatsapp',
             metadata: {
                 externalId: msg.id ?? null,
                 waId: msg.from,
                 messageType: msg.type,
+                profileName: value.contacts?.[0]?.profile?.name ?? null,
             },
         };
     }

@@ -61,6 +61,7 @@ export class WhatsappConnectionsController {
                 {
                     phone_number_id: body.phone_number_id,
                     waba_id: body.waba_id,
+                    display_name: body.display_name,
                 },
             );
             return this.mapConnectionResponse(connection);
@@ -74,6 +75,7 @@ export class WhatsappConnectionsController {
             waba_id: body.waba_id,
             phone_number_id: body.phone_number_id,
             connection_type: body.connection_type,
+            display_name: body.display_name,
         });
         return this.mapConnectionResponse(connection);
     }

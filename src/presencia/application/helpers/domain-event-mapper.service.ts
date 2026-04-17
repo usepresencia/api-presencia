@@ -73,7 +73,7 @@ export class DomainEventMapperService {
                 contactPhone: context.contactPhone,
                 unknownStreak: context.unknownStreak,
                 toolErrorCount: context.toolErrorCount,
-                detectedPatterns: context.additionalContext?.['detectedPatterns'],
+                dataNotFoundCount: context.dataNotFoundCount,
             },
             source: 'PRESENCIA',
         };

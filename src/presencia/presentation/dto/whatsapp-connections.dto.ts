@@ -20,6 +20,10 @@ export class CreateWhatsAppConnectionBodyDto {
     @IsOptional()
     @IsIn(['coex', 'platform_exclusive'])
     connection_type?: 'coex' | 'platform_exclusive';
+
+    @IsOptional()
+    @IsString()
+    display_name?: string;
 }
 
 export class RequestPlatformOTPBodyDto {
