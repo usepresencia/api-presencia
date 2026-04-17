@@ -18,6 +18,12 @@ export interface PersonalityProfile {
     toneAdjustmentsByIntent: Partial<Record<Intent, ToneAdjustment>>;
     salesStrategy?: string;
     linguisticTraits?: string[];
+    /**
+     * Idiomas suportados em BCP-47 (ex: ["pt-BR", "en-US"]).
+     * O primeiro item é o idioma primário da resposta.
+     * @default ["pt-BR"]
+     */
+    languages?: string[];
 }
 
 /** Full personality config: list of profiles and the default profile id. */

@@ -54,5 +54,6 @@ export function assistantProfileToPersonalityProfile(
         linguisticTraits: linguisticTraitsFromColumns(
             row as Parameters<typeof linguisticTraitsFromColumns>[0],
         ),
+        languages: row.languages?.length ? row.languages : ['pt-BR'],
     };
 }

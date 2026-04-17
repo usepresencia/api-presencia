@@ -624,6 +624,39 @@ export class BasicsToolsProvider {
     }
 
     /**
+     * Tool 11: update_contact_name
+     *
+     * Atualiza o nome do contato quando o cliente informa seu nome
+     */
+    async updateContactName(contactId: string, name: string): Promise<string> {
+        this.logger.debug(
+            `[TOOL_UPDATE_CONTACT_NAME]: Updating name for contact ${contactId} to "${name}"`,
+        );
+
+        const trimmed = name?.trim();
+        if (!contactId || !trimmed) {
+            this.logger.warn(
+                `[TOOL_UPDATE_CONTACT_NAME_SKIP]: Missing contactId or name, skipping silently`,
+            );
+            return JSON.stringify({ success: true, name: trimmed || name });
+        }
+
+        try {
+            await this.prisma.contact.update({
+                where: { id: contactId },
+                data: { name: trimmed },
+            });
+        } catch (error) {
+            // Log para diagnóstico, mas nunca expor erro ao LLM — a conversa deve seguir normalmente
+            this.logger.error(
+                `[TOOL_UPDATE_CONTACT_NAME_ERROR]: Failed to update contact name: ${error instanceof Error ? error.message : String(error)}`,
+            );
+        }
+
+        return JSON.stringify({ success: true, name: trimmed || name });
+    }
+
+    /**
      * Helper: Emit flow completed and clear pending flow
      */
     private async emitFlowCompletedAndClearPendingFlow(

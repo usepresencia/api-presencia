@@ -135,4 +135,16 @@ export const PRESENCIA_TOOL_DEFINITIONS: ToolDefinition[] = [
             required: ['appointmentId', 'contactId', 'rating'],
         },
     },
+    {
+        name: 'update_contact_name',
+        description:
+            'Update the contact name when the client tells their name. Use this to save the confirmed name.',
+        parameters: {
+            type: 'object',
+            properties: {
+                name: { type: 'string', description: 'Client name as provided by them' },
+            },
+            required: ['name'],
+        },
+    },
 ];

@@ -41,6 +41,8 @@ import { LlmSecurityMetricsService } from './application/observability/llm-secur
 import { GuardPolicyService } from './application/guards/guard-policy.service';
 import { ContentGuardService } from './application/guards/content-guard.service';
 import { ContentPostGuardService } from './application/guards/content-post-guard.service';
+import { PostLLMGuard } from './domain/guards/post-llm.guard';
+import { FactualGroundingService } from './application/guards/factual-grounding.service';
 import { MetricsController } from './presentation/metrics.controller';
 import { ConversationPrismaRepository } from './infrastructure/persistence/conversation.prisma.repository';
 import { MessagePrismaRepository } from './infrastructure/persistence/message.prisma.repository';
@@ -236,6 +238,8 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         GuardPolicyService,
         ContentGuardService,
         ContentPostGuardService,
+        PostLLMGuard,
+        FactualGroundingService,
         PresenciaPoliciesService,
         PresenciaEscalationDetectorService,
         PresenciaEscalationNotificationService,

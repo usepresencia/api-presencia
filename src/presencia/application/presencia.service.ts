@@ -20,6 +20,7 @@ import { PrismaService } from '@/shared/infrastructure/persistence/prisma.servic
 import { deriveBehaviorPolicy } from '../domain/behavior.types';
 import type { Intent } from '../domain/intent-strategy';
 import type { BehaviorPolicy } from '../domain/behavior.types';
+import type { BehaviorContext } from './presencia-prompt.builder.service';
 import { LlmSecurityMetricsService } from './observability/llm-security-metrics.service';
 import { GuardPolicyService } from './guards/guard-policy.service';
 import { ContentGuardService } from './guards/content-guard.service';
@@ -40,6 +41,8 @@ import { serializeError } from '@/shared/infrastructure/logging/safe-error.seria
 import { EscalationOrchestratorService } from './escalation/escalation-orchestrator.service';
 import { RedisService } from '@/shared/infrastructure/cache/redis.service';
 import { TurnAccumulator } from './turn-accumulator';
+import { PostLLMGuard } from '../domain/guards/post-llm.guard';
+import { FactualGroundingService } from './guards/factual-grounding.service';
 
 const MAX_TOOL_ITERATIONS = 5;
 const UNKNOWN_STREAK_THRESHOLD = 3;
@@ -79,6 +82,8 @@ export class PresenciaService {
         private readonly wsGateway: PresenciaWebSocketGateway,
         private readonly escalationOrchestrator: EscalationOrchestratorService,
         private readonly redis: RedisService,
+        private readonly postLlmGuard: PostLLMGuard,
+        private readonly factualGrounding: FactualGroundingService,
     ) {}
 
     async processMessage(params: {
@@ -92,15 +97,20 @@ export class PresenciaService {
     }): Promise<string> {
         const { tenantId, conversationId, channel, contentText } = params;
 
-        // Rate Limiting Anti-Abuso (10 reqs/minuto, janela deslizante de 60s).
+        // Load policy early to resolve configurable rate limit threshold.
+        // Cached via Redis (TTL 10min) so this is cheap on hot paths.
+        const earlyPolicy = await this.policiesService.get(tenantId).catch(() => null);
+        const rateLimitThreshold = (earlyPolicy?.operational as any)?.aiRateLimitPerMinute ?? 10;
+
+        // Rate Limiting Anti-Abuso (janela deslizante de 60s, threshold por tenant).
         // Sprint 2 #2.7: throttledIncr usa Lua script atômico — elimina race condition
         // entre INCR e EXPIRE que podia deixar a chave sem TTL.
         const rateLimitKey = `rate_limit:ai:${conversationId}`;
         const reqCount = await this.redis.throttledIncr(rateLimitKey, 60);
 
-        if (reqCount > 10) {
+        if (reqCount > rateLimitThreshold) {
             this.logger.warn(
-                `[RATE_LIMIT_EXCEEDED]: AI process blocked for ${conversationId} (req=${reqCount}/60s)`,
+                `[RATE_LIMIT_EXCEEDED]: AI process blocked for ${conversationId} (req=${reqCount}/${rateLimitThreshold} per 60s)`,
             );
             // Sprint 2 #2.7b: mensagem polida ao invés de drop silencioso.
             // Persiste + emite evento para que a UI saia do estado "digitando...".
@@ -272,13 +282,40 @@ export class PresenciaService {
             }
 
             let behaviorPolicy: BehaviorPolicy = 'SMOOTH';
+            let behaviorContext: BehaviorContext | null = null;
+            let clientName: string | null = null;
             if (contactId) {
+                const contactRecord = await this.prisma.contact.findUnique({
+                    where: { id: contactId },
+                    select: { name: true },
+                });
+                clientName = contactRecord?.name ?? null;
+
                 const snapshot = await this.prisma.contactBehaviorSnapshot.findUnique({
                     where: { contactId },
-                    select: { reliabilityScore: true },
+                    select: {
+                        reliabilityScore: true,
+                        isRecurrent: true,
+                        lastVisitAt: true,
+                        daysSinceLastVisit: true,
+                        noShowRate: true,
+                        lifetimeValue: true,
+                        recentCancellations: true,
+                    },
                 });
                 if (snapshot) {
                     behaviorPolicy = deriveBehaviorPolicy(snapshot.reliabilityScore as number);
+                    behaviorContext = {
+                        isRecurrent: snapshot.isRecurrent,
+                        lastVisitAt: snapshot.lastVisitAt,
+                        daysSinceLastVisit: snapshot.daysSinceLastVisit,
+                        noShowRate: snapshot.noShowRate,
+                        lifetimeValue: snapshot.lifetimeValue,
+                        recentCancellations: (snapshot.recentCancellations ?? []) as Array<{
+                            date: string;
+                            reason: string | null;
+                        }>,
+                    };
                 }
             }
 
@@ -299,6 +336,8 @@ export class PresenciaService {
                 profile,
                 intent,
                 behaviorPolicy,
+                behaviorContext,
+                clientName,
                 pendingFlow: convState?.pendingFlow ?? null,
                 flowStatus,
                 flowContextPreviousFlow,
@@ -322,6 +361,10 @@ export class PresenciaService {
             let responseContent = '';
             let iterations = 0;
             let toolErrorCount = 0;
+            let dataNotFoundCount = 0;
+            // Sprint 3 anti-hallucination: acumula conteúdo de tool results bem-sucedidos do turno.
+            // Usado pelo PostLLMGuard e FactualGroundingService para grounding factual.
+            const turnToolResults: string[] = [];
 
             this.logger.debug(
                 `[AI_PROVIDER_CALL]: Calling AI provider with ${chatMessages.length} messages and ${PRESENCIA_TOOL_DEFINITIONS.length} tools available`,
@@ -396,6 +439,15 @@ export class PresenciaService {
                             if (isError) {
                                 toolErrorCount++;
                                 turnAccumulator.trackToolFailure(tc.name);
+                            } else {
+                                // Sprint 3: acumular resultado para grounding factual pós-resposta
+                                turnToolResults.push(content);
+                                if (
+                                    toolResult.status === 'fallback' &&
+                                    (toolResult.data as any)?.status === 'fallback_data_not_found'
+                                ) {
+                                    dataNotFoundCount++;
+                                }
                             }
                         } catch (toolError) {
                             // If tool execution completely fails, log and treat as error
@@ -462,6 +514,7 @@ export class PresenciaService {
                         contactId,
                         unknownStreak: convState?.unknownStreak ?? 0,
                         toolErrorCount,
+                        dataNotFoundCount,
                         redactedRecentMessages: redactedRecentMessages.map(m =>
                             m.split(': ').slice(1).join(': '),
                         ),
@@ -493,6 +546,7 @@ export class PresenciaService {
                     contactId,
                     unknownStreak: convState?.unknownStreak ?? 0,
                     toolErrorCount,
+                    dataNotFoundCount,
                     redactedRecentMessages: redactedRecentMessages.map(m =>
                         m.split(': ').slice(1).join(': '),
                     ),
@@ -501,10 +555,10 @@ export class PresenciaService {
                 return outcome.message ?? '';
             }
 
-            // Check for escalation triggers after tool errors
-            if (toolErrorCount > 0) {
+            // Check for escalation triggers after tool errors or data-not-found
+            if (toolErrorCount > 0 || dataNotFoundCount > 0) {
                 this.logger.warn(
-                    `[TOOL_ERRORS_DETECTED]: ${toolErrorCount} tool errors detected, checking escalation triggers`,
+                    `[TOOL_ERRORS_DETECTED]: ${toolErrorCount} tool errors, ${dataNotFoundCount} data-not-found — checking escalation triggers`,
                 );
                 // BUG 3.1: delegado ao EscalationOrchestratorService
                 const outcome = await this.escalationOrchestrator.execute({
@@ -514,6 +568,7 @@ export class PresenciaService {
                     contactId,
                     unknownStreak: convState?.unknownStreak ?? 0,
                     toolErrorCount,
+                    dataNotFoundCount,
                     redactedRecentMessages: redactedRecentMessages.map(m =>
                         m.split(': ').slice(1).join(': '),
                     ),
@@ -544,6 +599,69 @@ export class PresenciaService {
             );
 
             if (postGuardResult.ok || !postGuardResult.category) {
+                // Sprint 3: PostLLMGuard — detecta revelação de IA e alucinação por padrão
+                const postLlmResult = await this.postLlmGuard.validateResponse(
+                    responseContent,
+                    turnToolResults,
+                    policy.content ?? null,
+                );
+                if (postLlmResult.isSanitized) {
+                    this.logger.warn(
+                        `[HALLUCINATION_BLOCKED]: PostLLMGuard sanitizou resposta (issues=${postLlmResult.issues.join(',')})`,
+                    );
+                    const hallucinationType = postLlmResult.issues.includes('ai_reveal')
+                        ? 'ai_reveal'
+                        : postLlmResult.issues.includes('hallucination')
+                          ? 'factual_grounding'
+                          : 'forbidden_topic';
+                    this.llmMetrics.recordHallucinationBlocked(tenantId, hallucinationType);
+
+                    if (postLlmResult.issues.includes('hallucination')) {
+                        // Alucinação factual → escalar
+                        const hallucinationOutcome = await this.escalationOrchestrator.execute({
+                            trigger: 'post_guard_violation',
+                            tenantId,
+                            conversationId,
+                            contactId,
+                            unknownStreak: 0,
+                            toolErrorCount: 0,
+                            redactedRecentMessages: [],
+                            policy,
+                        });
+                        if (hallucinationOutcome.escalated) {
+                            return hallucinationOutcome.message ?? '';
+                        }
+                    }
+
+                    responseContent = postLlmResult.response;
+                }
+
+                // Sprint 3: FactualGroundingService — verifica se claims na resposta têm respaldo de tools
+                const claims = this.factualGrounding.extractClaims(responseContent);
+                const groundingResult = this.factualGrounding.groundResponse(
+                    claims,
+                    turnToolResults,
+                );
+                if (!groundingResult.grounded) {
+                    this.logger.warn(
+                        `[HALLUCINATION_GROUNDING]: Claims sem respaldo (${groundingResult.ungroundedClaims.join(', ')})`,
+                    );
+                    this.llmMetrics.recordHallucinationBlocked(tenantId, 'factual_grounding');
+                    const groundingOutcome = await this.escalationOrchestrator.execute({
+                        trigger: 'hallucination_detected',
+                        tenantId,
+                        conversationId,
+                        contactId,
+                        unknownStreak: 0,
+                        toolErrorCount: 0,
+                        redactedRecentMessages: [],
+                        policy,
+                    });
+                    if (groundingOutcome.escalated) {
+                        return groundingOutcome.message ?? '';
+                    }
+                }
+
                 this.logger.debug(
                     `[MESSAGE_GENERATION_COMPLETE]: AI response validated successfully (${responseContent.length} chars)`,
                 );
