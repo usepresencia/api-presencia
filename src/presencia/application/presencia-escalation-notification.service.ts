@@ -10,6 +10,7 @@ import {
     escalationPriorityToSymbol,
 } from '@/presencia/domain/presencia-escalation.event';
 import type { TenantPolicyWithRelations } from '@/presencia/domain/presencia-policy.types';
+import { normalizePhoneNumber } from '@/shared/utils/phone-normalizer.util';
 
 /**
  * PresenciaEscalationNotificationService
@@ -17,10 +18,10 @@ import type { TenantPolicyWithRelations } from '@/presencia/domain/presencia-pol
  * Notifica o supervisor quando uma conversa foi escalada.
  *
  * **Fluxo:**
- * 1. Verificar se escalationAdminPhone está configurado
+ * 1. Verificar se escalationAdminPhones está configurado (ao menos 1 número)
  * 2. Verificar cooldown (máximo 1 escalação por conversa a cada 30 minutos)
  * 3. Compor mensagem WhatsApp formatada
- * 4. Enviar via WhatsAppChannelProvider
+ * 4. Enviar em broadcast para todos os admins via WhatsAppChannelProvider
  * 5. Registrar em NotificationDeliveryService para auditoria
  * 6. Atualizar EscalationLog.notificationSentAt
  *
@@ -69,16 +70,16 @@ export class PresenciaEscalationNotificationService {
      * Notifica o supervisor sobre uma escalação
      *
      * **Responsabilidades:**
-     * 1. Validar que escalationAdminPhone está configurado
+     * 1. Validar que escalationAdminPhones tem ao menos 1 número
      * 2. Validar cooldown (não enviar 2x na mesma conversa em 30min)
      * 3. Compor mensagem formatada
-     * 4. Enviar WhatsApp via provider
+     * 4. Enviar WhatsApp em broadcast para todos os admins
      * 5. Registrar auditoria em NotificationDeliveryService
      * 6. Atualizar timestamp de notificação em EscalationLog
      *
      * @param escalation - Resultado da detecção de escalação
      * @param context - Contexto da conversa escalada
-     * @param policy - Policy do tenant (contém escalationAdminPhone)
+     * @param policy - Policy do tenant (contém escalationAdminPhones)
      *
      * @throws Error se houver falha ao enviar WhatsApp ou atualizar BD
      */
@@ -90,11 +91,15 @@ export class PresenciaEscalationNotificationService {
         policy: TenantPolicyWithRelations,
     ): Promise<void> {
         try {
-            // 1. Validar que escalationAdminPhone está configurado
-            if (!policy.escalationAdminPhone) {
+            // 1. Validar que escalationAdminPhones tem ao menos 1 número
+            const adminPhones: string[] =
+                (policy as unknown as { escalationAdminPhones?: string[] }).escalationAdminPhones ??
+                [];
+
+            if (adminPhones.length === 0) {
                 this.logger.warn(
                     `${EscalationEventType.ESCALATION_NOTIFICATION_SKIPPED}: ` +
-                        `Tenant ${context.tenantId} não tem escalationAdminPhone configurado. ` +
+                        `Tenant ${context.tenantId} não tem escalationAdminPhones configurado. ` +
                         `Configure em Admin > Políticas > Escalation para receber notificações.`,
                 );
                 return;
@@ -119,15 +124,19 @@ export class PresenciaEscalationNotificationService {
             // 3. Compor mensagem WhatsApp
             const message = this.composeMessage(escalation, context);
 
-            // 4. Enviar via WhatsApp
-            await this.whatsappProvider.sendMessage({
-                tenantId: context.tenantId,
-                clientIdentifier: policy.escalationAdminPhone,
-                content: message,
-            });
+            // 4. Enviar em broadcast para todos os admins (normalizar phones)
+            await Promise.all(
+                adminPhones.map(phone =>
+                    this.whatsappProvider.sendMessage({
+                        tenantId: context.tenantId,
+                        clientIdentifier: normalizePhoneNumber(phone),
+                        content: message,
+                    }),
+                ),
+            );
 
             this.logger.log(
-                `${EscalationEventType.ESCALATION_NOTIFICATION_SENT}: Notificação enviada para ${policy.escalationAdminPhone}`,
+                `${EscalationEventType.ESCALATION_NOTIFICATION_SENT}: Notificação enviada para ${adminPhones.length} admin(s): ${adminPhones.join(', ')}`,
             );
 
             // 5. Registrar auditoria

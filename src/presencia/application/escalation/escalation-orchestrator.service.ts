@@ -28,12 +28,15 @@ export interface EscalationTriggerInput {
         | 'tool_loop_exhausted'
         | 'tool_error'
         | 'post_guard_violation'
-        | 'turn_timeout';
+        | 'turn_timeout'
+        | 'hallucination_detected';
     tenantId: string;
     conversationId: string;
     contactId?: string;
     unknownStreak: number;
     toolErrorCount: number;
+    /** Contagem de retornos vazios/nulos de ferramentas de dados nesta conversa */
+    dataNotFoundCount?: number;
     /** Mensagens já redacted (BUG 2.4) */
     redactedRecentMessages: string[];
     policy: TenantPolicyWithRelations;
@@ -77,6 +80,7 @@ export class EscalationOrchestratorService {
             contactId,
             unknownStreak,
             toolErrorCount,
+            dataNotFoundCount = 0,
             redactedRecentMessages,
             policy,
         } = input;
@@ -101,6 +105,7 @@ export class EscalationOrchestratorService {
             contactPhone,
             unknownStreak,
             toolErrorCount,
+            dataNotFoundCount,
             recentMessages: redactedRecentMessages,
         };
 
@@ -126,6 +131,32 @@ export class EscalationOrchestratorService {
             return {
                 escalated: true,
                 reason: `post_guard_${input.blockedCategory}`,
+                message: ESCALATION_REPLY,
+            };
+        }
+
+        // Sprint 3 — hallucination_detected: LLM afirmou fatos sem respaldo de tool results
+        if (trigger === 'hallucination_detected') {
+            this.logger.error(
+                `[HALLUCINATION_ESCALATION]: Grounding factual falhou para conversation ${conversationId}`,
+            );
+            await this.persistAndNotify(
+                conversationId,
+                tenantId,
+                'data_not_found',
+                escalationContext,
+                policy,
+                {
+                    detected: true,
+                    reason: 'data_not_found' as any,
+                    priority: 'high' as any,
+                    escalationLogId: 'hallucination',
+                    message: 'LLM afirmou fatos sem respaldo de tool results (grounding falhou)',
+                },
+            );
+            return {
+                escalated: true,
+                reason: 'hallucination_detected',
                 message: ESCALATION_REPLY,
             };
         }
