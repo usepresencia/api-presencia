@@ -110,8 +110,8 @@ export class AIDetectionPatterns {
      * @readonly
      */
     static readonly PORTUGUESE_PATTERNS: RegExp[] = [
-        /sou\s+(?:um\s+)?(?:ia|bot|robô|chatbot)/gi,
-        /sou\s+uma\s+(?:inteligência\s+)?artificial/gi,
+        /sou\s+(?:uma?\s+)?(?:ia|bot|robô|chatbot)/gi,
+        /sou\s+uma?\s+(?:inteligência\s+)?artificial/gi,
         /como\s+(?:uma?\s+)?(?:ia|bot|robô)/gi,
         /minha\s+(?:programação|codificação|lógica)/gi,
         /fui\s+(?:programado|treinado|desenvolvido)/gi,
@@ -141,7 +141,13 @@ export class AIDetectionPatterns {
                   ? this.PORTUGUESE_PATTERNS
                   : this.FULL_REVEAL_PATTERNS;
 
-        return patterns.some(pattern => pattern.test(text));
+        // Resetar lastIndex antes de cada .test() para evitar o bug clássico de
+        // regexes estáticas com flag /g: após um match, lastIndex avança e a
+        // próxima chamada .test() na mesma instância começa do offset errado.
+        return patterns.some(pattern => {
+            pattern.lastIndex = 0;
+            return pattern.test(text);
+        });
     }
 
     /**
