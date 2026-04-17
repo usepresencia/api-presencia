@@ -675,8 +675,10 @@ model TenantPresenciaPolicy {
   /// Políticas de escalação (quando e como escalar)
   escalation  TenantEscalationPolicy?
 
-  /// Número do supervisor para notificações de escalação (E.164: +55 11 98765-4321)
-  escalationAdminPhone String
+  /// Números dos supervisores para notificações de escalação (E.164: +55 11 98765-4321).
+  /// Suporta múltiplos admins — notificação é enviada em broadcast para todos.
+  /// @default []
+  escalationAdminPhones String[] @default([])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -723,6 +725,11 @@ model TenantOperationalPolicy {
   /// Prazo antes da consulta para permitir cancelamento (em horas)
   /// @default 24
   cancellationDeadlineHours Int     @default(24)
+
+  /// Máximo de requisições de IA por conversa por minuto.
+  /// Protege contra loops e abusos. Configurável por tenant.
+  /// @default 10
+  aiRateLimitPerMinute Int @default(10)
 
   createdAt DateTime              @default(now())
   updatedAt DateTime              @updatedAt
@@ -809,6 +816,16 @@ model TenantEscalationPolicy {
   /// @default 2
   frustratedHighThreshold  Int     @default(2)
 
+  /// Quantas vezes tools retornam dados não encontrados antes de escalar?
+  /// @default 2
+  dataNotFoundThreshold Int @default(2)
+
+  /// Overrides de prioridade por reason (opcional).
+  /// Formato: { "frustrated_high": "critical", "repeated_off_topic": "normal" }
+  /// Valores válidos: "critical" | "high" | "normal"
+  /// Quando ausente, usa os defaults do sistema.
+  priorityOverrides Json? @default("{}")
+
   createdAt DateTime              @default(now())
   updatedAt DateTime              @updatedAt
   policy    TenantPresenciaPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
@@ -833,6 +850,9 @@ model PolicyAuditLog {
   beforeData Json
   /// Estado DEPOIS da modificação correspondente
   afterData  Json
+
+  /// Campos que foram alterados nesta operação (ex: ["maxReschedules", "cancellationDeadlineHours"])
+  changedFields String[] @default([])
 
   createdAt DateTime @default(now())
 
@@ -972,6 +992,8 @@ model ContactBehaviorSnapshot {
   daysSinceLastVisit     Int?
   isRecurrent            Boolean   @default(false)
   avgDaysBetweenVisits   Float?
+  lifetimeValue          Float     @default(0.0)
+  recentCancellations    Json      @default("[]")
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
   contact                Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
