@@ -323,6 +323,7 @@ export class AuthService {
                     avatarUrl: user.avatarUrl,
                     phone: user.phone,
                     isFounder: user.isFounder,
+                    isPlatformUser: true as const,
                     platformRole: user.platformRole,
                 },
                 // Plano: Achatar seletivamente para economizar KB no payload da sessão
@@ -406,6 +407,7 @@ export class AuthService {
                 avatarUrl: user.avatarUrl,
                 phone: user.phone,
                 isFounder: user.isFounder,
+                isPlatformUser: false as const,
                 platformRole: null,
             },
             tenants: memberships.map(m => ({

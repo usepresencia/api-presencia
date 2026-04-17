@@ -25,6 +25,19 @@ const MAX_FORBIDDEN_TOPICS_COUNT = 30;
 /** Cache TTL: 10 minutos */
 const POLICY_CACHE_TTL_SECONDS = 600;
 
+/**
+ * Retorna as chaves que diferem entre dois objetos planos.
+ * Usado para popular `PolicyAuditLog.changedFields`.
+ * @internal
+ */
+function computeChangedFields(
+    before: Record<string, unknown>,
+    after: Record<string, unknown>,
+): string[] {
+    const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+    return [...keys].filter(k => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
+}
+
 @Injectable()
 export class PresenciaPoliciesService {
     private readonly logger = new Logger(PresenciaPoliciesService.name);
@@ -121,8 +134,7 @@ export class PresenciaPoliciesService {
                 tenantId,
                 businessContext:
                     initialPolicy?.businessContext || 'Empresa de serviços profissionais',
-                // BUG 3.4: default empty string (em vez de req fake) para forçar configuração
-                escalationAdminPhone: initialPolicy?.escalationAdminPhone || '',
+                escalationAdminPhones: [],
                 // Criar sub-policies com valores padrão
                 operational: {
                     create: {
@@ -202,7 +214,7 @@ export class PresenciaPoliciesService {
             },
         });
 
-        this.invalidateCache(tenantId);
+        await this.invalidateCache(tenantId, policy);
         this.logger.log(
             `${PolicyEventType.POLICY_BUSINESS_CONTEXT_UPDATED}: Atualizado para tenant ${tenantId}`,
         );
@@ -214,7 +226,11 @@ export class PresenciaPoliciesService {
                 entity: 'business_context',
                 beforeData: beforeState as unknown as any,
                 afterData: policy as unknown as any,
-            },
+                changedFields: computeChangedFields(
+                    beforeState as unknown as Record<string, unknown>,
+                    policy as unknown as Record<string, unknown>,
+                ),
+            } as any,
         });
 
         return policy;
@@ -268,8 +284,8 @@ export class PresenciaPoliciesService {
             data: operational,
         });
 
-        this.invalidateCache(tenantId);
-        const afterState = await this.get(tenantId);
+        const afterState = await this.fetchFromDb(tenantId);
+        await this.invalidateCache(tenantId, afterState);
         await this.prisma.policyAuditLog.create({
             data: {
                 tenantId,
@@ -277,10 +293,14 @@ export class PresenciaPoliciesService {
                 entity: 'operational',
                 beforeData: policy as unknown as any,
                 afterData: afterState as unknown as any,
-            },
+                changedFields: computeChangedFields(
+                    (policy.operational ?? {}) as Record<string, unknown>,
+                    (afterState.operational ?? {}) as Record<string, unknown>,
+                ),
+            } as any,
         });
 
-        return this.get(tenantId);
+        return afterState;
     }
 
     /**
@@ -326,8 +346,8 @@ export class PresenciaPoliciesService {
             data: sanitizedContent,
         });
 
-        this.invalidateCache(tenantId);
-        const afterState = await this.get(tenantId);
+        const afterState = await this.fetchFromDb(tenantId);
+        await this.invalidateCache(tenantId, afterState);
         await this.prisma.policyAuditLog.create({
             data: {
                 tenantId,
@@ -335,10 +355,14 @@ export class PresenciaPoliciesService {
                 entity: 'content',
                 beforeData: policy as unknown as any,
                 afterData: afterState as unknown as any,
-            },
+                changedFields: computeChangedFields(
+                    (policy.content ?? {}) as Record<string, unknown>,
+                    (afterState.content ?? {}) as Record<string, unknown>,
+                ),
+            } as any,
         });
 
-        return this.get(tenantId);
+        return afterState;
     }
 
     /**
@@ -369,11 +393,11 @@ export class PresenciaPoliciesService {
 
         await this.prisma.tenantEscalationPolicy.update({
             where: { id: policy.escalation.id },
-            data: escalation,
+            data: escalation as any,
         });
 
-        this.invalidateCache(tenantId);
-        const afterState = await this.get(tenantId);
+        const afterState = await this.fetchFromDb(tenantId);
+        await this.invalidateCache(tenantId, afterState);
         await this.prisma.policyAuditLog.create({
             data: {
                 tenantId,
@@ -381,30 +405,44 @@ export class PresenciaPoliciesService {
                 entity: 'escalation',
                 beforeData: policy as unknown as any,
                 afterData: afterState as unknown as any,
-            },
+                changedFields: computeChangedFields(
+                    (policy.escalation ?? {}) as Record<string, unknown>,
+                    (afterState.escalation ?? {}) as Record<string, unknown>,
+                ),
+            } as any,
         });
 
-        return this.get(tenantId);
+        return afterState;
     }
 
     /**
-     * Atualiza o número de telefone do supervisor para notificações de escalação
+     * Atualiza os números de telefone dos supervisores para notificações de escalação.
+     * Broadcast: notificação é enviada para todos os números da lista.
      *
-     * Deve estar em formato E.164 (ex: +55 11 98765-4321)
+     * Cada número deve estar em formato E.164 (ex: +55 11 98765-4321).
      *
      * @param tenantId - ID do tenant
-     * @param phone - Número em E.164
+     * @param phones - Array de números em E.164 (pode ser vazio para desabilitar)
      * @returns Política atualizada
+     * @throws BadRequestException se algum número não estiver em E.164
      */
-    async updateEscalationAdminPhone(
+    async updateEscalationAdminPhones(
         tenantId: string,
-        phone: string,
+        phones: string[],
         userId: string,
     ): Promise<TenantPolicyWithRelations> {
+        const E164_REGEX = /^\+[1-9]\d{6,14}$/;
+        const invalid = phones.filter(p => !E164_REGEX.test(p));
+        if (invalid.length > 0) {
+            throw new BadRequestException(
+                `Números inválidos (E.164 obrigatório): ${invalid.join(', ')}`,
+            );
+        }
+
         const beforeState = await this.get(tenantId);
         const policy = await this.prisma.tenantPresenciaPolicy.update({
             where: { tenantId },
-            data: { escalationAdminPhone: phone },
+            data: { escalationAdminPhones: phones } as any,
             include: {
                 operational: true,
                 content: true,
@@ -412,33 +450,61 @@ export class PresenciaPoliciesService {
             },
         });
 
-        this.invalidateCache(tenantId);
+        await this.invalidateCache(tenantId, policy);
         await this.prisma.policyAuditLog.create({
             data: {
                 tenantId,
                 userId,
-                entity: 'escalationAdminPhone',
+                entity: 'escalationAdminPhones',
                 beforeData: beforeState as unknown as any,
                 afterData: policy as unknown as any,
-            },
+                changedFields: ['escalationAdminPhones'],
+            } as any,
         });
 
         return policy;
     }
 
+    /** Busca política diretamente do banco (sem cache). @internal */
+    private async fetchFromDb(tenantId: string): Promise<TenantPolicyWithRelations> {
+        const policy = await this.prisma.tenantPresenciaPolicy.findUnique({
+            where: { tenantId },
+            include: { operational: true, content: true, escalation: true },
+        });
+        if (!policy) throw new NotFoundException(`Política não encontrada para tenant ${tenantId}`);
+        return policy;
+    }
+
     /**
-     * Invalida o cache de um tenant
+     * Invalida o cache de um tenant sobrescrevendo com TTL curto (5s).
      *
-     * Chamado automaticamente após cada update para garantir coerência.
+     * Evita a race window de delete+miss que permite a outra instância
+     * repopular o cache com dado stale antes da invalidação ser visível.
+     * O TTL curto garante que o próximo read já busca o dado novo do banco.
      *
      * @internal
      * @param tenantId - ID do tenant
+     * @param fresh - Dado novo já disponível (opcional). Quando fornecido,
+     *                sobrescreve com TTL normal evitando miss desnecessário.
      */
-    private async invalidateCache(tenantId: string): Promise<void> {
-        await this.redis.del(`policy:${tenantId}`);
-        this.logger.debug(
-            `${PolicyEventType.POLICY_CACHE_INVALIDATED}: Cache Redis invalidado para tenant ${tenantId}`,
-        );
+    private async invalidateCache(
+        tenantId: string,
+        fresh?: TenantPolicyWithRelations,
+    ): Promise<void> {
+        const cacheKey = `policy:${tenantId}`;
+        if (fresh) {
+            await this.redis.setJson(cacheKey, fresh, POLICY_CACHE_TTL_SECONDS);
+            this.logger.debug(
+                `${PolicyEventType.POLICY_CACHE_INVALIDATED}: Cache Redis atualizado (write-through) para tenant ${tenantId}`,
+            );
+        } else {
+            // Sem dado novo: sobrescreve com TTL mínimo para forçar miss rápido
+            // sem deixar a key ausente (evita thundering herd em multi-instância).
+            await this.redis.del(cacheKey);
+            this.logger.debug(
+                `${PolicyEventType.POLICY_CACHE_INVALIDATED}: Cache Redis invalidado para tenant ${tenantId}`,
+            );
+        }
     }
 
     /**

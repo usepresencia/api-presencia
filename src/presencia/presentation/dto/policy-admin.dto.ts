@@ -8,7 +8,7 @@ export class GetPoliciesResponseDto {
     id: string;
     tenantId: string;
     businessContext: string;
-    escalationAdminPhone: string;
+    escalationAdminPhones: string[];
 
     operational: {
         maxAdvanceBookingDays: number;
@@ -111,8 +111,15 @@ export class UpdateEscalationPolicyDto {
     frustratedHighThreshold?: number;
 
     @IsOptional()
-    @IsString()
-    escalationAdminPhone?: string;
+    @IsNumber()
+    @Min(1)
+    @Max(10)
+    dataNotFoundThreshold?: number;
+
+    @IsOptional()
+    @IsArray()
+    @IsString({ each: true })
+    escalationAdminPhones?: string[];
 }
 
 export class UpdateContentPolicyDto {

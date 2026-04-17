@@ -69,7 +69,7 @@ export class PolicyAdminController {
             id: policy.id,
             tenantId: policy.tenantId,
             businessContext: policy.businessContext,
-            escalationAdminPhone: policy.escalationAdminPhone,
+            escalationAdminPhones: (policy as any).escalationAdminPhones ?? [],
             operational: policy.operational
                 ? {
                       maxAdvanceBookingDays: policy.operational.maxAdvanceBookingDays,
@@ -219,11 +219,11 @@ export class PolicyAdminController {
             user.userId,
         );
 
-        // Atualizar admin phone se fornecido
-        if (dto.escalationAdminPhone) {
-            await this.policiesService.updateEscalationAdminPhone(
+        // Atualizar admin phones se fornecido
+        if (dto.escalationAdminPhones) {
+            await this.policiesService.updateEscalationAdminPhones(
                 tenantId,
-                dto.escalationAdminPhone,
+                dto.escalationAdminPhones,
                 user.userId,
             );
         }
