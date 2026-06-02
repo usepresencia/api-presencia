@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { WsAdapter } from '@nestjs/platform-ws';
 import { AppModule } from '@/app.module';
+import { GlobalExceptionFilter } from '@/shared/presentation/filters/http-exception.filter';
 
 async function bootstrap() {
     const app = await NestFactory.create(AppModule);
@@ -15,6 +16,7 @@ async function bootstrap() {
     });
 
     app.setGlobalPrefix('api/v1');
+    app.useGlobalFilters(new GlobalExceptionFilter());
     app.useGlobalPipes(
         new ValidationPipe({
             whitelist: true,

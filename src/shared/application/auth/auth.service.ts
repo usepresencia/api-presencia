@@ -3,7 +3,12 @@
  * @module shared/application/auth
  * @author Agendaflow <@agendaflow.com.br>
  */
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import {
+    Injectable,
+    Logger,
+    BadRequestException,
+    InternalServerErrorException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { firebaseAuth } from '@/shared/infrastructure/auth/firebase.config';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
@@ -113,7 +118,8 @@ export class AuthService {
     async claimSession(customToken: string) {
         const webApiKey = this.config.get<string>('FIREBASE_WEB_API_KEY');
         if (!webApiKey) {
-            throw new BadRequestException('FIREBASE_WEB_API_KEY não configurada');
+            this.logger.error('[AuthService] FIREBASE_WEB_API_KEY não configurada');
+            throw new InternalServerErrorException('Serviço de autenticação indisponível');
         }
 
         const url = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${webApiKey}`;

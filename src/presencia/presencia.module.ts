@@ -52,12 +52,14 @@ import { TenantIsolationGuard } from '@/shared/infrastructure/auth/tenant-isolat
 import { TenantEntitlementGuard } from '@/shared/infrastructure/auth/tenant-entitlement.guard';
 import { ProfessionalGuard } from '@/shared/infrastructure/auth/professional.guard';
 import { WhatsappWebhookController } from './presentation/whatsapp-webhook.controller';
+import { FacebookMetaWebhookController } from './presentation/facebook-meta-webhook.controller';
 import { ChatController } from './presentation/chat.controller';
 import { AssistantController } from './presentation/assistant.controller';
 import { WhatsappConnectionsController } from './presentation/whatsapp-connections.controller';
 import { PresenciaWebSocketGateway } from './presentation/websocket.gateway';
 import { AssistantProfileService } from './application/assistant/assistant-profile.service';
 import { WhatsAppConnectionsService } from './application/whatsapp-connections.service';
+import { FacebookComplianceService } from './application/facebook-compliance.service';
 import { GoogleCalendarWebhookController } from '@/integrations/google/google-calendar-webhook.controller';
 import { GoogleOAuthService } from '@/integrations/google/google-oauth.service';
 import { GoogleCalendarService } from '@/integrations/google/google-calendar.service';
@@ -81,6 +83,7 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
     ],
     controllers: [
         WhatsappWebhookController,
+        FacebookMetaWebhookController,
         ChatController,
         AssistantController,
         WhatsappConnectionsController,
@@ -145,6 +148,7 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
             useExisting: CONVERSATION_STATE_REPOSITORY,
         },
         WhatsAppConnectionsService,
+        FacebookComplianceService,
         ChannelProviderRegistry,
         WhatsAppChannelProvider,
         PresenciaService,
