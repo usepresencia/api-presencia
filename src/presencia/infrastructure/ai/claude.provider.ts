@@ -63,7 +63,15 @@ export class ClaudeProvider implements IConversationalAiProvider {
             body.tools = this.toClaudeTools(options.tools);
         }
 
-        const response = await this.getClient().messages.create(body);
+        let response: Anthropic.Message;
+        try {
+            response = await this.getClient().messages.create(body);
+        } catch (err: unknown) {
+            this.logger.error(
+                `[ClaudeProvider] Falha na chamada Anthropic: ${err instanceof Error ? err.message : String(err)}`,
+            );
+            throw new InternalServerErrorException('Serviço de IA temporariamente indisponível');
+        }
 
         // Extrair content e tool calls da resposta
         let content = '';
