@@ -34,7 +34,7 @@ services:
                 '--maxmemory-policy',
                 'allkeys-lru',
                 '--appendonly',
-                'yes',
+                'no',
             ]
         ports:
             - '${REDIS_PORT:-6379}:6379'
