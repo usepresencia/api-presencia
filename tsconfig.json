@@ -1,6 +1,6 @@
 {
     "compilerOptions": {
-        "module": "CommonJS",
+        "module": "commonjs",
         "declaration": true,
         "removeComments": true,
         "emitDecoratorMetadata": true,
@@ -14,7 +14,6 @@
         "skipLibCheck": true,
         "strict": true,
         "strictPropertyInitialization": false,
-        "moduleResolution": "node",
         "paths": {
             "@/*": ["src/*"]
         }
