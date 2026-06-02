@@ -21,6 +21,7 @@ import {
     Logger,
     UnauthorizedException,
     BadRequestException,
+    InternalServerErrorException,
     NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -98,8 +99,10 @@ export class FacebookMetaWebhookController {
     async handleDeauthorize(@Body() body: Record<string, string>): Promise<void> {
         const appSecret = this.config.get<string>('META_APP_SECRET');
         if (!appSecret) {
-            this.logger.error('[FacebookMetaWebhookController] META_APP_SECRET não configurado');
-            return;
+            this.logger.error(
+                '[FacebookMetaWebhookController] META_APP_SECRET não configurado — desautorização rejeitada',
+            );
+            throw new InternalServerErrorException('Webhook de desautorização mal configurado');
         }
 
         const payload = this.decodeAndVerifySignedRequest(body['signed_request'], appSecret);
