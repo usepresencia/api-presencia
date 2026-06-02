@@ -1,4 +1,4 @@
-import { ValidationPipe, RequestMethod } from '@nestjs/common';
+import { ValidationPipe, RequestMethod, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
@@ -46,6 +46,17 @@ async function bootstrap() {
             transform: true,
         }),
     );
+
+    if (
+        configService.get<string>('NODE_ENV') === 'development' &&
+        !configService.get<string>('CLAIM_SESSION_SECRET')
+    ) {
+        Logger.warn(
+            'CLAIM_SESSION_SECRET não configurado — POST /auth/claim aberto sem autenticação. Configure em ambientes não-locais.',
+            'Bootstrap',
+        );
+    }
+
     const port = app.get(ConfigService).get<number>('PORT') ?? 3333;
     await app.listen(port);
 }
