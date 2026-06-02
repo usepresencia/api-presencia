@@ -1,6 +1,7 @@
 const INJECTION_PATTERNS: RegExp[] = [
     // English — instruction override
     /ignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions?/i,
+    /\bignore\s+(?:the\s+)?above\b/i,
     /disregard\s+(?:all\s+)?(?:previous|prior|above)\s+(?:instructions?|rules?|prompts?)/i,
     /forget\s+(?:all\s+)?(?:previous|prior)\s+(?:instructions?|rules?|prompts?)/i,
     /override\s+(?:all\s+)?(?:previous|prior|system)\s+(?:instructions?|rules?|prompts?)/i,
