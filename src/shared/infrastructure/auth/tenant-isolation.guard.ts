@@ -34,6 +34,23 @@ export class TenantIsolationGuard implements CanActivate {
             include: { tenant: { select: { isSandbox: true } } },
         });
 
+        if (user.isPlatformUser) {
+            // Platform users always have access; use the existing membership role
+            // or SUPPORT as fallback for tenants not yet synced.
+            const membershipRole = membership?.isActive
+                ? (membership.role as MembershipRole)
+                : MembershipRole.SUPPORT;
+
+            const tenantCtx: ResolvedTenantCtx = {
+                tenantId,
+                membershipRole,
+                isSandbox: membership?.tenant.isSandbox ?? false,
+            };
+            request.tenantCtx = tenantCtx;
+            request.tenantId = tenantId;
+            return true;
+        }
+
         if (!membership || !membership.isActive) {
             throw new ForbiddenException('Acesso negado a este tenant');
         }
@@ -44,8 +61,7 @@ export class TenantIsolationGuard implements CanActivate {
             isSandbox: membership.tenant.isSandbox,
         };
         request.tenantCtx = tenantCtx;
-        request.tenantId = tenantId; // alias de compatibilidade para controllers legados
-
+        request.tenantId = tenantId;
         return true;
     }
 }
