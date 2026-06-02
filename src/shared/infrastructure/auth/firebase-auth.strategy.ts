@@ -105,31 +105,24 @@ export class FirebaseAuthStrategy extends PassportStrategy(Strategy, 'firebase')
                     platformRole = claimedRole as PlatformRole;
                     let isNewRecord = false;
                     try {
-                        const result = await this.prisma.platformAccess.upsert({
-                            where: { userId: user.id },
-                            create: { userId: user.id, role: platformRole },
-                            update: {},
+                        await this.prisma.platformAccess.create({
+                            data: { userId: user.id, role: platformRole },
                         });
-                        // upsert com update:{} retorna o registro existente sem modificá-lo;
-                        // detectamos criação real comparando createdAt ≈ updatedAt
-                        isNewRecord = result.createdAt.getTime() === result.updatedAt.getTime();
-                    } catch (upsertError: unknown) {
-                        // P2002 = unique constraint violation — a concurrent request already
-                        // created the platformAccess record. Re-fetch it so we use the
-                        // persisted role rather than the transient claim.
-                        const isUniqueConstraint =
-                            upsertError instanceof Error &&
-                            'code' in upsertError &&
-                            (upsertError as { code: string }).code === 'P2002';
+                        isNewRecord = true;
+                    } catch (createError: unknown) {
+                        const isP2002 =
+                            createError instanceof Error &&
+                            'code' in createError &&
+                            (createError as { code: string }).code === 'P2002';
 
-                        if (isUniqueConstraint) {
-                            const existing = await this.prisma.platformAccess.findUnique({
-                                where: { userId: user.id },
-                            });
-                            platformRole = existing?.role ?? platformRole;
-                        } else {
-                            throw upsertError;
+                        if (!isP2002) {
+                            throw createError;
                         }
+                        // Record already exists — re-fetch to use the persisted role.
+                        const existing = await this.prisma.platformAccess.findUnique({
+                            where: { userId: user.id },
+                        });
+                        platformRole = existing?.role ?? platformRole;
                     }
 
                     if (isNewRecord) {
@@ -166,11 +159,28 @@ export class FirebaseAuthStrategy extends PassportStrategy(Strategy, 'firebase')
             }
             return { ...base, isPlatformUser: false };
         } catch (error) {
+            // Firebase auth errors have a code starting with 'auth/'
+            const isFirebaseAuthError =
+                error instanceof Error &&
+                'code' in error &&
+                typeof (error as { code: unknown }).code === 'string' &&
+                (error as { code: string }).code.startsWith('auth/');
+
+            if (isFirebaseAuthError) {
+                this.logger.warn(`[Firebase] Token inválido: ${(error as Error).message}`);
+                throw new UnauthorizedException('Token Firebase inválido');
+            }
+
+            if (error instanceof UnauthorizedException) {
+                throw error;
+            }
+
+            // Infrastructure errors (DB, network) must propagate as 5xx.
             this.logger.error(
-                `Token validation failed: ${error instanceof Error ? error.message : String(error)}`,
+                `[Auth] Erro de infraestrutura ao validar token: ${error instanceof Error ? error.message : String(error)}`,
                 error instanceof Error ? error.stack : undefined,
             );
-            throw new UnauthorizedException('Token Firebase inválido');
+            throw error;
         }
     }
 }
