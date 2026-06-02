@@ -162,7 +162,10 @@ export class PresenciaEscalationDetectorService {
                 return this.escalate(
                     context,
                     'legal_threat',
-                    this.resolvePriority('legal_threat', escalationPolicy as any),
+                    this.resolvePriority(
+                        'legal_threat',
+                        escalationPolicy as { priorityOverrides?: unknown },
+                    ),
                     policy,
                     { pattern: 'legal_threat', messagePreview: messageText.substring(0, 100) },
                 );
@@ -174,7 +177,10 @@ export class PresenciaEscalationDetectorService {
                 return this.escalate(
                     context,
                     'abusive_language',
-                    this.resolvePriority('abusive_language', escalationPolicy as any),
+                    this.resolvePriority(
+                        'abusive_language',
+                        escalationPolicy as { priorityOverrides?: unknown },
+                    ),
                     policy,
                     {
                         pattern: 'abusive_language',
@@ -189,7 +195,10 @@ export class PresenciaEscalationDetectorService {
                 return this.escalate(
                     context,
                     'repeated_off_topic',
-                    this.resolvePriority('repeated_off_topic', escalationPolicy as any),
+                    this.resolvePriority(
+                        'repeated_off_topic',
+                        escalationPolicy as { priorityOverrides?: unknown },
+                    ),
                     policy,
                     {
                         pattern: 'repeated_off_topic',
@@ -204,7 +213,10 @@ export class PresenciaEscalationDetectorService {
                 return this.escalate(
                     context,
                     'tool_error_after_retries',
-                    this.resolvePriority('tool_error_after_retries', escalationPolicy as any),
+                    this.resolvePriority(
+                        'tool_error_after_retries',
+                        escalationPolicy as { priorityOverrides?: unknown },
+                    ),
                     policy,
                     {
                         pattern: 'tool_error_after_retries',
@@ -220,7 +232,10 @@ export class PresenciaEscalationDetectorService {
                 return this.escalate(
                     context,
                     'frustrated_high',
-                    this.resolvePriority('frustrated_high', escalationPolicy as any),
+                    this.resolvePriority(
+                        'frustrated_high',
+                        escalationPolicy as { priorityOverrides?: unknown },
+                    ),
                     policy,
                     {
                         pattern: 'frustrated_high',
@@ -231,12 +246,16 @@ export class PresenciaEscalationDetectorService {
             }
 
             // Trigger 6: Data Not Found
-            const dataNotFoundThreshold = (escalationPolicy as any).dataNotFoundThreshold ?? 2;
+            const dataNotFoundThreshold =
+                (escalationPolicy as { dataNotFoundThreshold?: number }).dataNotFoundThreshold ?? 2;
             if (context.dataNotFoundCount >= dataNotFoundThreshold) {
                 return this.escalate(
                     context,
                     'data_not_found',
-                    this.resolvePriority('data_not_found', escalationPolicy as any),
+                    this.resolvePriority(
+                        'data_not_found',
+                        escalationPolicy as { priorityOverrides?: unknown },
+                    ),
                     policy,
                     {
                         pattern: 'data_not_found',

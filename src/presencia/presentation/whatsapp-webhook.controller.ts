@@ -246,8 +246,6 @@ export class WhatsappWebhookController {
                 });
             }
 
-            let conversationJustCreated = false;
-
             if (conversation && conversation.clientIdentifier !== phoneE164) {
                 try {
                     conversation = await this.prisma.conversation.update({
@@ -274,7 +272,6 @@ export class WhatsappWebhookController {
                         channel: 'whatsapp',
                     },
                 });
-                conversationJustCreated = true;
                 this.wsGateway.emitConversationUpdated(tenantId, {
                     conversationId: conversation.id as string,
                     clientIdentifier: phoneE164,
