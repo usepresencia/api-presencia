@@ -55,6 +55,10 @@ export const submitReviewArgsSchema = z.object({
     comment: z.string().optional(),
 });
 
+export const updateContactNameArgsSchema = z.object({
+    name: z.string().min(1),
+});
+
 export const TOOL_ARG_SCHEMAS: Record<string, ReturnType<typeof z.object>> = {
     list_services: listServicesArgsSchema,
     get_available_slots: getAvailableSlotsArgsSchema,
@@ -66,4 +70,5 @@ export const TOOL_ARG_SCHEMAS: Record<string, ReturnType<typeof z.object>> = {
     reschedule_appointment: rescheduleAppointmentArgsSchema,
     get_next_appointment: getNextAppointmentArgsSchema,
     submit_review: submitReviewArgsSchema,
+    update_contact_name: updateContactNameArgsSchema,
 };

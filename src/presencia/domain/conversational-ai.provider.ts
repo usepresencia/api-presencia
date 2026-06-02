@@ -13,6 +13,12 @@ export interface ChatMessage {
      * No OpenAI equivale a `tool_call_id`.
      */
     toolCallId?: string;
+    /**
+     * Tool calls executadas (quando role === 'assistant').
+     * Preenchido para mensagens do assistente que invocaram tools.
+     * Necessário para provedores como Anthropic que exigem `tool_use` blocks com argumentos.
+     */
+    toolCalls?: ToolCall[];
 }
 
 export interface ChatOptions {

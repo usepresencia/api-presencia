@@ -3,14 +3,19 @@
  * @module shared/application/auth
  * @author Agendaflow <@agendaflow.com.br>
  */
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import {
+    Injectable,
+    Logger,
+    BadRequestException,
+    InternalServerErrorException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { firebaseAuth } from '@/shared/infrastructure/auth/firebase.config';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import type { UserProfileDto } from '@/shared/presentation/common/dto/user.dto';
 import { ContactLinkerService } from '@/shared/application/contacts/contact-linker.service';
 import { FirestoreService } from '@/shared/infrastructure/firestore/firestore.service';
-import type { AuthenticatedUser } from '@/shared/infrastructure/auth/auth-user.types';
+import type { SessionUser } from '@/shared/infrastructure/auth/auth-user.types';
 import type { PlanCode } from '@prisma/client';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { TenantProvisionedEvent } from '@/shared/domain/events/tenant-provisioned.event';
@@ -113,7 +118,8 @@ export class AuthService {
     async claimSession(customToken: string) {
         const webApiKey = this.config.get<string>('FIREBASE_WEB_API_KEY');
         if (!webApiKey) {
-            throw new BadRequestException('FIREBASE_WEB_API_KEY não configurada');
+            this.logger.error('[AuthService] FIREBASE_WEB_API_KEY não configurada');
+            throw new InternalServerErrorException('Serviço de autenticação indisponível');
         }
 
         const url = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${webApiKey}`;
@@ -173,7 +179,12 @@ export class AuthService {
                 userId: m.userId,
                 role: m.role,
                 isActive: m.isActive,
-                tenant: { id: m.tenant.id, name: m.tenant.name, slug: m.tenant.slug },
+                tenant: {
+                    id: m.tenant.id,
+                    name: m.tenant.name,
+                    slug: m.tenant.slug,
+                    isSandbox: m.tenant.isSandbox,
+                },
             })),
             activationCompleted: decodedToken['activationCompleted'] === true,
             ...(user.platformAccess
@@ -194,7 +205,141 @@ export class AuthService {
      * 4. Se login subsequente: sincroniza Entitlement e garante ProfessionalProfile.
      * 5. Auto-vincula usuário a Contacts por phoneE164 / normalizedEmail.
      */
-    async createSession(user: AuthenticatedUser) {
+    async createSession(user: SessionUser) {
+        if (user.isPlatformUser) {
+            let sandbox = await this.prisma.tenant.findUnique({ where: { id: 'sandbox-tenant' } });
+
+            if (!sandbox) {
+                try {
+                    sandbox = await this.prisma.tenant.create({
+                        data: {
+                            id: 'sandbox-tenant',
+                            name: 'AGF Sandbox',
+                            slug: 'sandbox',
+                            isSandbox: true,
+                            ownerUserId: user.userId,
+                        },
+                    });
+                } catch (err: unknown) {
+                    const isUniqueConstraint =
+                        err instanceof Error &&
+                        'code' in err &&
+                        (err as { code: string }).code === 'P2002';
+                    if (isUniqueConstraint) {
+                        sandbox = await this.prisma.tenant.findUnique({
+                            where: { id: 'sandbox-tenant' },
+                        });
+                    } else {
+                        throw err;
+                    }
+                }
+            } else if (!sandbox.isSandbox) {
+                // Auto-correção: Se o tenant id existir mas a flag estiver errada
+                sandbox = await this.prisma.tenant.update({
+                    where: { id: sandbox.id },
+                    data: { isSandbox: true },
+                });
+            }
+
+            if (sandbox) {
+                try {
+                    const otherSandboxMemberships = await this.prisma.membership.findMany({
+                        where: {
+                            userId: user.userId,
+                            tenant: { isSandbox: true, id: { not: sandbox.id } },
+                        },
+                    });
+
+                    await this.prisma.$transaction(async tx => {
+                        for (const m of otherSandboxMemberships) {
+                            await tx.membership.delete({
+                                where: {
+                                    tenantId_userId: { tenantId: m.tenantId, userId: user.userId },
+                                },
+                            });
+                        }
+
+                        await tx.membership.upsert({
+                            where: {
+                                tenantId_userId: { tenantId: sandbox.id, userId: user.userId },
+                            },
+                            create: {
+                                tenantId: sandbox.id,
+                                userId: user.userId,
+                                role: 'ADMIN',
+                                isActive: true,
+                            },
+                            update: { isActive: true },
+                        });
+
+                        // Garante que o Sandbox tenha um plano ativo para não quebrar features pagas
+                        await tx.entitlement.upsert({
+                            where: { tenantId: sandbox.id },
+                            create: {
+                                tenantId: sandbox.id,
+                                isActive: true,
+                                plan: 'pro',
+                                features: '{}',
+                            },
+                            update: { isActive: true, plan: 'pro' },
+                        });
+
+                        // Garante que o usuário possua um perfil profissional neste tenant (exigido por ProfessionalGuard)
+                        await tx.professionalProfile.upsert({
+                            where: {
+                                tenantId_userId: { tenantId: sandbox.id, userId: user.userId },
+                            },
+                            create: {
+                                tenantId: sandbox.id,
+                                userId: user.userId,
+                                displayName: user.name,
+                            },
+                            update: {},
+                        });
+                    });
+
+                    // Notifica outros módulos (como Presencia) para provisionar perfis/políticas default
+                    this.eventEmitter.emit(
+                        'tenant.provisioned',
+                        new TenantProvisionedEvent(sandbox.id, 'beauty'), // Nicho default para sandbox
+                    );
+                } catch (err: unknown) {
+                    const isUniqueConstraint =
+                        err instanceof Error &&
+                        'code' in err &&
+                        (err as { code: string }).code === 'P2002';
+                    if (!isUniqueConstraint) throw err;
+                    // Request concorrente já criou o registro — sem ação necessária
+                }
+            }
+
+            const tenants = await this.getUserMemberships(user.userId);
+            return {
+                user: {
+                    id: user.userId,
+                    firebaseUid: user.firebaseUid,
+                    email: user.email,
+                    name: user.name,
+                    avatarUrl: user.avatarUrl,
+                    phone: user.phone,
+                    isFounder: user.isFounder,
+                    isPlatformUser: true as const,
+                    platformRole: user.platformRole,
+                },
+                // Plano: Achatar seletivamente para economizar KB no payload da sessão
+                tenants: tenants.map(m => ({
+                    tenantId: m.tenantId,
+                    tenantName: m.tenant.name || (m.tenant.isSandbox ? 'Sandbox' : 'Sem Nome'),
+                    tenantSlug: m.tenant.slug || (m.tenant.isSandbox ? 'sandbox' : null),
+                    role: m.role,
+                    isActive: m.isActive,
+                    isSandbox: m.tenant.isSandbox,
+                    joinedAt: m.joinedAt,
+                })),
+                isFirstLogin: false,
+            };
+        }
+
         let isActivationCompleted = user.activationCompleted;
         const fsUser = await this.firestore.getFirestoreUser(user.firebaseUid);
 
@@ -262,7 +407,8 @@ export class AuthService {
                 avatarUrl: user.avatarUrl,
                 phone: user.phone,
                 isFounder: user.isFounder,
-                platformRole: user.isPlatformUser ? user.platformRole : null,
+                isPlatformUser: false as const,
+                platformRole: null,
             },
             tenants: memberships.map(m => ({
                 tenantId: m.tenantId,
@@ -270,6 +416,7 @@ export class AuthService {
                 tenantSlug: m.tenant.slug,
                 role: m.role,
                 isActive: m.isActive,
+                isSandbox: m.tenant.isSandbox,
                 joinedAt: m.joinedAt,
             })),
             isFirstLogin,
@@ -413,6 +560,7 @@ export class AuthService {
         });
     }
 
+    /** Mapeia um registro de usuário do Prisma para o formato de resposta do perfil público. */
     toUserProfile(user: {
         id: string;
         firebaseUid: string;

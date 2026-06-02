@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { parseEnv } from '@/shared/config/env.schema';
 import { PrismaModule } from '@/shared/infrastructure/persistence/prisma.module';
+import { RedisModule } from '@/shared/infrastructure/cache/redis.module';
 import { AgendaPersistenceModule } from '@/shared/infrastructure/persistence/agenda-persistence.module';
 import { AuthModule } from '@/shared/presentation/auth/auth.module';
 import { AvailabilityModule } from '@/shared/application/availability/availability.module';
@@ -11,6 +12,7 @@ import { ClientModule } from '@/client/presentation/client.module';
 import { ProfessionalModule } from '@/professional/presentation/professional.module';
 import { PresenciaModule } from '@/presencia/presencia.module';
 import { PlatformModule } from '@/platform/platform.module';
+import { GoogleIntegrationModule } from '@/integrations/google/google-integration.module';
 import { AppController } from '@/shared/presentation/app/app.controller';
 import { AppService } from '@/shared/presentation/app/app.service';
 
@@ -21,6 +23,7 @@ import { AppService } from '@/shared/presentation/app/app.service';
             load: [() => parseEnv(process.env)],
         }),
         PrismaModule,
+        RedisModule,
         AgendaPersistenceModule,
         AuthModule,
         AvailabilityModule,
@@ -30,6 +33,7 @@ import { AppService } from '@/shared/presentation/app/app.service';
         ProfessionalModule,
         PresenciaModule,
         PlatformModule,
+        GoogleIntegrationModule,
     ],
     controllers: [AppController],
     providers: [AppService],

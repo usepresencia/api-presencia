@@ -1,6 +1,6 @@
 {
     "compilerOptions": {
-        "module": "CommonJS",
+        "module": "commonjs",
         "declaration": true,
         "removeComments": true,
         "emitDecoratorMetadata": true,
@@ -9,14 +9,14 @@
         "target": "ES2022",
         "sourceMap": true,
         "outDir": "./dist",
-        "baseUrl": "./",
+        "rootDir": "./src",
         "incremental": true,
+        "tsBuildInfoFile": "./dist/tsconfig.tsbuildinfo",
         "skipLibCheck": true,
         "strict": true,
         "strictPropertyInitialization": false,
-        "moduleResolution": "node",
         "paths": {
-            "@/*": ["src/*"]
+            "@/*": ["./src/*"]
         }
     },
     "include": ["src/**/*.ts"],

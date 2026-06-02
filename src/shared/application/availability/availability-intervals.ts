@@ -150,12 +150,11 @@ export function applyOverrunToWorkWindows(
 
 /**
  * Convert minutes from midnight to ISO datetime string for a given date (YYYY-MM-DD).
- * Uses local date interpretation (no timezone shift).
+ * Returns local datetime string without timezone conversion.
  */
 export function minutesToIsoDate(dateStr: string, minutesFromMidnight: number): string {
     const h = Math.floor(minutesFromMidnight / 60);
     const m = Math.floor(minutesFromMidnight % 60);
-    const time = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00.000`;
-    const d = new Date(dateStr + 'T' + time);
-    return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+    const s = Math.floor((minutesFromMidnight % 1) * 60);
+    return `${dateStr}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.000Z`;
 }

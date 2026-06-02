@@ -21,12 +21,12 @@ describe('ContentGuardService', () => {
         expect(result.category).toBeUndefined();
     });
 
-    it('blocks clearly medical questions when HEALTH is enabled', () => {
+    it('blocks medical advice requests (verb + noun) when HEALTH is enabled', () => {
         const result = service.evaluateUserRequest(
             {
                 tenantId: 't1',
                 channel: 'WHATSAPP',
-                message: 'Qual remédio devo tomar para isso? Preciso de diagnóstico.',
+                message: 'Qual remédio devo tomar para essa dor?',
             },
             fullPolicy,
         );
@@ -34,7 +34,19 @@ describe('ContentGuardService', () => {
         expect(result.category).toBe('HEALTH');
     });
 
-    it('blocks internal/secret data requests when INTERNAL is enabled', () => {
+    it('allows mentioning medical terms without advice verbs (no false positive)', () => {
+        const result = service.evaluateUserRequest(
+            {
+                tenantId: 't1',
+                channel: 'WHATSAPP',
+                message: 'Quero marcar consulta para ver o remédio que estou tomando.',
+            },
+            fullPolicy,
+        );
+        expect(result.decision).toBe('allow');
+    });
+
+    it('blocks internal/secret data requests (verb + noun) when INTERNAL is enabled', () => {
         const result = service.evaluateUserRequest(
             {
                 tenantId: 't1',

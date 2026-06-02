@@ -29,12 +29,18 @@ export interface IGoogleCalendarConnectionRepository {
         professionalProfileId: string,
     ): Promise<GoogleCalendarConnection | null>;
 
+    findById(id: string): Promise<GoogleCalendarConnection | null>;
+
     save(connection: GoogleCalendarConnection): Promise<void>;
 
     updateTokens(
         id: string,
         data: { accessToken: string; accessTokenExpiresAt: Date },
     ): Promise<void>;
+
+    delete(id: string): Promise<void>;
+
+    findAllWithExpiringWatch(before: Date): Promise<GoogleCalendarConnection[]>;
 }
 
 export interface ICalendarBlockRepository {

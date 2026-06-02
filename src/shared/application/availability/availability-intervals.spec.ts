@@ -88,15 +88,15 @@ describe('availability-intervals', () => {
             const busy: Array<[number, number]> = [[540, 600]];
             expect(subtractIntervals(work, busy)).toEqual([[600, 720]]);
         });
-        it('não junta janelas apenas adjacentes (preserva almoço): [540,810] e [810,1120] ficam separados', () => {
+        it('não junta janelas apenas adjacentes (preserva almoço): [540,720] e [810,1120] ficam separados', () => {
             const work = [
-                [540, 810],
-                [810, 1120],
+                [540, 720], // morning: 9:00 - 12:00
+                [810, 1120], // afternoon: 13:30 - 18:40
             ] as IntervalMinutes[];
             const busy: IntervalMinutes[] = [];
             const free = subtractIntervals(work, busy);
             expect(free).toHaveLength(2);
-            expect(free[0]).toEqual([540, 810]);
+            expect(free[0]).toEqual([540, 720]);
             expect(free[1]).toEqual([810, 1120]);
             const starts40 = generateStarts(free, 40, DISPLAY_SLOT_MINUTES);
             expect(starts40).toContain(1080);

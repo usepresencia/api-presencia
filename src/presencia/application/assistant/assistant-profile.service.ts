@@ -12,6 +12,18 @@ import {
     toUpdateData,
     type AssistantProfileWithRelations,
 } from './assistant-profile-dto.mapper';
+import { sanitizeTenantText, sanitizeTenantTextArray } from '../security/sanitize-tenant-text.util';
+
+// ── Limits for each free-text persona field ──────────────────────────────────
+const MAX_PERSONA_BACKGROUND = 1000;
+const MAX_SPEAKING_STYLE = 500;
+const MAX_SALES_STRATEGY = 800;
+const MAX_PRINCIPLE_LENGTH = 300;
+const MAX_PRINCIPLES_COUNT = 20;
+const MAX_AVOID_LENGTH = 300;
+const MAX_AVOID_COUNT = 20;
+const MAX_LINGUISTIC_TRAIT = 200;
+const MAX_LINGUISTIC_COUNT = 20;
 
 const PROFILE_INCLUDE = { intentModes: true, toneAdjustments: true } as const;
 
@@ -32,13 +44,16 @@ export class AssistantProfileService {
         tenantId: string,
         partial: Partial<AssistantProfileDto>,
     ): Promise<AssistantProfileDto> {
+        // Sanitize free-text fields before any persistence
+        const sanitized = this.sanitizeProfileFields(partial);
+
         const row = await this.prisma.assistantProfile.findFirst({
             where: { tenantId, isDefault: true },
             include: PROFILE_INCLUDE,
         });
-        const updateData = toUpdateData(partial as Partial<AssistantProfileDto>);
+        const updateData = toUpdateData(sanitized as Partial<AssistantProfileDto>);
         if (row) {
-            await this.upsertIntentModesAndToneAdjustments(row.id as string, partial);
+            await this.upsertIntentModesAndToneAdjustments(row.id as string, sanitized);
             await this.prisma.assistantProfile.update({
                 where: { id: row.id },
                 data: updateData,
@@ -56,7 +71,7 @@ export class AssistantProfileService {
         const createData = toCreateData(
             tenantId,
             `default-${tenantId}`,
-            partial as AssistantProfileDto,
+            sanitized as AssistantProfileDto,
             true,
         );
         createData.name = createData.name ?? systemDefault.name;
@@ -70,13 +85,13 @@ export class AssistantProfileService {
         createData.salesStrategy = createData.salesStrategy ?? systemDefault.salesStrategy ?? null;
         const created = await this.prisma.assistantProfile.create({ data: createData });
         const intentModes =
-            partial.intentModes && Object.keys(partial.intentModes).length > 0
-                ? partial.intentModes
+            sanitized.intentModes && Object.keys(sanitized.intentModes).length > 0
+                ? sanitized.intentModes
                 : (systemDefault.intentModes as Record<string, string>);
         const toneAdjustments =
-            partial.toneAdjustmentsByIntent &&
-            Object.keys(partial.toneAdjustmentsByIntent).length > 0
-                ? partial.toneAdjustmentsByIntent
+            sanitized.toneAdjustmentsByIntent &&
+            Object.keys(sanitized.toneAdjustmentsByIntent).length > 0
+                ? sanitized.toneAdjustmentsByIntent
                 : (systemDefault.toneAdjustmentsByIntent as Record<
                       string,
                       { styleModifier?: string; temperature?: number }
@@ -115,14 +130,15 @@ export class AssistantProfileService {
         id: string,
         profile: AssistantProfileDto,
     ): Promise<AssistantProfileDto> {
+        const sanitized = this.sanitizeProfileFields(profile);
         const count = await this.prisma.assistantProfile.count({ where: { tenantId } });
         const isDefault = count === 0;
-        const data = toCreateData(tenantId, id, profile, isDefault);
+        const data = toCreateData(tenantId, id, sanitized as AssistantProfileDto, isDefault);
         const created = await this.prisma.assistantProfile.create({ data });
         await this.createIntentModesAndToneAdjustments(
             created.id as string,
-            (profile.intentModes ?? {}) as Record<string, string>,
-            (profile.toneAdjustmentsByIntent ?? {}) as Record<
+            (sanitized.intentModes ?? {}) as Record<string, string>,
+            (sanitized.toneAdjustmentsByIntent ?? {}) as Record<
                 string,
                 { styleModifier?: string; temperature?: number }
             >,
@@ -143,10 +159,11 @@ export class AssistantProfileService {
             where: { id, tenantId },
         });
         if (!row) throw new NotFoundException('Assistant profile not found');
-        await this.upsertIntentModesAndToneAdjustments(row.id as string, partial);
+        const sanitized = this.sanitizeProfileFields(partial);
+        await this.upsertIntentModesAndToneAdjustments(row.id as string, sanitized);
         await this.prisma.assistantProfile.update({
             where: { id: row.id as string },
-            data: toUpdateData(partial as Partial<AssistantProfileDto>),
+            data: toUpdateData(sanitized as Partial<AssistantProfileDto>),
         });
         const updated = await this.prisma.assistantProfile.findUniqueOrThrow({
             where: { id: row.id },
@@ -224,6 +241,88 @@ export class AssistantProfileService {
             await this.prisma.assistantProfileIntentMode.createMany({ data: intentModeRows });
         if (toneRows.length)
             await this.prisma.assistantProfileToneAdjustment.createMany({ data: toneRows });
+    }
+
+    // ── Sanitization ────────────────────────────────────────────────────────
+
+    /**
+     * Aplica injection-check + PII redaction + length cap em todos os campos
+     * de texto livre de um perfil (parcial ou completo).
+     */
+    private sanitizeProfileFields<T extends Partial<AssistantProfileDto>>(profile: T): T {
+        const out = { ...profile };
+
+        if (out.personaBackground != null) {
+            out.personaBackground = sanitizeTenantText(
+                out.personaBackground,
+                MAX_PERSONA_BACKGROUND,
+                'personaBackground',
+            );
+        }
+        if (out.speakingStyle != null) {
+            out.speakingStyle = sanitizeTenantText(
+                out.speakingStyle,
+                MAX_SPEAKING_STYLE,
+                'speakingStyle',
+            );
+        }
+        if (out.salesStrategy != null) {
+            out.salesStrategy = sanitizeTenantText(
+                out.salesStrategy,
+                MAX_SALES_STRATEGY,
+                'salesStrategy',
+            );
+        }
+        if (out.principles?.length) {
+            out.principles = sanitizeTenantTextArray(
+                out.principles,
+                MAX_PRINCIPLE_LENGTH,
+                'principles',
+                MAX_PRINCIPLES_COUNT,
+            );
+        }
+        if (out.avoid?.length) {
+            out.avoid = sanitizeTenantTextArray(
+                out.avoid,
+                MAX_AVOID_LENGTH,
+                'avoid',
+                MAX_AVOID_COUNT,
+            );
+        }
+        if (out.linguisticTraits) {
+            const lt = out.linguisticTraits;
+            if (lt.openings?.length)
+                lt.openings = sanitizeTenantTextArray(
+                    lt.openings,
+                    MAX_LINGUISTIC_TRAIT,
+                    'linguisticTraits.openings',
+                    MAX_LINGUISTIC_COUNT,
+                );
+            if (lt.fillers?.length)
+                lt.fillers = sanitizeTenantTextArray(
+                    lt.fillers,
+                    MAX_LINGUISTIC_TRAIT,
+                    'linguisticTraits.fillers',
+                    MAX_LINGUISTIC_COUNT,
+                );
+            if (lt.empathyMarkers?.length)
+                lt.empathyMarkers = sanitizeTenantTextArray(
+                    lt.empathyMarkers,
+                    MAX_LINGUISTIC_TRAIT,
+                    'linguisticTraits.empathyMarkers',
+                    MAX_LINGUISTIC_COUNT,
+                );
+            if (lt.clarificationTactics?.length)
+                lt.clarificationTactics = sanitizeTenantTextArray(
+                    lt.clarificationTactics,
+                    MAX_LINGUISTIC_TRAIT,
+                    'linguisticTraits.clarificationTactics',
+                    MAX_LINGUISTIC_COUNT,
+                );
+            out.linguisticTraits = lt;
+        }
+
+        return out;
     }
 
     private async upsertIntentModesAndToneAdjustments(

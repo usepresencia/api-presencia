@@ -1,5 +1,8 @@
-import { Injectable } from '@nestjs/common';
-import { Inject } from '@nestjs/common';
+import { Injectable, InternalServerErrorException, Logger, Inject } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { generateAppsecretProof } from './whatsapp.utils';
+import { WhatsAppConnectionType } from '@prisma/client';
+import type { WhatsAppConnectionEntity } from '../../../domain/whatsapp-connection.types';
 import type {
     IMessagingChannelProvider,
     NormalizedIncomingMessage,
@@ -7,9 +10,16 @@ import type {
 } from '../../../domain/messaging-channel.provider';
 import type { IWhatsAppConnectionRepository } from '../../../domain/whatsapp-connection.repository.interface';
 import { MessageChannel } from '../../../domain/conversation.types';
+import { DomainEventEmitterService } from '../../../application/events/domain-event-emitter.service';
+import { normalizePhoneNumber } from '@/shared/utils/phone-normalizer.util';
+
+const META_GRAPH_VERSION = 'v25.0';
 
 interface WhatsAppWebhookValue {
     metadata?: { phone_number_id?: string };
+    contacts?: Array<{
+        profile?: { name?: string };
+    }>;
     messages?: Array<{
         id?: string;
         from: string;
@@ -31,73 +41,193 @@ interface WhatsAppWebhookPayload {
 @Injectable()
 export class WhatsAppChannelProvider implements IMessagingChannelProvider {
     readonly channel: MessageChannel = 'whatsapp';
+    private readonly logger = new Logger(WhatsAppChannelProvider.name);
 
     constructor(
         @Inject('IWhatsAppConnectionRepository')
         private readonly connectionRepo: IWhatsAppConnectionRepository,
+        private readonly config: ConfigService,
+        private readonly domainEventEmitter: DomainEventEmitterService,
     ) {}
 
-    private toPhoneE164(raw: string): string {
-        const digits = raw.replace(/\D/g, '');
-        return digits ? `+${digits}` : raw;
-    }
-
-    /** @param payload - Raw WhatsApp webhook body. @returns Normalized message with tenantId, clientIdentifier, contentText, channel; null if no connected connection for phone_number_id. */
+    /** @param payload - Raw WhatsApp webhook body. @returns Normalized message or null if no actionable message. */
     async parseIncoming(payload: unknown): Promise<NormalizedIncomingMessage | null> {
         const body = payload as WhatsAppWebhookPayload;
         const value = body.entry?.[0]?.changes?.[0]?.value;
+
+        // Status updates e outros eventos não têm messages — ignorar silenciosamente
         if (!value?.messages?.length) {
-            throw new Error('Invalid WhatsApp webhook: no messages');
+            return null;
         }
+
         const msg = value.messages[0];
         const phoneNumberId = value.metadata?.phone_number_id;
         if (!phoneNumberId) {
-            throw new Error('Invalid WhatsApp webhook: no phone_number_id');
+            this.logger.warn('[WhatsAppChannelProvider] Webhook recebido sem phone_number_id');
+            return null;
         }
+
         const connection = await this.connectionRepo.findByPhoneNumberId(phoneNumberId);
         if (!connection) {
             return null;
         }
+
         const contentText =
             msg.text?.body ?? msg.image?.caption ?? (msg.type === 'text' ? '' : `[${msg.type}]`);
         return {
             tenantId: connection.tenantId,
-            clientIdentifier: this.toPhoneE164(msg.from),
+            clientIdentifier: normalizePhoneNumber(msg.from),
             contentText: contentText.trim() || '[no text]',
             channel: 'whatsapp',
             metadata: {
                 externalId: msg.id ?? null,
                 waId: msg.from,
                 messageType: msg.type,
+                profileName: value.contacts?.[0]?.profile?.name ?? null,
             },
         };
     }
 
-    /** @param params - tenantId, clientIdentifier, content; sends via WhatsApp Cloud API using tenant's default connection. */
+    /** @param params - tenantId, clientIdentifier, content; sends via WhatsApp Cloud API v25.0. */
     async sendMessage(params: SendMessageParams): Promise<void> {
         const connection = await this.connectionRepo.findDefaultByTenantId(params.tenantId);
         if (!connection) {
-            throw new Error(`No default WhatsApp connection for tenant: ${params.tenantId}`);
+            this.logger.error(
+                `[WhatsAppChannelProvider] Sem conexão WhatsApp padrão para tenant ${params.tenantId}`,
+            );
+            throw new InternalServerErrorException('Conexão WhatsApp não disponível');
         }
-        const url = `https://graph.facebook.com/v18.0/${connection.phoneNumberId}/messages`;
-        const body = {
-            messaging_product: 'whatsapp',
-            recipient_type: 'individual',
-            to: params.clientIdentifier.replace(/\D/g, ''),
-            type: 'text',
-            text: { body: params.content },
-        };
+
+        const appSecret = this.config.get<string>('META_APP_SECRET');
+        const token = this.getEffectiveToken(connection);
+        const proof = appSecret ? generateAppsecretProof(token, appSecret) : null;
+
+        const baseUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${connection.phoneNumberId}/messages`;
+        const url = proof ? `${baseUrl}?appsecret_proof=${proof}` : baseUrl;
+
+        const to = params.clientIdentifier.replace(/\D/g, '');
+        if (!to) {
+            throw new InternalServerErrorException('clientIdentifier inválido: não contém dígitos');
+        }
+
+        const body = params.templateName
+            ? {
+                  messaging_product: 'whatsapp',
+                  recipient_type: 'individual',
+                  to,
+                  type: 'template',
+                  template: {
+                      name: params.templateName,
+                      language: { code: params.templateLanguage || 'pt_BR' },
+                  },
+              }
+            : {
+                  messaging_product: 'whatsapp',
+                  recipient_type: 'individual',
+                  to,
+                  type: 'text',
+                  text: { body: params.content },
+              };
+
         const res = await fetch(url, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                Authorization: `Bearer ${connection.accessToken}`,
+                Authorization: `Bearer ${token}`,
             },
-            body: JSON.stringify(body),
+            body: JSON.stringify(body as object),
         });
+
         if (!res.ok) {
             const text = await res.text();
-            throw new Error(`WhatsApp API error: ${res.status} ${text}`);
+
+            // Sprint 2 #2.9b — detectar token expirado/inválido (Meta error code 190).
+            // Atualiza o status da conexão e emite evento para que o listener notifique o admin.
+            if (res.status === 401) {
+                try {
+                    const errBody = JSON.parse(text) as { error?: { code?: number } };
+                    if (errBody.error?.code === 190) {
+                        this.logger.error(
+                            `[WHATSAPP_TOKEN_EXPIRED]: Token inválido/expirado para tenant ${params.tenantId}, ` +
+                                `connection ${connection.id} (Meta error code 190)`,
+                        );
+                        await this.connectionRepo.updateStatus(connection.id, { status: 'error' });
+                        this.domainEventEmitter.emit({
+                            type: 'WHATSAPP_TOKEN_EXPIRED',
+                            tenantId: params.tenantId,
+                            occurredAt: new Date(),
+                            payload: {
+                                connectionId: connection.id,
+                                phoneNumberId: connection.phoneNumberId,
+                            },
+                            source: 'WHATSAPP',
+                        });
+                    }
+                } catch {
+                    // body parse failed — fall through to generic error
+                }
+            }
+
+            this.logger.error(
+                `[WhatsAppChannelProvider] WhatsApp API error: ${res.status} ${text}`,
+            );
+            throw new InternalServerErrorException('Falha ao enviar mensagem WhatsApp');
         }
+    }
+
+    /**
+     * Envia indicador de digitação ("typing...") e marca mensagem como lida.
+     * Específico da WhatsApp Cloud API — acoplado ao message_id inbound.
+     *
+     * O indicador desaparece automaticamente após 25s ou quando uma
+     * mensagem é enviada (o que ocorrer primeiro).
+     */
+    async sendTypingIndicator(tenantId: string, messageId: string): Promise<void> {
+        const connection = await this.connectionRepo.findDefaultByTenantId(tenantId);
+        if (!connection) return;
+
+        const token = this.getEffectiveToken(connection);
+        const appSecret = this.config.get<string>('META_APP_SECRET');
+        const proof = appSecret ? generateAppsecretProof(token, appSecret) : null;
+
+        const baseUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${connection.phoneNumberId}/messages`;
+        const url = proof ? `${baseUrl}?appsecret_proof=${proof}` : baseUrl;
+
+        const body = {
+            messaging_product: 'whatsapp',
+            status: 'read',
+            message_id: messageId,
+            typing_indicator: { type: 'text' },
+        };
+
+        try {
+            await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify(body),
+            });
+        } catch (error) {
+            // Logar mas não bloquear — typing indicator é best-effort
+            this.logger.warn(
+                `[TYPING_INDICATOR_ERROR]: ${error instanceof Error ? error.message : String(error)}`,
+            );
+        }
+    }
+
+    private getEffectiveToken(connection: WhatsAppConnectionEntity): string {
+        if (connection.connectionType === WhatsAppConnectionType.platform_exclusive) {
+            const systemToken = this.config.get<string>('META_SYSTEM_USER_TOKEN');
+            if (!systemToken) {
+                throw new InternalServerErrorException('META_SYSTEM_USER_TOKEN não configurado');
+            }
+            return systemToken;
+        }
+        if (!connection.accessToken) {
+            throw new InternalServerErrorException('accessToken ausente para conexão coex');
+        }
+        return connection.accessToken;
     }
 }

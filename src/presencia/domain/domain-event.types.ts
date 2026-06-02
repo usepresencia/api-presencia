@@ -23,7 +23,10 @@ export type DomainEventType =
     | 'NOTIFICATION_SENT'
     | 'NOTIFICATION_DELIVERED'
     | 'NOTIFICATION_READ'
-    | 'PROFESSIONAL_SIGNAL';
+    | 'ESCALATION_TRIGGERED'
+    | 'PROFESSIONAL_SIGNAL'
+    /** Sprint 2 #2.9 — token BYOA expirado/inválido (code:190 da Meta API) */
+    | 'WHATSAPP_TOKEN_EXPIRED';
 
 export type EventSource = 'WHATSAPP' | 'APP' | 'SYSTEM' | 'PROFESSIONAL' | 'PRESENCIA';
 

@@ -18,6 +18,8 @@ export interface ContactBehaviorSnapshot {
     daysSinceLastVisit: number | null;
     isRecurrent: boolean;
     avgDaysBetweenVisits: number | null;
+    lifetimeValue: number;
+    recentCancellations: Array<{ date: string; reason: string | null }>;
 }
 
 export type BehaviorPolicy = 'SMOOTH' | 'STRICT';

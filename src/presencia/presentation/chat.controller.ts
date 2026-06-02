@@ -2,15 +2,19 @@ import {
     Body,
     Controller,
     Get,
+    Logger,
     NotFoundException,
     Param,
     Post,
     Query,
+    UnprocessableEntityException,
     UseGuards,
 } from '@nestjs/common';
 import { Inject } from '@nestjs/common';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
 import { TenantIsolationGuard } from '@/shared/infrastructure/auth/tenant-isolation.guard';
+import { PlatformAccessGuard } from '@/shared/infrastructure/auth/platform-access.guard';
+import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { TenantContext } from '@/shared/infrastructure/auth/tenant-context.decorator';
 import { PresenciaService } from '../application/presencia.service';
 import type { IConversationRepository } from '../domain/conversation.repository.interface';
@@ -18,6 +22,7 @@ import type { IMessageRepository } from '../domain/message.repository.interface'
 import {
     PostConversationMessageDto,
     PostConversationIdMessageDto,
+    StartSandboxConversationDto,
     type ConversationListItemDto,
     type ConversationDetailDto,
     type MessageDto,
@@ -35,6 +40,8 @@ const CHANNEL_WHATSAPP = 'whatsapp' as const;
 @Controller('conversation')
 @UseGuards(FirebaseAuthGuard)
 export class ChatController {
+    private readonly logger = new Logger(ChatController.name);
+
     constructor(
         private readonly presenciaService: PresenciaService,
         @Inject('IConversationRepository')
@@ -44,6 +51,7 @@ export class ChatController {
         private readonly wsGateway: PresenciaWebSocketGateway,
         private readonly channelRegistry: ChannelProviderRegistry,
         private readonly domainEventEmitter: DomainEventEmitterService,
+        private readonly prisma: PrismaService,
     ) {}
 
     /** Lists conversations for the tenant with last message preview and autoReply state. */
@@ -125,67 +133,81 @@ export class ChatController {
         @TenantContext() ctx: { tenantId: string; userId: string },
         @Body() dto: PostConversationMessageDto,
     ): Promise<{ contentText: string }> {
-        const channel: MessageChannel = 'app';
-        const conversation = await this.conversationRepo.findOrCreate(ctx.tenantId, ctx.userId);
-        const clientMsg = await this.messageRepo.create(conversation.id, {
-            sender: 'client',
-            channel,
-            contentText: dto.contentText,
-            contentImageUrl: dto.contentImageUrl,
-            contentAudioUrl: dto.contentAudioUrl,
-        });
-        this.domainEventEmitter.emit({
-            type: 'MESSAGE_INBOUND',
-            tenantId: ctx.tenantId,
-            contactId: conversation.contactId ?? undefined,
-            conversationId: conversation.id,
-            occurredAt: new Date(),
-            payload: {
-                contentLength: (dto.contentText ?? '').length,
-                channel: 'app',
-            },
-            source: 'APP',
-        });
-        this.wsGateway.emitNewMessage(
-            ctx.tenantId,
-            toNewMessagePayload(conversation.id, clientMsg),
-        );
-        let responseText = '';
-        if (conversation.autoReplyEnabled) {
-            responseText = await this.presenciaService.processMessage({
-                tenantId: ctx.tenantId,
-                conversationId: conversation.id,
-                clientIdentifier: ctx.userId,
+        try {
+            const channel: MessageChannel = 'app';
+            const conversation = await this.conversationRepo.findOrCreate(ctx.tenantId, ctx.userId);
+            const clientMsg = await this.messageRepo.create(conversation.id, {
+                sender: 'client',
                 channel,
                 contentText: dto.contentText,
                 contentImageUrl: dto.contentImageUrl,
                 contentAudioUrl: dto.contentAudioUrl,
             });
-            const parts = splitIntoMessageParts(responseText);
-            const effectiveParts = parts.length > 0 ? parts : responseText ? [responseText] : [];
-
-            for (const part of effectiveParts) {
-                const presenciaMsg = await this.messageRepo.create(conversation.id, {
-                    sender: 'presencia',
-                    channel,
-                    contentText: part,
-                });
-                this.wsGateway.emitNewMessage(
-                    ctx.tenantId,
-                    toNewMessagePayload(conversation.id, presenciaMsg),
-                );
-                this.domainEventEmitter.emit({
-                    type: 'MESSAGE_OUTBOUND_AI',
+            this.domainEventEmitter.emit({
+                type: 'MESSAGE_INBOUND',
+                tenantId: ctx.tenantId,
+                contactId: conversation.contactId ?? undefined,
+                conversationId: conversation.id,
+                occurredAt: new Date(),
+                payload: {
+                    contentLength: (dto.contentText ?? '').length,
+                    channel: 'app',
+                },
+                source: 'APP',
+            });
+            this.wsGateway.emitNewMessage(
+                ctx.tenantId,
+                toNewMessagePayload(conversation.id, clientMsg),
+            );
+            let responseText = '';
+            if (conversation.autoReplyEnabled && conversation.presenciaEnabled) {
+                responseText = await this.presenciaService.processMessage({
                     tenantId: ctx.tenantId,
                     conversationId: conversation.id,
-                    contactId: conversation.contactId ?? undefined,
-                    occurredAt: new Date(),
-                    payload: { intent: 'unknown', contentLength: part.length },
-                    source: 'PRESENCIA',
+                    clientIdentifier: ctx.userId,
+                    channel,
+                    contentText: dto.contentText,
+                    contentImageUrl: dto.contentImageUrl,
+                    contentAudioUrl: dto.contentAudioUrl,
                 });
+                const parts = splitIntoMessageParts(responseText);
+                const effectiveParts =
+                    parts.length > 0 ? parts : responseText ? [responseText] : [];
+
+                for (const part of effectiveParts) {
+                    const presenciaMsg = await this.messageRepo.create(conversation.id, {
+                        sender: 'presencia',
+                        channel,
+                        contentText: part,
+                    });
+                    this.wsGateway.emitNewMessage(
+                        ctx.tenantId,
+                        toNewMessagePayload(conversation.id, presenciaMsg),
+                    );
+                    this.domainEventEmitter.emit({
+                        type: 'MESSAGE_OUTBOUND_AI',
+                        tenantId: ctx.tenantId,
+                        conversationId: conversation.id,
+                        contactId: conversation.contactId ?? undefined,
+                        occurredAt: new Date(),
+                        payload: { intent: 'unknown', contentLength: part.length },
+                        source: 'PRESENCIA',
+                    });
+                }
             }
+            return { contentText: responseText };
+        } catch (error) {
+            this.logger.error(
+                `[MESSAGE_PROCESSING_ERROR]: Failed to process message: ${
+                    error instanceof Error ? error.message : String(error)
+                }`,
+                error instanceof Error ? error.stack : undefined,
+            );
+            return {
+                contentText:
+                    'Desculpe, tivemos um problema técnico momentâneo. Por favor, tente novamente.',
+            };
         }
-        return { contentText: responseText };
     }
 
     /** Sends a message to a specific conversation; Presencia replies if from client and autoReply on. When conversation channel is whatsapp, delivers to WhatsApp. */
@@ -196,85 +218,159 @@ export class ChatController {
         @Param('id') id: string,
         @Body() dto: PostConversationIdMessageDto,
     ): Promise<{ contentText: string }> {
-        const conv = await this.getConversationOrThrow(ctx.tenantId, id);
-        const channel = conv.channel;
-        const fromProfessional = dto.fromProfessional === true;
-        const sender = fromProfessional ? 'professional' : 'client';
-        const userMsg = await this.messageRepo.create(id, {
-            sender,
-            channel,
-            contentText: dto.contentText,
-            contentImageUrl: dto.contentImageUrl,
-            contentAudioUrl: dto.contentAudioUrl,
-        });
-        if (!fromProfessional) {
-            this.domainEventEmitter.emit({
-                type: 'MESSAGE_INBOUND',
-                tenantId: ctx.tenantId,
-                contactId: conv.contactId ?? undefined,
-                conversationId: id,
-                occurredAt: new Date(),
-                payload: {
-                    contentLength: (dto.contentText ?? '').length,
-                    channel: conv.channel,
-                },
-                source: 'APP',
-            });
-        }
-        if (channel === CHANNEL_WHATSAPP) {
-            const provider = this.channelRegistry.get(CHANNEL_WHATSAPP);
-            if (provider) {
-                await provider.sendMessage({
-                    tenantId: ctx.tenantId,
-                    clientIdentifier: conv.clientIdentifier,
-                    content: dto.contentText,
-                });
-            }
-        }
-        this.wsGateway.emitNewMessage(ctx.tenantId, toNewMessagePayload(id, userMsg));
-        let responseText = '';
-        if (!fromProfessional && conv.autoReplyEnabled) {
-            responseText = await this.presenciaService.processMessage({
-                tenantId: ctx.tenantId,
-                conversationId: id,
-                clientIdentifier: conv.clientIdentifier,
+        try {
+            const conv = await this.getConversationOrThrow(ctx.tenantId, id);
+            const channel = conv.channel;
+            const fromProfessional = dto.fromProfessional === true;
+            const sender = fromProfessional ? 'professional' : 'client';
+            const userMsg = await this.messageRepo.create(id, {
+                sender,
                 channel,
                 contentText: dto.contentText,
                 contentImageUrl: dto.contentImageUrl,
                 contentAudioUrl: dto.contentAudioUrl,
             });
-            const parts = splitIntoMessageParts(responseText);
-            const effectiveParts = parts.length > 0 ? parts : responseText ? [responseText] : [];
-
-            for (const part of effectiveParts) {
-                const presenciaMsg = await this.messageRepo.create(id, {
-                    sender: 'presencia',
-                    channel,
-                    contentText: part,
-                });
-                if (channel === CHANNEL_WHATSAPP) {
-                    const provider = this.channelRegistry.get(CHANNEL_WHATSAPP);
-                    if (provider) {
-                        await provider.sendMessage({
-                            tenantId: ctx.tenantId,
-                            clientIdentifier: conv.clientIdentifier,
-                            content: part,
-                        });
-                    }
-                }
-                this.wsGateway.emitNewMessage(ctx.tenantId, toNewMessagePayload(id, presenciaMsg));
+            if (!fromProfessional) {
                 this.domainEventEmitter.emit({
-                    type: 'MESSAGE_OUTBOUND_AI',
+                    type: 'MESSAGE_INBOUND',
                     tenantId: ctx.tenantId,
-                    conversationId: id,
                     contactId: conv.contactId ?? undefined,
+                    conversationId: id,
                     occurredAt: new Date(),
-                    payload: { intent: 'unknown', contentLength: part.length },
-                    source: 'PRESENCIA',
+                    payload: {
+                        contentLength: (dto.contentText ?? '').length,
+                        channel: conv.channel,
+                    },
+                    source: 'APP',
                 });
             }
+            if (channel === CHANNEL_WHATSAPP) {
+                const provider = this.channelRegistry.get(CHANNEL_WHATSAPP);
+                if (provider) {
+                    await provider.sendMessage({
+                        tenantId: ctx.tenantId,
+                        clientIdentifier: conv.clientIdentifier,
+                        content: dto.contentText,
+                    });
+                }
+            }
+            this.wsGateway.emitNewMessage(ctx.tenantId, toNewMessagePayload(id, userMsg));
+            let responseText = '';
+            if (!fromProfessional && conv.autoReplyEnabled && conv.presenciaEnabled) {
+                responseText = await this.presenciaService.processMessage({
+                    tenantId: ctx.tenantId,
+                    conversationId: id,
+                    clientIdentifier: conv.clientIdentifier,
+                    channel,
+                    contentText: dto.contentText,
+                    contentImageUrl: dto.contentImageUrl,
+                    contentAudioUrl: dto.contentAudioUrl,
+                });
+                const parts = splitIntoMessageParts(responseText);
+                const effectiveParts =
+                    parts.length > 0 ? parts : responseText ? [responseText] : [];
+
+                for (const part of effectiveParts) {
+                    const presenciaMsg = await this.messageRepo.create(id, {
+                        sender: 'presencia',
+                        channel,
+                        contentText: part,
+                    });
+                    if (channel === CHANNEL_WHATSAPP) {
+                        const provider = this.channelRegistry.get(CHANNEL_WHATSAPP);
+                        if (provider) {
+                            await provider.sendMessage({
+                                tenantId: ctx.tenantId,
+                                clientIdentifier: conv.clientIdentifier,
+                                content: part,
+                            });
+                        }
+                    }
+                    this.wsGateway.emitNewMessage(
+                        ctx.tenantId,
+                        toNewMessagePayload(id, presenciaMsg),
+                    );
+                    this.domainEventEmitter.emit({
+                        type: 'MESSAGE_OUTBOUND_AI',
+                        tenantId: ctx.tenantId,
+                        conversationId: id,
+                        contactId: conv.contactId ?? undefined,
+                        occurredAt: new Date(),
+                        payload: { intent: 'unknown', contentLength: part.length },
+                        source: 'PRESENCIA',
+                    });
+                }
+            }
+            return { contentText: responseText };
+        } catch (error) {
+            this.logger.error(
+                `[MESSAGE_PROCESSING_ERROR]: Failed to process conversation message: ${
+                    error instanceof Error ? error.message : String(error)
+                }`,
+                error instanceof Error ? error.stack : undefined,
+            );
+            return {
+                contentText:
+                    'Desculpe, tivemos um problema técnico momentâneo. Por favor, tente novamente.',
+            };
         }
-        return { contentText: responseText };
+    }
+
+    /** Inicia uma conversa WhatsApp via template aprovado; restrito a usuários de plataforma. */
+    @Post('start-sandbox/:tenantId')
+    @UseGuards(TenantIsolationGuard, PlatformAccessGuard)
+    async startSandboxConversation(
+        @Param('tenantId') targetTenantId: string,
+        @Body() dto: StartSandboxConversationDto,
+    ): Promise<{ conversationId: string }> {
+        const tenant = await this.prisma.tenant.findUnique({ where: { id: targetTenantId } });
+        if (!tenant) {
+            throw new NotFoundException(`Tenant alvo não encontrado: ${targetTenantId}`);
+        }
+
+        const template = await this.prisma.whatsAppTemplate.findUnique({
+            where: { id: dto.template_id, isActive: true },
+        });
+        if (!template) {
+            throw new NotFoundException('Template não encontrado ou inativo');
+        }
+
+        const contact = await this.prisma.contact.findFirst({
+            where: { id: dto.contact_id, tenantId: targetTenantId, deletedAt: null },
+        });
+        if (!contact) {
+            throw new NotFoundException('Contato não encontrado neste tenant');
+        }
+        if (!contact.phoneE164) {
+            throw new UnprocessableEntityException(
+                'Contato não possui número de telefone E.164 cadastrado',
+            );
+        }
+
+        const conversation = await this.conversationRepo.findOrCreateByChannel(
+            targetTenantId,
+            contact.phoneE164,
+            'whatsapp',
+        );
+
+        const provider = this.channelRegistry.get(CHANNEL_WHATSAPP);
+        if (provider) {
+            await provider.sendMessage({
+                tenantId: targetTenantId,
+                clientIdentifier: contact.phoneE164,
+                content: '',
+                templateName: template.name,
+                templateLanguage: template.language,
+            });
+        }
+
+        await this.messageRepo.create(conversation.id, {
+            sender: 'professional',
+            channel: 'whatsapp',
+            contentText: `[template:${template.name}]`,
+        });
+
+        return { conversationId: conversation.id };
     }
 
     /** Toggles auto-reply for a conversation; 404 if conversation not found or not in tenant. */

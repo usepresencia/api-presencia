@@ -11,6 +11,7 @@ import {
     Get,
     HttpCode,
     HttpStatus,
+    Inject,
     NotFoundException,
     Param,
     ParseEnumPipe,
@@ -21,6 +22,7 @@ import {
     Req,
     UseGuards,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AppointmentStatus, ContactStage } from '@prisma/client';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
 import { TenantIsolationGuard } from '@/shared/infrastructure/auth/tenant-isolation.guard';
@@ -47,7 +49,6 @@ import { GoogleOAuthService } from '@/integrations/google/google-oauth.service';
 import { GoogleCalendarService } from '@/integrations/google/google-calendar.service';
 import { GOOGLE_CALENDAR_CONNECTION_REPOSITORY } from '@/shared/infrastructure/persistence/agenda-persistence.module';
 import type { IGoogleCalendarConnectionRepository } from '@/shared/model/repositories/google-calendar.repository.interface';
-import { Inject } from '@nestjs/common';
 import { UpdateProfessionalProfileDto } from '@/professional/presentation/dto/update-professional-profile.dto';
 import { CreateProfessionalProfileDto } from '@/professional/presentation/dto/create-professional-profile.dto';
 import { CreateServiceDto } from '@/professional/presentation/dto/create-service.dto';
@@ -78,8 +79,10 @@ export class ProfessionalController {
         private readonly googleCalendar: GoogleCalendarService,
         @Inject(GOOGLE_CALENDAR_CONNECTION_REPOSITORY)
         private readonly googleConnections: IGoogleCalendarConnectionRepository,
+        private readonly config: ConfigService,
     ) {}
 
+    /** Retorna o perfil profissional do usuário autenticado no tenant. */
     @Get('me')
     @UseGuards(ProfessionalGuard)
     async getMe(@Req() req: { tenantId: string; professionalProfileId: string }) {
@@ -91,6 +94,7 @@ export class ProfessionalController {
         return profile;
     }
 
+    /** Atualiza dados do perfil profissional do usuário autenticado. */
     @Patch('me')
     @UseGuards(ProfessionalGuard)
     async updateMe(
@@ -112,6 +116,7 @@ export class ProfessionalController {
         return this.profileService.createMyProfile(ctx.tenantId, user.userId, body);
     }
 
+    /** Lista os serviços do profissional autenticado. Inclui inativos se `includeInactive=true`. */
     @Get('me/services')
     @UseGuards(ProfessionalGuard)
     async listMyServices(
@@ -122,6 +127,7 @@ export class ProfessionalController {
         return this.servicesService.listMyServices(req.professionalProfileId, include);
     }
 
+    /** Cria um novo serviço para o profissional autenticado. */
     @Post('me/services')
     @HttpCode(HttpStatus.CREATED)
     @UseGuards(ProfessionalGuard)
@@ -132,6 +138,7 @@ export class ProfessionalController {
         return this.servicesService.createService(req.tenantId, req.professionalProfileId, body);
     }
 
+    /** Atualiza um serviço existente do profissional autenticado. */
     @Patch('me/services/:id')
     @UseGuards(ProfessionalGuard)
     async updateService(
@@ -147,6 +154,7 @@ export class ProfessionalController {
         );
     }
 
+    /** Remove um serviço do profissional autenticado. */
     @Delete('me/services/:id')
     @HttpCode(HttpStatus.NO_CONTENT)
     @UseGuards(ProfessionalGuard)
@@ -157,12 +165,14 @@ export class ProfessionalController {
         await this.servicesService.deleteService(req.tenantId, req.professionalProfileId, id);
     }
 
+    /** Retorna a configuração de disponibilidade semanal do profissional. */
     @Get('me/availability')
     @UseGuards(ProfessionalGuard)
     async listMyAvailability(@Req() req: { professionalProfileId: string }) {
         return this.availabilityService.listMyAvailability(req.professionalProfileId);
     }
 
+    /** Substitui (PUT) toda a configuração de disponibilidade semanal do profissional. */
     @Put('me/availability')
     @UseGuards(ProfessionalGuard)
     async putMyAvailability(
@@ -172,6 +182,11 @@ export class ProfessionalController {
         return this.availabilityService.putMyAvailability(req.professionalProfileId, body.items);
     }
 
+    /**
+     * Retorna os horários disponíveis do profissional para uma data específica.
+     * @param date Data no formato `YYYY-MM-DD` (obrigatório).
+     * @param serviceId ID do serviço para calcular a duração do slot (opcional).
+     */
     @Get('me/slots')
     @UseGuards(ProfessionalGuard)
     async getMySlots(
@@ -190,6 +205,12 @@ export class ProfessionalController {
         );
     }
 
+    /**
+     * Lista agendamentos do profissional autenticado com filtros opcionais.
+     * @param status Filtro por status (`pending`, `confirmed`, `finalized`, `cancelled`).
+     * @param dateFrom Data de início do intervalo (ISO 8601).
+     * @param dateTo Data de fim do intervalo (ISO 8601).
+     */
     @Get('me/appointments')
     @UseGuards(ProfessionalGuard)
     async listMyAppointments(
@@ -212,6 +233,7 @@ export class ProfessionalController {
         );
     }
 
+    /** Cria um agendamento em nome do profissional autenticado. */
     @Post('me/appointments')
     @HttpCode(HttpStatus.CREATED)
     @UseGuards(ProfessionalGuard)
@@ -222,6 +244,10 @@ export class ProfessionalController {
         return this.appointmentsService.create(req.tenantId, req.professionalProfileId, body);
     }
 
+    /**
+     * Retorna o próximo agendamento futuro (pending/confirmed) do profissional.
+     * @throws NotFoundException se não houver agendamentos futuros.
+     */
     @Get('me/appointments/next')
     @UseGuards(ProfessionalGuard)
     async getNextAppointment(@Req() req: { tenantId: string; professionalProfileId: string }) {
@@ -233,6 +259,11 @@ export class ProfessionalController {
         return next;
     }
 
+    /**
+     * Retorna contagens de agendamentos agrupadas por status para o profissional.
+     * @param dateFrom Data de início do intervalo (ISO 8601, opcional).
+     * @param dateTo Data de fim do intervalo (ISO 8601, opcional).
+     */
     @Get('me/appointments/stats')
     @UseGuards(ProfessionalGuard)
     async getAppointmentStats(
@@ -250,6 +281,10 @@ export class ProfessionalController {
         );
     }
 
+    /**
+     * Lista os próximos agendamentos futuros do profissional.
+     * @param limitStr Número máximo de resultados (padrão 5, mínimo 1).
+     */
     @Get('me/appointments/upcoming')
     @UseGuards(ProfessionalGuard)
     async getUpcomingAppointments(
@@ -264,6 +299,10 @@ export class ProfessionalController {
         );
     }
 
+    /**
+     * Lista os agendamentos recentes (finalizados/cancelados) do profissional.
+     * @param limitStr Número máximo de resultados (padrão 5, mínimo 1).
+     */
     @Get('me/appointments/recent')
     @UseGuards(ProfessionalGuard)
     async getRecentAppointments(
@@ -278,6 +317,10 @@ export class ProfessionalController {
         );
     }
 
+    /**
+     * Retorna métricas gerais do profissional.
+     * Quando `includeAutomationActivity=true`, inclui dados de atividade da automação proativa.
+     */
     @Get('me/stats')
     @UseGuards(ProfessionalGuard)
     async getMeStats(
@@ -295,6 +338,7 @@ export class ProfessionalController {
         return { automationActivity };
     }
 
+    /** Lista agendamentos finalizados que aguardam avaliação do cliente. */
     @Get('me/pending-client-reviews')
     @UseGuards(ProfessionalGuard)
     async listPendingClientReviews(
@@ -306,6 +350,10 @@ export class ProfessionalController {
         );
     }
 
+    /**
+     * Retorna os detalhes de um agendamento pelo ID.
+     * @throws NotFoundException se o agendamento não existir ou não pertencer ao profissional.
+     */
     @Get('me/appointments/:id')
     @UseGuards(ProfessionalGuard)
     async getAppointmentById(
@@ -321,6 +369,7 @@ export class ProfessionalController {
         return details;
     }
 
+    /** Cancela um agendamento com motivo opcional. */
     @Post('me/appointments/:id/cancel')
     @HttpCode(HttpStatus.NO_CONTENT)
     @UseGuards(ProfessionalGuard)
@@ -337,6 +386,7 @@ export class ProfessionalController {
         );
     }
 
+    /** Finaliza um agendamento confirmado. */
     @Post('me/appointments/:id/finalize')
     @HttpCode(HttpStatus.NO_CONTENT)
     @UseGuards(ProfessionalGuard)
@@ -347,12 +397,14 @@ export class ProfessionalController {
         await this.appointmentsService.finalize(req.tenantId, req.professionalProfileId, id);
     }
 
+    /** Lista os endereços de atendimento do profissional. */
     @Get('me/addresses')
     @UseGuards(ProfessionalGuard)
     async listMyAddresses(@Req() req: { professionalProfileId: string }) {
         return this.addressesService.listMyAddresses(req.professionalProfileId);
     }
 
+    /** Cria um novo endereço de atendimento para o profissional. */
     @Post('me/addresses')
     @HttpCode(HttpStatus.CREATED)
     @UseGuards(ProfessionalGuard)
@@ -363,6 +415,7 @@ export class ProfessionalController {
         return this.addressesService.createAddress(req.professionalProfileId, body);
     }
 
+    /** Atualiza um endereço de atendimento existente. */
     @Patch('me/addresses/:id')
     @UseGuards(ProfessionalGuard)
     async updateAddress(
@@ -373,6 +426,7 @@ export class ProfessionalController {
         return this.addressesService.updateAddress(req.professionalProfileId, id, body);
     }
 
+    /** Remove um endereço de atendimento. */
     @Delete('me/addresses/:id')
     @HttpCode(HttpStatus.NO_CONTENT)
     @UseGuards(ProfessionalGuard)
@@ -380,6 +434,10 @@ export class ProfessionalController {
         await this.addressesService.deleteAddress(req.professionalProfileId, id);
     }
 
+    /**
+     * Lista as avaliações recebidas pelo profissional.
+     * @param limit Número máximo de resultados (padrão 50, máximo 100).
+     */
     @Get('me/reviews')
     @UseGuards(ProfessionalGuard)
     async listMyReviews(
@@ -390,6 +448,7 @@ export class ProfessionalController {
         return this.reviewsService.listMyReviews(req.professionalProfileId, take);
     }
 
+    /** Cria um novo contato no tenant do profissional autenticado. */
     @Post('me/contacts')
     @HttpCode(HttpStatus.CREATED)
     @UseGuards(ProfessionalGuard)
@@ -397,6 +456,14 @@ export class ProfessionalController {
         return this.contactsService.create(req.tenantId, body);
     }
 
+    /**
+     * Lista contatos do tenant com suporte a busca textual, filtros e paginação por cursor.
+     * @param search Termo de busca (nome, telefone ou e-mail).
+     * @param stage Filtro por estágio do contato.
+     * @param tag Filtro por tag.
+     * @param limitStr Número máximo de resultados por página (máximo 100).
+     * @param cursor ID do último item da página anterior (paginação).
+     */
     @Get('me/contacts')
     @UseGuards(ProfessionalGuard)
     async listMyContacts(
@@ -420,6 +487,7 @@ export class ProfessionalController {
         return this.contactsService.list(req.tenantId, filters);
     }
 
+    /** Atualiza dados de um contato (stage, tags, bloqueio, nome, e-mail). */
     @Patch('me/contacts/:id')
     @UseGuards(ProfessionalGuard)
     async updateContact(
@@ -430,6 +498,7 @@ export class ProfessionalController {
         return this.contactsService.update(req.tenantId, id, body);
     }
 
+    /** Faz soft-delete de um contato do tenant. */
     @Delete('me/contacts/:id')
     @HttpCode(HttpStatus.NO_CONTENT)
     @UseGuards(ProfessionalGuard)
@@ -437,6 +506,7 @@ export class ProfessionalController {
         await this.contactsService.delete(req.tenantId, id);
     }
 
+    /** Envia um sinal de automação proativa para um agendamento (ex: confirmar, lembrar). */
     @Post('me/appointments/:id/signal')
     @HttpCode(HttpStatus.NO_CONTENT)
     @UseGuards(ProfessionalGuard)
@@ -448,32 +518,55 @@ export class ProfessionalController {
         await this.signalService.submitSignal(req.tenantId, appointmentId, body);
     }
 
-    @Get('me/google-calendar/connection')
+    /** Retorna as conexões Google Calendar ativas do profissional. */
+    @Get('me/google-calendar/connections')
     @UseGuards(ProfessionalGuard)
-    async getGoogleCalendarConnection(
+    async getGoogleCalendarConnections(
         @Req() req: { tenantId: string; professionalProfileId: string },
     ) {
         const conn = await this.googleConnections.findByProfessionalProfileId(
             req.tenantId,
             req.professionalProfileId,
         );
-        if (!conn) return { connection: null };
+        if (!conn) return { connections: [] };
         return {
-            connection: {
-                id: conn.id,
-                calendarId: conn.calendarId,
-                googleUserId: conn.googleUserId,
-                watchActive: !!(
-                    conn.watchChannelId &&
-                    conn.watchExpiration &&
-                    conn.watchExpiration > new Date()
-                ),
-                watchExpiration: conn.watchExpiration?.toISOString() ?? null,
-                createdAt: (conn as any).createdAt?.toISOString?.() ?? null,
-            },
+            connections: [
+                {
+                    id: conn.id,
+                    calendarId: conn.calendarId,
+                    googleUserId: conn.googleUserId,
+                    watchActive: !!(
+                        conn.watchChannelId &&
+                        conn.watchExpiration &&
+                        conn.watchExpiration > new Date()
+                    ),
+                    watchExpiration: conn.watchExpiration?.toISOString() ?? null,
+                    createdAt: (conn as any).createdAt?.toISOString?.() ?? null,
+                },
+            ],
         };
     }
 
+    /**
+     * Revoga o token OAuth e remove a conexão Google Calendar do profissional.
+     * @throws NotFoundException se a conexão não pertencer ao profissional.
+     */
+    @Delete('me/google-calendar/connections/:id')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    @UseGuards(ProfessionalGuard)
+    async deleteGoogleCalendarConnection(
+        @Req() req: { tenantId: string; professionalProfileId: string },
+        @Param('id') id: string,
+    ): Promise<void> {
+        const conn = await this.googleConnections.findById(id);
+        if (!conn || conn.professionalProfileId !== req.professionalProfileId) {
+            throw new NotFoundException('Conexão Google Calendar não encontrada');
+        }
+        await this.googleOAuth.revokeToken(conn.refreshToken);
+        await this.googleConnections.delete(id);
+    }
+
+    /** Gera e retorna a URL de autorização OAuth do Google Calendar para o profissional. */
     @Get('me/google-calendar/auth-url')
     @UseGuards(ProfessionalGuard)
     getGoogleCalendarAuthUrl(
@@ -492,6 +585,10 @@ export class ProfessionalController {
         return { url };
     }
 
+    /**
+     * Inicia o watch de eventos do Google Calendar para o profissional.
+     * @throws NotFoundException se o profissional não tiver conexão Google Calendar ativa.
+     */
     @Post('me/google-calendar/watch')
     @UseGuards(ProfessionalGuard)
     async startGoogleCalendarWatch(
@@ -502,9 +599,9 @@ export class ProfessionalController {
             req.professionalProfileId,
         );
         if (!connection) {
-            throw new NotFoundException('Google Calendar connection not found');
+            throw new NotFoundException('Conexão com Google Calendar não encontrada');
         }
-        const callbackUrl = 'https://<seu-dominio>/webhook/google/calendar';
+        const callbackUrl = `${this.config.get<string>('GOOGLE_WEBHOOK_BASE_URL')}/webhook/google/calendar`;
         await this.googleCalendar.startWatch(connection, callbackUrl);
         return { watchChannelId: connection.watchChannelId };
     }
