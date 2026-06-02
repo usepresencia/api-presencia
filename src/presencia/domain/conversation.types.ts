@@ -22,6 +22,7 @@ export interface ConversationInput {
     clientIdentifier: string;
     channel?: MessageChannel;
     autoReplyEnabled?: boolean;
+    presenciaEnabled?: boolean;
 }
 
 export interface Conversation extends ConversationInput {
@@ -29,6 +30,7 @@ export interface Conversation extends ConversationInput {
     contactId?: string | null;
     channel: MessageChannel;
     autoReplyEnabled: boolean;
+    presenciaEnabled: boolean;
     createdAt: Date;
     updatedAt: Date;
 }

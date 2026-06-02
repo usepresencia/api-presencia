@@ -11,6 +11,7 @@ import type {
 export class GoogleCalendarConnectionPrismaRepository implements IGoogleCalendarConnectionRepository {
     constructor(private readonly prisma: PrismaService) {}
 
+    /** Busca a conexão Google Calendar de um profissional dentro do tenant. */
     async findByProfessionalProfileId(
         tenantId: string,
         professionalProfileId: string,
@@ -18,22 +19,10 @@ export class GoogleCalendarConnectionPrismaRepository implements IGoogleCalendar
         const row = await this.prisma.googleCalendarConnection.findFirst({
             where: { tenantId, professionalProfileId },
         });
-        if (!row) return null;
-        return {
-            id: row.id,
-            tenantId: row.tenantId,
-            professionalProfileId: row.professionalProfileId,
-            googleUserId: row.googleUserId,
-            refreshToken: row.refreshToken,
-            accessToken: row.accessToken,
-            accessTokenExpiresAt: row.accessTokenExpiresAt,
-            calendarId: row.calendarId,
-            watchChannelId: row.watchChannelId,
-            watchResourceId: row.watchResourceId,
-            watchExpiration: row.watchExpiration,
-        };
+        return row ? this.toEntity(row) : null;
     }
 
+    /** Cria ou atualiza (upsert) uma conexão Google Calendar. */
     async save(connection: GoogleCalendarConnection): Promise<void> {
         await this.prisma.googleCalendarConnection.upsert({
             where: { id: connection.id },
@@ -62,6 +51,13 @@ export class GoogleCalendarConnectionPrismaRepository implements IGoogleCalendar
         });
     }
 
+    /** Busca uma conexão pelo ID. Retorna `null` se não encontrada. */
+    async findById(id: string): Promise<GoogleCalendarConnection | null> {
+        const row = await this.prisma.googleCalendarConnection.findUnique({ where: { id } });
+        return row ? this.toEntity(row) : null;
+    }
+
+    /** Atualiza o access token e sua data de expiração. */
     async updateTokens(
         id: string,
         data: { accessToken: string; accessTokenExpiresAt: Date },
@@ -74,12 +70,57 @@ export class GoogleCalendarConnectionPrismaRepository implements IGoogleCalendar
             },
         });
     }
+
+    /** Remove permanentemente a conexão. */
+    async delete(id: string): Promise<void> {
+        await this.prisma.googleCalendarConnection.delete({ where: { id } });
+    }
+
+    /** Retorna todas as conexões com watch channel prestes a expirar (antes de `before`). */
+    async findAllWithExpiringWatch(before: Date): Promise<GoogleCalendarConnection[]> {
+        const rows = await this.prisma.googleCalendarConnection.findMany({
+            where: {
+                watchChannelId: { not: null },
+                watchExpiration: { lte: before },
+            },
+        });
+        return rows.map(row => this.toEntity(row));
+    }
+
+    private toEntity(row: {
+        id: string;
+        tenantId: string;
+        professionalProfileId: string;
+        googleUserId: string;
+        refreshToken: string;
+        accessToken: string | null;
+        accessTokenExpiresAt: Date | null;
+        calendarId: string | null;
+        watchChannelId: string | null;
+        watchResourceId: string | null;
+        watchExpiration: Date | null;
+    }): GoogleCalendarConnection {
+        return {
+            id: row.id,
+            tenantId: row.tenantId,
+            professionalProfileId: row.professionalProfileId,
+            googleUserId: row.googleUserId,
+            refreshToken: row.refreshToken,
+            accessToken: row.accessToken,
+            accessTokenExpiresAt: row.accessTokenExpiresAt,
+            calendarId: row.calendarId ?? '',
+            watchChannelId: row.watchChannelId,
+            watchResourceId: row.watchResourceId,
+            watchExpiration: row.watchExpiration,
+        };
+    }
 }
 
 @Injectable()
 export class CalendarBlockPrismaRepository implements ICalendarBlockRepository {
     constructor(private readonly prisma: PrismaService) {}
 
+    /** Cria ou atualiza um bloqueio de agenda sincronizado de uma fonte externa (ex: Google Calendar). */
     async upsertBlock(data: {
         tenantId: string;
         professionalProfileId: string;
@@ -123,6 +164,7 @@ export class CalendarBlockPrismaRepository implements ICalendarBlockRepository {
         };
     }
 
+    /** Lista bloqueios de agenda de um profissional que se sobrepõem ao intervalo `[start, end]`. */
     async listBlocksInRange(
         tenantId: string,
         professionalProfileId: string,

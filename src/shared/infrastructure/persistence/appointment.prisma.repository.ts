@@ -29,6 +29,7 @@ type AppointmentRow = {
 export class AppointmentPrismaRepository implements IAppointmentRepository {
     constructor(private readonly prisma: PrismaService) {}
 
+    /** Busca um agendamento pelo ID garantindo que pertence ao contato. */
     async findById(id: string, contactId: string): Promise<AppointmentEntity | null> {
         const apt = await this.prisma.appointment.findFirst({
             where: { id, contactId },
@@ -38,6 +39,7 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
         return this.toEntity(apt as AppointmentRow);
     }
 
+    /** Retorna o próximo agendamento futuro (pending/confirmed) do contato, ordenado por data. */
     async findNextByContactId(contactId: string): Promise<AppointmentEntity | null> {
         const apt = await this.prisma.appointment.findFirst({
             where: {
@@ -52,6 +54,7 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
         return this.toEntity(apt as AppointmentRow);
     }
 
+    /** Lista agendamentos de um contato filtrados por status. */
     async findManyByContactIdAndStatus(
         contactId: string,
         status: AppointmentStatusType,
@@ -64,6 +67,7 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
         return list.map((a: AppointmentRow) => this.toEntity(a));
     }
 
+    /** Lista agendamentos de um profissional com filtros opcionais de status e intervalo de datas. */
     async findManyByProfessionalProfileId(
         tenantId: string,
         professionalProfileId: string,
@@ -73,6 +77,9 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
             dateTo?: Date;
         },
     ): Promise<AppointmentEntity[]> {
+        if (!tenantId || !professionalProfileId) {
+            throw new Error('tenantId e professionalProfileId são obrigatórios para consulta');
+        }
         const where: {
             tenantId: string;
             professionalProfileId: string;
@@ -80,11 +87,8 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
             dateTime?: { gte?: Date; lte?: Date };
         } = { tenantId, professionalProfileId };
         if (filters?.status) where.status = STATUS_MAP[filters.status];
-        if (filters?.dateFrom || filters?.dateTo) {
-            where.dateTime = {};
-            if (filters.dateFrom) where.dateTime.gte = filters.dateFrom;
-            if (filters.dateTo) where.dateTime.lte = filters.dateTo;
-        }
+        const dateTime = this.buildDateFilter(filters);
+        if (dateTime) where.dateTime = dateTime;
         const list = await this.prisma.appointment.findMany({
             where,
             orderBy: { dateTime: 'desc' },
@@ -93,21 +97,22 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
         return list.map((a: AppointmentRow) => this.toEntity(a));
     }
 
+    /** Retorna contagens de agendamentos agrupadas por status para um profissional. */
     async getCountsByProfessionalProfileId(
         tenantId: string,
         professionalProfileId: string,
         filters?: { dateFrom?: Date; dateTo?: Date },
     ): Promise<{ pending: number; confirmed: number; finalized: number; cancelled: number }> {
+        if (!tenantId || !professionalProfileId) {
+            throw new Error('tenantId e professionalProfileId são obrigatórios para contagem');
+        }
         const where: {
             tenantId: string;
             professionalProfileId: string;
             dateTime?: { gte?: Date; lte?: Date };
         } = { tenantId, professionalProfileId };
-        if (filters?.dateFrom || filters?.dateTo) {
-            where.dateTime = {};
-            if (filters.dateFrom) where.dateTime.gte = filters.dateFrom;
-            if (filters.dateTo) where.dateTime.lte = filters.dateTo;
-        }
+        const dateTime = this.buildDateFilter(filters);
+        if (dateTime) where.dateTime = dateTime;
         const groups = await this.prisma.appointment.groupBy({
             by: ['status'],
             where: {
@@ -133,6 +138,7 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
         return counts;
     }
 
+    /** Retorna o próximo agendamento futuro (pending/confirmed) do profissional, ordenado por data. */
     async findNextByProfessionalProfileId(
         tenantId: string,
         professionalProfileId: string,
@@ -151,6 +157,7 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
         return this.toEntity(apt as AppointmentRow);
     }
 
+    /** Busca um agendamento pelo ID garantindo que pertence ao profissional e ao tenant. */
     async findByIdAndProfessionalProfileId(
         id: string,
         tenantId: string,
@@ -164,6 +171,7 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
         return this.toEntity(apt as AppointmentRow);
     }
 
+    /** Persiste um novo agendamento e retorna o ID gerado. */
     async save(entity: AppointmentEntity): Promise<string> {
         const created = await this.prisma.appointment.create({
             data: {
@@ -186,6 +194,7 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
         return created.id;
     }
 
+    /** Atualiza a data/hora de um agendamento. */
     async updateDateTime(id: string, dateTime: Date): Promise<void> {
         await this.prisma.appointment.update({
             where: { id },
@@ -193,6 +202,7 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
         });
     }
 
+    /** Atualiza o status de um agendamento, opcionalmente registrando o motivo de cancelamento. */
     async updateStatus(
         id: string,
         status: AppointmentStatusType,
@@ -205,6 +215,17 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
                 cancellationReason: cancellationReason ?? undefined,
             },
         });
+    }
+
+    private buildDateFilter(filters?: {
+        dateFrom?: Date;
+        dateTo?: Date;
+    }): { gte?: Date; lte?: Date } | undefined {
+        if (!filters?.dateFrom && !filters?.dateTo) return undefined;
+        const dateTime: { gte?: Date; lte?: Date } = {};
+        if (filters.dateFrom) dateTime.gte = filters.dateFrom;
+        if (filters.dateTo) dateTime.lte = filters.dateTo;
+        return dateTime;
     }
 
     private toEntity(a: AppointmentRow): AppointmentEntity {

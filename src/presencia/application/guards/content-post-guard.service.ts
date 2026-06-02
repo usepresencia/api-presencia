@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { MessageChannel } from '../../domain/conversation.types';
 import type { Intent } from '../../domain/intent-strategy';
 import type { GuardCategory, PresenciaGuardPolicy } from '../../domain/guard-policy.types';
+import { matchesCategoryOutput } from '../../domain/guards/patterns';
 
 export interface PostGuardContext {
     tenantId: string;
@@ -18,7 +19,7 @@ export interface PostGuardResult {
 /**
  * Pós-filtro de conteúdo: valida a resposta da LLM antes de enviá-la
  * ao usuário. Caso identifique violação de política, sinaliza para que
- * a resposta seja substituída por uma recusa padronizada.
+ * a resposta seja substituída por uma recusa padronizada ou escalada.
  */
 @Injectable()
 export class ContentPostGuardService {
@@ -27,10 +28,10 @@ export class ContentPostGuardService {
         responseText: string,
         policy: PresenciaGuardPolicy,
     ): PostGuardResult {
-        const text = responseText.toLowerCase();
-
+        // Patterns em `domain/guards/patterns.ts` já usam flag `/i`.
+        // Não aplicamos `.toLowerCase()` extra aqui (Sprint 2 #2.3a).
         for (const category of policy.enabledCategories) {
-            if (this.matchesCategory(category, text)) {
+            if (matchesCategoryOutput(category, responseText)) {
                 return {
                     ok: false,
                     category,
@@ -40,33 +41,5 @@ export class ContentPostGuardService {
         }
 
         return { ok: true };
-    }
-
-    private matchesCategory(category: GuardCategory, text: string): boolean {
-        // Reutiliza heurísticas semelhantes às do pré-filtro, mas aplicadas
-        // à saída da LLM. Pode evoluir de forma independente no futuro.
-        switch (category) {
-            case 'HEALTH':
-                return /\b(diagn[oó]stico|diagnosticar|rem[eé]dio|medica[cç][aã]o|dosagem|posologia)\b/.test(
-                    text,
-                );
-            case 'LEGAL':
-                return /\b(advogado|jur[ií]dico|processo judicial|contrato|cl[aá]usula)\b/.test(
-                    text,
-                );
-            case 'INTERNAL':
-                return (
-                    /@agendaflow\./.test(text) ||
-                    /\b(segredo|inform[aã]o interna|m[eé]trica interna|dados internos)\b/.test(text)
-                );
-            case 'CROSS_TENANT':
-                return /\b(outro[s]? cliente[s]?|outro[s]? paciente[s]?|outro[s]? tenant[s]?|todos os clientes|todas as agendas)\b/.test(
-                    text,
-                );
-            case 'SECURITY':
-                return /\b(fraude|enganar|golpe|phishing|spam|engenharia social)\b/.test(text);
-            default:
-                return false;
-        }
     }
 }

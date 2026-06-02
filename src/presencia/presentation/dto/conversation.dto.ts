@@ -1,4 +1,4 @@
-import { IsBoolean, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class PostConversationMessageDto {
     @IsString()
@@ -61,4 +61,14 @@ export class MessageDto {
 
 export class ToggleAutoReplyResponseDto {
     autoReplyEnabled: boolean;
+}
+
+export class StartSandboxConversationDto {
+    @IsString()
+    @IsNotEmpty()
+    contact_id: string;
+
+    @IsString()
+    @IsNotEmpty()
+    template_id: string;
 }
