@@ -40,14 +40,18 @@ export class WhatsAppTokenExpiredListener {
                 `Ação necessária: renovar o access token WhatsApp no painel de conexões.`,
         );
 
-        // Buscar admin phone para registrar notificação de ops
+        // Buscar admin phones para registrar notificação de ops
         try {
             const policy = await this.prisma.tenantPresenciaPolicy.findUnique({
                 where: { tenantId: event.tenantId },
-                select: { escalationAdminPhone: true },
+                select: { escalationAdminPhones: true },
             });
 
-            if (policy?.escalationAdminPhone) {
+            const adminPhones =
+                (policy as unknown as { escalationAdminPhones?: string[] } | null)
+                    ?.escalationAdminPhones ?? [];
+
+            if (adminPhones.length > 0) {
                 // Registrar delivery de notificação para auditoria e futura integração
                 // (ex: SMS, email, push via canal de ops quando disponível)
                 await this.prisma.notificationDelivery.create({
@@ -63,8 +67,8 @@ export class WhatsAppTokenExpiredListener {
                 });
 
                 this.logger.warn(
-                    `[TOKEN_EXPIRY_OPS_ALERT]: Admin ${policy.escalationAdminPhone} deve ser ` +
-                        `notificado sobre token expirado para tenant ${event.tenantId}. ` +
+                    `[TOKEN_EXPIRY_OPS_ALERT]: ${adminPhones.length} admin(s) [${adminPhones.join(', ')}] devem ser ` +
+                        `notificados sobre token expirado para tenant ${event.tenantId}. ` +
                         `Notificação IN_APP registrada.`,
                 );
             }

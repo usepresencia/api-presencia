@@ -74,13 +74,17 @@ export class WhatsappWebhookController {
         return new Promise(resolve => setTimeout(resolve, ms));
     }
 
-    /** Dorme mantendo o typing indicator vivo, renovando-o antes do TTL de 25s. */
+    /** Dorme mantendo o typing indicator vivo, enviando-o imediatamente e renovando antes do TTL de 25s. */
     private async sleepWithTyping(
         ms: number,
         tenantId: string,
         messageId: string | null,
         provider: WhatsAppChannelProvider,
     ): Promise<void> {
+        // Enviar typing indicator imediatamente no início do sleep
+        if (messageId && typeof provider.sendTypingIndicator === 'function') {
+            await provider.sendTypingIndicator(tenantId, messageId);
+        }
         const renewEvery = WhatsappWebhookController.TYPING_RENEWAL_INTERVAL_MS;
         let remaining = ms;
         while (remaining > renewEvery) {
@@ -135,6 +139,7 @@ export class WhatsappWebhookController {
             const { tenantId, clientIdentifier, contentText, channel, metadata } = normalized;
             // Normalizar número para formato padrão E.164 com 9 para móvel brasileiro
             const phoneE164 = normalizePhoneNumber(clientIdentifier);
+            const profileName = (metadata as { profileName?: string })?.profileName || null;
             const digits = phoneE164.replace(/\D/g, '');
 
             const now = new Date();
@@ -173,6 +178,7 @@ export class WhatsappWebhookController {
                                   phoneE164,
                                   source: 'whatsapp',
                                   stage: 'new',
+                                  name: profileName,
                                   lastInboundAt: now,
                                   lastMessageAt: now,
                               },
@@ -182,6 +188,9 @@ export class WhatsappWebhookController {
                           where: { id: existingContact.id },
                           data: {
                               ...(existingContact.deletedAt != null ? { deletedAt: null } : {}),
+                              ...(profileName && !existingContact.name
+                                  ? { name: profileName }
+                                  : {}),
                               source: 'whatsapp',
                               lastInboundAt: now,
                               lastMessageAt: now,
@@ -237,11 +246,19 @@ export class WhatsappWebhookController {
                 });
             }
 
+            let conversationJustCreated = false;
+
             if (conversation && conversation.clientIdentifier !== phoneE164) {
                 try {
                     conversation = await this.prisma.conversation.update({
                         where: { id: conversation.id },
                         data: { clientIdentifier: phoneE164 },
+                    });
+                    // Identifier normalizado — frontend precisa atualizar a lista
+                    this.wsGateway.emitConversationUpdated(tenantId, {
+                        conversationId: conversation.id as string,
+                        clientIdentifier: phoneE164,
+                        contactId: contact.id as string,
                     });
                 } catch {
                     // unique conflict — keep legacy record as-is
@@ -256,6 +273,12 @@ export class WhatsappWebhookController {
                         contactId: contact.id,
                         channel: 'whatsapp',
                     },
+                });
+                conversationJustCreated = true;
+                this.wsGateway.emitConversationUpdated(tenantId, {
+                    conversationId: conversation.id as string,
+                    clientIdentifier: phoneE164,
+                    contactId: contact.id as string,
                 });
             } else if (conversation.contactId !== contact.id) {
                 conversation = await this.prisma.conversation.update({
@@ -362,14 +385,6 @@ export class WhatsappWebhookController {
                                 externalId ?? null,
                                 whatsappProvider,
                             );
-
-                            // Renovar typing indicator antes de enviar (caso tenha expirado durante o envio anterior)
-                            if (
-                                externalId &&
-                                typeof whatsappProvider.sendTypingIndicator === 'function'
-                            ) {
-                                await whatsappProvider.sendTypingIndicator(tenantId, externalId);
-                            }
 
                             // Salvar no banco e emitir WS
                             const presenciaMsg = await this.messageRepo.create(

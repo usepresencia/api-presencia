@@ -20,11 +20,13 @@ export interface CreateConnectionFromEmbeddedSignupDto {
     waba_id: string;
     phone_number_id: string;
     connection_type?: 'coex' | 'platform_exclusive';
+    display_name?: string;
 }
 
 export interface CreatePlatformExclusiveConnectionDto {
     waba_id: string;
     phone_number_id: string;
+    display_name?: string;
 }
 
 export interface RequestPlatformOTPDto {
@@ -94,6 +96,7 @@ export class WhatsAppConnectionsService {
             connectionType:
                 (dto.connection_type as WhatsAppConnectionType) ?? WhatsAppConnectionType.coex,
             phoneNumberMasked: null,
+            displayName: dto.display_name ?? null,
             isDefault: isFirst,
             status: WhatsAppConnectionStatus.pending_verification,
         });
@@ -144,6 +147,7 @@ export class WhatsAppConnectionsService {
             accessToken: null,
             connectionType: WhatsAppConnectionType.platform_exclusive,
             phoneNumberMasked: null,
+            displayName: dto.display_name ?? null,
             isDefault: isFirst,
             status: WhatsAppConnectionStatus.pending_verification,
         });

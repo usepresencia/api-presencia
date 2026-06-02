@@ -1,20 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
+import { normalizePhoneNumber } from '@/shared/utils/phone-normalizer.util';
 
 export interface LinkByUserIdentityParams {
     userId: string;
     phone?: string | null;
     email?: string | null;
-}
-
-/**
- * Normalizes phone to E164: if it already starts with '+', keep; otherwise prefix '+' after stripping non-digits.
- */
-function toPhoneE164(phone: string): string {
-    const trimmed = phone.trim();
-    if (trimmed.startsWith('+')) return trimmed;
-    const digits = trimmed.replace(/\D/g, '');
-    return digits ? `+${digits}` : trimmed;
 }
 
 @Injectable()
@@ -39,11 +30,7 @@ export class ContactLinkerService {
         if (!user) throw new Error(`User ${userId} not found`);
 
         const normalizedEmail = user.email ? user.email.trim().toLowerCase() : null;
-        const phoneE164 = user.phone
-            ? user.phone.trim().startsWith('+')
-                ? user.phone.trim()
-                : `+${user.phone.replace(/\D/g, '')}`
-            : null;
+        const phoneE164 = normalizePhoneNumber(user.phone) || null;
 
         const contact = await this.prisma.contact.create({
             data: {
@@ -69,7 +56,7 @@ export class ContactLinkerService {
      */
     async linkByUserIdentity(params: LinkByUserIdentityParams): Promise<void> {
         const { userId, phone, email } = params;
-        const normalizedPhone = phone ? toPhoneE164(phone) : null;
+        const normalizedPhone = normalizePhoneNumber(phone) || null;
         const normalizedEmail = email ? email.trim().toLowerCase() : null;
 
         if (!normalizedPhone && !normalizedEmail) return;

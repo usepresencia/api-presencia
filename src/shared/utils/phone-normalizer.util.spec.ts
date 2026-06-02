@@ -106,6 +106,14 @@ describe('PhoneNormalizer', () => {
             it('formato WhatsApp: 554588383189', () => {
                 expect(normalizePhoneNumber('554588383189')).toBe('+5545988383189');
             });
+
+            it('formato WhatsApp com 5º dígito 9: 554591250393 → +5545991250393', () => {
+                expect(normalizePhoneNumber('554591250393')).toBe('+5545991250393');
+            });
+
+            it('formato WhatsApp com 5º dígito 9: 554598025110 → +5545998025110', () => {
+                expect(normalizePhoneNumber('554598025110')).toBe('+5545998025110');
+            });
         });
     });
 

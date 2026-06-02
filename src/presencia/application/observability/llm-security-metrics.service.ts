@@ -1,5 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { GuardCategory } from '../../domain/guard-policy.types';
+
+/** Tipos de alucinação detectáveis pelo pipeline pós-LLM. */
+export type HallucinationType = 'ai_reveal' | 'factual_grounding' | 'forbidden_topic';
 
 export interface GuardBlockBreakdown {
     total: number;
@@ -16,6 +19,7 @@ export interface LlmCounters {
 
 @Injectable()
 export class LlmSecurityMetricsService {
+    private readonly logger = new Logger(LlmSecurityMetricsService.name);
     private readonly byTenant = new Map<string, LlmCounters>();
 
     private getOrCreate(tenantId: string): LlmCounters {
@@ -71,6 +75,22 @@ export class LlmSecurityMetricsService {
                 guardBlockedResponses: { total: 0, byCategory: {} },
             }
         );
+    }
+
+    /**
+     * Registra um evento de alucinação bloqueado pelo pipeline pós-LLM.
+     *
+     * Tipos:
+     * - `ai_reveal`: LLM revelou ser IA (PostLLMGuard detectou)
+     * - `factual_grounding`: LLM afirmou fatos sem respaldo de tool results
+     * - `forbidden_topic`: LLM mencionou tópico proibido (ContentPolicy)
+     *
+     * @param tenantId - Tenant onde ocorreu o evento
+     * @param type - Categoria da alucinação
+     */
+    recordHallucinationBlocked(tenantId: string, type: HallucinationType): void {
+        this.recordCustomCounter(`hallucination_${type}`, 1);
+        this.logger.warn(`[HALLUCINATION_BLOCKED]: type=${type}, tenant=${tenantId}`);
     }
 
     /**

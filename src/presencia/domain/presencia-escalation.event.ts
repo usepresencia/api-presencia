@@ -62,10 +62,10 @@ export interface IEscalationPayload {
     contactPhone: string;
 
     /**
-     * Telefone do supervisor/admin para notificação
-     * Em formato E.164 (ex: +55 11 98765-4321)
+     * Telefones dos supervisores/admins para notificação (broadcast).
+     * Cada item em formato E.164 (ex: +55 11 98765-4321).
      */
-    adminPhone: string;
+    adminPhones: string[];
 
     /**
      * Contexto adicional sobre a escalação
@@ -95,7 +95,7 @@ export interface IEscalationPayload {
  *   conversationId: 'conv-123',
  *   contactName: 'João Silva',
  *   contactPhone: '+55 11 98765-4321',
- *   adminPhone: '+55 11 91111-2222',
+ *   adminPhones: ['+55 11 91111-2222', '+55 11 93333-4444'],
  *   context: {
  *     detectedPattern: 'sue|lawsuit',
  *     messagePreview: 'I will sue you...'
@@ -170,7 +170,7 @@ export class PresenciaEscalationEvent {
                 conversationId: payload.conversationId,
                 contactName: payload.contactName,
                 contactPhone: payload.contactPhone,
-                adminPhone: payload.adminPhone,
+                adminPhones: payload.adminPhones,
                 context: payload.context,
             },
             source: 'PRESENCIA',

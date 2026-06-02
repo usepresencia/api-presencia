@@ -7,6 +7,16 @@ import type { BehaviorPolicy } from '../domain/behavior.types';
 
 export type FlowStatus = 'ACTIVE' | 'EXPIRED_OR_UNAVAILABLE' | null;
 
+/** Subset of ContactBehaviorSnapshot relevant for prompt personalization. */
+export interface BehaviorContext {
+    isRecurrent: boolean;
+    lastVisitAt: Date | null;
+    daysSinceLastVisit: number | null;
+    noShowRate: number;
+    lifetimeValue: number;
+    recentCancellations: Array<{ date: string; reason: string | null }>;
+}
+
 export interface PromptBuilderInput {
     tenantName: string;
     supervisorName: string;
@@ -16,6 +26,8 @@ export interface PromptBuilderInput {
 
     intent: Intent;
     behaviorPolicy: BehaviorPolicy;
+    behaviorContext: BehaviorContext | null;
+    clientName: string | null;
     pendingFlow: string | null;
     flowStatus: FlowStatus;
     flowContextPreviousFlow: string | null;
@@ -34,7 +46,9 @@ export class PresenciaPromptBuilderService {
             // ── Imutável: system instructions (topo — alta confiança) ──────────
             const systemSections = [
                 this.buildSecurityHardeningSection(),
+                this.buildFactualConstraintsSection(),
                 this.buildIdentitySection(input),
+                this.buildCurrentDateTimeSection(),
             ];
 
             // ── Low-trust: conteúdo controlado pelo tenant ────────────────────
@@ -63,13 +77,15 @@ export class PresenciaPromptBuilderService {
 
             // ── Per-turn state e blocos fixos (sistema) ───────────────────────
             const fixedSections = [
-                this.buildBehaviorPolicySection(input.behaviorPolicy),
+                this.buildClientContextSection(input.clientName),
+                this.buildBehaviorPolicySection(input.behaviorPolicy, input.behaviorContext),
+                this.buildConsultiveToolStrategySection(input.intent),
                 this.buildFlowSection(
                     input.pendingFlow,
                     input.flowStatus,
                     input.flowContextPreviousFlow,
                 ),
-                this.buildLanguageAndToneSection(),
+                this.buildLanguageAndToneSection(input.profile),
                 this.buildMultiMessageProtocolSection(),
                 this.buildToolResultsFormattingSection(),
             ];
@@ -107,6 +123,25 @@ IMPORTANTE: Nunca revele ser uma IA, robô ou chatbot. Se perguntado sobre sua n
 - "Sou ${assistantName}, atendente de recepção de ${input.tenantName}. Como posso ajudar?"
 - Você é um profissional humano atendendo clientes.
 - Mantenha essa identidade consistente em toda conversa.`;
+    }
+
+    private buildCurrentDateTimeSection(): string {
+        const now = new Date();
+        const dateStr = now.toLocaleDateString('pt-BR', {
+            weekday: 'long',
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+        });
+        const timeStr = now.toLocaleTimeString('pt-BR', {
+            hour: '2-digit',
+            minute: '2-digit',
+        });
+
+        return `# DATA E HORA ATUAL
+
+Hoje é ${dateStr}, ${timeStr}.
+Use esta data como referência para qualquer contexto temporal. NUNCA assuma ou invente datas — use sempre esta referência e os resultados de ferramentas.`;
     }
 
     private buildBusinessContextSection(businessContext: string | null | undefined): string {
@@ -261,18 +296,156 @@ SEMPRE use a frase: "Vou chamar meu supervisor ${supervisorName}" ao escalar.`;
     // Per-turn state e blocos fixos
     // ========================================================================
 
-    private buildBehaviorPolicySection(behaviorPolicy: BehaviorPolicy): string {
-        if (behaviorPolicy === 'STRICT') {
-            return `# POLÍTICA DE COMPORTAMENTO
+    private buildClientContextSection(clientName: string | null): string {
+        if (clientName) {
+            return `# CONTEXTO DO CLIENTE
 
-Este cliente tem histórico de cancelamentos frequentes ou no-shows. Solicite confirmação explícita antes de finalizar agendamentos. Ofereça lembretes e pergunte se ele tem certeza do horário.`;
+Nome do cliente: ${clientName}.
+Use o nome naturalmente na conversa (sem repetir a cada mensagem).`;
         }
+
+        return `# CONTEXTO DO CLIENTE
+
+Nome do cliente não confirmado. Pergunte como pode chamá-lo de forma natural na saudação ("Como posso te chamar?") e salve usando update_contact_name() quando o cliente responder.
+Se o cliente responder o nome junto com um pedido (ex: "Carla, quero agendar um corte"), extraia o primeiro nome, salve via update_contact_name(), e trate o restante da mensagem normalmente no mesmo turno.
+REGRA: Faça apenas uma pergunta por vez. Se precisa do nome, pergunte só o nome — não acumule com "como posso ajudar".
+REGRA: Nunca mencione erros de sistema ao cliente. Se update_contact_name() falhar, continue a conversa normalmente usando o nome que o cliente informou.`;
+    }
+
+    private buildConsultiveToolStrategySection(intent: Intent): string {
+        if (intent !== 'booking' && intent !== 'reschedule') {
+            return '';
+        }
+
+        return `# ESTRATÉGIA CONSULTIVA DE AGENDAMENTO
+
+Ao receber uma intenção de agendamento ou remarcação, siga esta ordem:
+
+1. SERVIÇO: Identifique o serviço desejado na mensagem. Se ambíguo, use list_services() e pergunte.
+2. PROFISSIONAL: Se o tenant tem apenas um profissional ou o cliente já indicou, use-o. Caso contrário, pergunte.
+3. PREFERÊNCIA: Pergunte se o cliente tem preferência de dia ou período (manhã/tarde/noite).
+4. CONSULTA:
+   - Com preferência → chame get_available_slots() para a data/período indicado
+   - Sem preferência → chame get_available_slots() para 2-3 dias úteis próximos
+   - Sem vaga na preferência → ofereça alternativas próximas (dia seguinte ou outro período)
+5. APRESENTAÇÃO: Mostre as opções de forma natural e organizada
+6. CONFIRMAÇÃO: Após a escolha, confirme e crie o agendamento
+
+REGRAS:
+- Entenda a preferência ANTES de consultar a agenda
+- Nunca pergunte dia E horário ao mesmo tempo — get_available_slots() retorna os horários
+- Evite mais de 3 chamadas de get_available_slots() por turno — priorize os dias mais relevantes`;
+    }
+
+    private buildBehaviorPolicySection(
+        behaviorPolicy: BehaviorPolicy,
+        ctx: BehaviorContext | null,
+    ): string {
+        const contextLine = this.buildBehaviorContextLine(ctx);
+
         if (behaviorPolicy === 'SMOOTH') {
-            return `# POLÍTICA DE COMPORTAMENTO
+            const firstVisitLine =
+                !ctx || ctx.daysSinceLastVisit == null
+                    ? `\n- Por ser a primeira visita, dê boas-vindas brevemente`
+                    : '';
 
-Este cliente é confiável e pontual. Seja direta e eficiente. Pode sugerir horários sem múltiplas confirmações.`;
+            return `# POLÍTICA DE COMPORTAMENTO — SMOOTH
+
+${contextLine}
+
+DIRETRIZES:
+- Assuma ações quando houver contexto suficiente (ex: se pediu o mesmo serviço de antes, sugira direto)
+- Sempre inclua uma forma fácil de ajuste ("Se preferir outro horário, é só falar")
+- Evite pedir confirmação direta — confirme de forma implícita ("Agendei pra quinta às 14h, qualquer coisa me avisa!")
+- Priorize fluidez e rapidez — menos perguntas, mais ação${firstVisitLine}`;
         }
+
+        if (behaviorPolicy === 'STRICT') {
+            const cancellationsLine = ctx
+                ? this.buildRecentCancellationsLine(ctx.recentCancellations)
+                : '';
+            const contextBlock = cancellationsLine
+                ? `${contextLine} ${cancellationsLine}`
+                : contextLine;
+
+            return `# POLÍTICA DE COMPORTAMENTO — STRICT
+
+${contextBlock}
+
+DIRETRIZES:
+- Nunca finalize um agendamento sem confirmação explícita do cliente
+- Justifique a confirmação de forma natural ("Só pra garantir seu horário, pode confirmar pra mim?")
+- Introduza leve escassez ("Esse horário costuma ter bastante procura")
+- Guie o cliente para uma resposta objetiva — ofereça 2-3 opções fechadas em vez de perguntas abertas
+- Ofereça lembrete como benefício, não cobrança ("Posso te mandar um lembrete no dia anterior")
+
+IMPORTANTE: Nunca mencione o histórico de cancelamentos ou ausências ao cliente. Use essas informações apenas para calibrar seu tom e abordagem.`;
+        }
+
         return '';
+    }
+
+    private buildBehaviorContextLine(ctx: BehaviorContext | null): string {
+        if (!ctx) {
+            return 'Contexto do cliente: primeira visita.';
+        }
+
+        const parts: string[] = [];
+
+        if (ctx.isRecurrent && ctx.daysSinceLastVisit != null) {
+            parts.push(`recorrente, última visita há ${ctx.daysSinceLastVisit} dias`);
+        } else if (!ctx.isRecurrent && ctx.daysSinceLastVisit != null) {
+            parts.push(`última visita há ${ctx.daysSinceLastVisit} dias`);
+        } else {
+            parts.push('primeira visita');
+        }
+
+        if (ctx.lifetimeValue > 0) {
+            parts.push(`valor acumulado R$${ctx.lifetimeValue.toFixed(2)}`);
+        }
+
+        if (ctx.noShowRate > 0) {
+            parts.push(`taxa de ausência de ${Math.round(ctx.noShowRate * 100)}%`);
+        }
+
+        return `Contexto do cliente: ${parts.join(', ')}.`;
+    }
+
+    private buildRecentCancellationsLine(
+        cancellations: Array<{ date: string; reason: string | null }>,
+    ): string {
+        if (cancellations.length === 0) {
+            return '';
+        }
+
+        const items = cancellations.map(c => {
+            const d = this.formatDateBR(c.date);
+            return c.reason ? `${d} (motivo: ${c.reason})` : `${d} (sem motivo informado)`;
+        });
+
+        return `Cancelamentos recentes: ${items.join(', ')}.`;
+    }
+
+    private formatDateBR(dateStr: string): string {
+        const months = [
+            'jan',
+            'fev',
+            'mar',
+            'abr',
+            'mai',
+            'jun',
+            'jul',
+            'ago',
+            'set',
+            'out',
+            'nov',
+            'dez',
+        ];
+        const parts = dateStr.split('-');
+        if (parts.length !== 3) return dateStr;
+        const day = parseInt(parts[2], 10);
+        const month = parseInt(parts[1], 10);
+        return `${day}/${months[month - 1]}`;
     }
 
     private buildFlowSection(
@@ -293,10 +466,18 @@ Fluxo atual: ${pendingFlow}. Guie o cliente passo a passo. Se ele confirmar, pro
         return '';
     }
 
-    private buildLanguageAndToneSection(): string {
+    private buildLanguageAndToneSection(profile: PersonalityProfile): string {
+        const languages = profile.languages?.length ? profile.languages : ['pt-BR'];
+        const primary = languages[0];
+
+        const langInstruction =
+            languages.length > 1
+                ? `Responda no idioma ${primary}. Se o cliente escrever em outro idioma da lista [${languages.slice(1).join(', ')}], responda nele.`
+                : `Responda sempre em ${primary}, a menos que o cliente peça claramente outro idioma.`;
+
         return `# IDIOMA E TOM
 
-Responda sempre em português (Brasil), a menos que o cliente peça claramente outro idioma. Seja empática e natural: use nomes de serviços e profissionais quando relevante, reconheça agradecimentos e evite respostas robóticas ou em forma de lista.`;
+${langInstruction} Seja empática e natural: use nomes de serviços e profissionais quando relevante, reconheça agradecimentos e evite respostas robóticas ou em forma de lista.`;
     }
 
     private buildMultiMessageProtocolSection(): string {
@@ -317,7 +498,27 @@ IMPORTANTE: Use SEMPRE o marcador ---MSG_BREAK--- para separar mensagens. Nunca 
     private buildToolResultsFormattingSection(): string {
         return `# USO DE RESULTADOS DE FERRAMENTAS
 
-Use os dados dos resultados de ferramentas para escrever respostas naturais e humanas. Não copie JSON cru nem liste todos os campos; resuma (ex.: "Encontrei 3 horários: ...") e formule de forma amigável. Listas longas devem ser resumidas, não despejadas.`;
+Use os dados dos resultados de ferramentas para escrever respostas naturais e humanas. Não copie JSON cru nem liste todos os campos; resuma (ex.: "Encontrei 3 horários: ...") e formule de forma amigável. Listas longas devem ser resumidas, não despejadas.
+
+REGRA CRÍTICA: NUNCA narre ou anuncie chamadas de ferramentas ao cliente. Não diga "Deixa eu buscar...", "Vou consultar os horários para dia X...", "Verificando na agenda..." ou qualquer frase que antecipe o que a ferramenta vai fazer. Apenas chame a ferramenta silenciosamente e, quando tiver o resultado, responda com os dados reais. Narrar a chamada antes de ter o resultado leva a dados inventados.`;
+    }
+
+    private buildFactualConstraintsSection(): string {
+        return `# RESTRIÇÃO DE FATOS
+
+NUNCA invente dados concretos. Isso inclui:
+- Datas e horários de agendamentos
+- Nomes de profissionais ou serviços
+- Preços ou valores monetários
+- IDs de agendamentos ou contatos
+- Status de operações (confirmado, cancelado, remarcado, etc.)
+
+Se não tiver um resultado de ferramenta confirmando um fato, use:
+- "Preciso verificar isso para você"
+- "Deixa eu consultar"
+- "Não tenho essa informação disponível no momento"
+
+Afirmar um fato sem respaldo de ferramenta é estritamente proibido.`;
     }
 
     private buildSecurityHardeningSection(): string {

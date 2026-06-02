@@ -97,6 +97,21 @@ export class PresenciaWebSocketGateway implements OnGatewayConnection, OnGateway
         });
     }
 
+    /** Broadcasts a conversation_updated event when a conversation is created or its identifier changes. */
+    emitConversationUpdated(
+        tenantId: string,
+        payload: { conversationId: string; clientIdentifier: string; contactId: string | null },
+    ): void {
+        const clients = this.tenantClients.get(tenantId);
+        if (!clients) return;
+        const msg = JSON.stringify({ event: 'conversation_updated', data: payload });
+        clients.forEach(ws => {
+            if (ws.readyState === 1) {
+                ws.send(msg);
+            }
+        });
+    }
+
     /** Broadcasts a presencia_status event when AI gets disabled/enabled for a conversation. */
     emitPresenciaStatusChange(tenantId: string, conversationId: string, isEnabled: boolean): void {
         const clients = this.tenantClients.get(tenantId);

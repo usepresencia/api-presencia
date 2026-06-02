@@ -38,20 +38,22 @@ export interface EscalationContext {
     unknownStreak: number;
 
     /**
-     * Contagem acumulada de erros de ferramenta nesta conversa
-     * Incrementa a cada ToolExecutionError
+     * Contagem acumulada de erros de ferramenta nesta conversa.
+     * Incrementa a cada ToolExecutionError.
      */
     toolErrorCount: number;
+
+    /**
+     * Contagem de vezes que ferramentas retornaram dados não encontrados nesta conversa.
+     * Incrementa quando getAvailableSlots, findContact, etc. retornam vazio/null.
+     * Comparado contra escalationPolicy.dataNotFoundThreshold.
+     */
+    dataNotFoundCount: number;
 
     /**
      * Últimas 5-10 mensagens do cliente (para análise de conteúdo)
      */
     recentMessages: string[];
-
-    /**
-     * Contexto adicional (padrões abusivos detectados, etc)
-     */
-    additionalContext?: Record<string, unknown>;
 }
 
 /**
@@ -155,59 +157,93 @@ export class PresenciaEscalationDetectorService {
             // 2. Avaliar cada trigger em sequência (para no primeiro)
             const messageText = context.recentMessages.join(' ');
 
-            // Trigger 1: Legal Threat (CRITICAL)
+            // Trigger 1: Legal Threat
             if (escalationPolicy.escalateOnLegalThreat && this.detectsLegalThreat(messageText)) {
-                return this.escalate(context, 'legal_threat', 'critical', policy, {
-                    pattern: 'legal_threat',
-                    messagePreview: messageText.substring(0, 100),
-                });
+                return this.escalate(
+                    context,
+                    'legal_threat',
+                    this.resolvePriority('legal_threat', escalationPolicy as any),
+                    policy,
+                    { pattern: 'legal_threat', messagePreview: messageText.substring(0, 100) },
+                );
             }
 
-            // Trigger 2: Abusive Language (CRITICAL)
+            // Trigger 2: Abusive Language
             const abusiveCount = this.countAbusivePatterns(messageText);
             if (abusiveCount > escalationPolicy.abusiveLanguageThreshold) {
-                return this.escalate(context, 'abusive_language', 'critical', policy, {
-                    pattern: 'abusive_language',
-                    count: abusiveCount,
-                    threshold: escalationPolicy.abusiveLanguageThreshold,
-                });
+                return this.escalate(
+                    context,
+                    'abusive_language',
+                    this.resolvePriority('abusive_language', escalationPolicy as any),
+                    policy,
+                    {
+                        pattern: 'abusive_language',
+                        count: abusiveCount,
+                        threshold: escalationPolicy.abusiveLanguageThreshold,
+                    },
+                );
             }
 
-            // Trigger 3: Repeated Off-Topic (HIGH)
+            // Trigger 3: Repeated Off-Topic
             if (context.unknownStreak >= escalationPolicy.offTopicThreshold) {
-                return this.escalate(context, 'repeated_off_topic', 'high', policy, {
-                    pattern: 'repeated_off_topic',
-                    streak: context.unknownStreak,
-                    threshold: escalationPolicy.offTopicThreshold,
-                });
+                return this.escalate(
+                    context,
+                    'repeated_off_topic',
+                    this.resolvePriority('repeated_off_topic', escalationPolicy as any),
+                    policy,
+                    {
+                        pattern: 'repeated_off_topic',
+                        streak: context.unknownStreak,
+                        threshold: escalationPolicy.offTopicThreshold,
+                    },
+                );
             }
 
-            // Trigger 4: Tool Error After Retries (HIGH)
+            // Trigger 4: Tool Error After Retries
             if (context.toolErrorCount >= escalationPolicy.toolErrorThreshold) {
-                return this.escalate(context, 'tool_error_after_retries', 'high', policy, {
-                    pattern: 'tool_error_after_retries',
-                    errorCount: context.toolErrorCount,
-                    threshold: escalationPolicy.toolErrorThreshold,
-                });
+                return this.escalate(
+                    context,
+                    'tool_error_after_retries',
+                    this.resolvePriority('tool_error_after_retries', escalationPolicy as any),
+                    policy,
+                    {
+                        pattern: 'tool_error_after_retries',
+                        errorCount: context.toolErrorCount,
+                        threshold: escalationPolicy.toolErrorThreshold,
+                    },
+                );
             }
 
-            // Trigger 5: Frustrated High (HIGH)
+            // Trigger 5: Frustrated High
             const frustratedCount = this.countFrustratedPatterns(messageText);
             if (frustratedCount > escalationPolicy.frustratedHighThreshold) {
-                return this.escalate(context, 'frustrated_high', 'high', policy, {
-                    pattern: 'frustrated_high',
-                    count: frustratedCount,
-                    threshold: escalationPolicy.frustratedHighThreshold,
-                });
+                return this.escalate(
+                    context,
+                    'frustrated_high',
+                    this.resolvePriority('frustrated_high', escalationPolicy as any),
+                    policy,
+                    {
+                        pattern: 'frustrated_high',
+                        count: frustratedCount,
+                        threshold: escalationPolicy.frustratedHighThreshold,
+                    },
+                );
             }
 
-            // Trigger 6: Data Not Found (NORMAL)
-            if (context.toolErrorCount > 0 && context.additionalContext?.['dataUnavailable']) {
-                return this.escalate(context, 'data_not_found', 'normal', policy, {
-                    pattern: 'data_not_found',
-                    errorCount: context.toolErrorCount,
-                    dataType: context.additionalContext?.['dataType'] || 'unknown',
-                });
+            // Trigger 6: Data Not Found
+            const dataNotFoundThreshold = (escalationPolicy as any).dataNotFoundThreshold ?? 2;
+            if (context.dataNotFoundCount >= dataNotFoundThreshold) {
+                return this.escalate(
+                    context,
+                    'data_not_found',
+                    this.resolvePriority('data_not_found', escalationPolicy as any),
+                    policy,
+                    {
+                        pattern: 'data_not_found',
+                        count: context.dataNotFoundCount,
+                        threshold: dataNotFoundThreshold,
+                    },
+                );
             }
 
             // Nenhum trigger detectado
@@ -239,7 +275,10 @@ export class PresenciaEscalationDetectorService {
                 conversationId: context.conversationId,
                 contactName: context.contactName,
                 contactPhone: context.contactPhone,
-                adminName: policy.escalationAdminPhone ? 'Supervisor' : undefined,
+                adminName: (policy as unknown as { escalationAdminPhones?: string[] })
+                    .escalationAdminPhones?.length
+                    ? 'Supervisor'
+                    : undefined,
                 reason,
                 priority,
 
@@ -259,7 +298,9 @@ export class PresenciaEscalationDetectorService {
                 conversationId: context.conversationId,
                 contactName: context.contactName,
                 contactPhone: context.contactPhone,
-                adminPhone: policy.escalationAdminPhone || '',
+                adminPhones:
+                    (policy as unknown as { escalationAdminPhones?: string[] })
+                        .escalationAdminPhones ?? [],
                 context: escalationContext,
                 detectedAt: new Date(),
             },
@@ -289,6 +330,37 @@ export class PresenciaEscalationDetectorService {
             escalationLogId: escalationLog.id,
             message: `${triggerEventType}: ${escalationReasonToLabel(reason)} (${priority})`,
         };
+    }
+
+    /**
+     * Prioridades padrão do sistema para cada reason.
+     * Podem ser sobrescritas por `escalationPolicy.priorityOverrides`.
+     * @internal
+     */
+    private static readonly DEFAULT_PRIORITIES: Record<EscalationReason, EscalationPriority> = {
+        legal_threat: 'critical',
+        abusive_language: 'critical',
+        repeated_off_topic: 'high',
+        tool_error_after_retries: 'high',
+        frustrated_high: 'high',
+        data_not_found: 'normal',
+    };
+
+    /**
+     * Resolve a prioridade de um reason respeitando os overrides do tenant.
+     * @internal
+     */
+    private resolvePriority(
+        reason: EscalationReason,
+        escalationPolicy: { priorityOverrides?: unknown },
+    ): EscalationPriority {
+        const validPriorities: EscalationPriority[] = ['critical', 'high', 'normal'];
+        const overrides = (escalationPolicy.priorityOverrides ?? {}) as Record<string, string>;
+        const override = overrides[reason];
+        if (override && (validPriorities as string[]).includes(override)) {
+            return override as EscalationPriority;
+        }
+        return PresenciaEscalationDetectorService.DEFAULT_PRIORITIES[reason];
     }
 
     /** @internal */

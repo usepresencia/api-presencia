@@ -67,8 +67,9 @@ export function normalizePhoneNumber(phone: string | null | undefined): string {
             const firstDigit = digits[4]; // primeiro dígito após DDD (ex: 8)
             const rest = digits.substring(4); // restante (ex: 8838-3189)
 
-            // Se começa com 6, 7, 8 → é móvel sem o 9, adicionar
-            if (['6', '7', '8'].includes(firstDigit)) {
+            // Se começa com 6, 7, 8, 9 → é móvel sem o 9º dígito, adicionar
+            // (se já tivesse o 9º dígito, o número teria 13 dígitos, não 12)
+            if (['6', '7', '8', '9'].includes(firstDigit)) {
                 return `+55${areaCode}9${rest}`;
             }
             // Se é 9 ou 2-5, já está correto (móvel com 9 ou fixo)

@@ -7,6 +7,7 @@ import {
     Param,
     Post,
     Query,
+    UnprocessableEntityException,
     UseGuards,
 } from '@nestjs/common';
 import { Inject } from '@nestjs/common';
@@ -319,9 +320,14 @@ export class ChatController {
     @Post('start-sandbox/:tenantId')
     @UseGuards(TenantIsolationGuard, PlatformAccessGuard)
     async startSandboxConversation(
-        @TenantContext() ctx: { tenantId: string },
+        @Param('tenantId') targetTenantId: string,
         @Body() dto: StartSandboxConversationDto,
     ): Promise<{ conversationId: string }> {
+        const tenant = await this.prisma.tenant.findUnique({ where: { id: targetTenantId } });
+        if (!tenant) {
+            throw new NotFoundException(`Tenant alvo não encontrado: ${targetTenantId}`);
+        }
+
         const template = await this.prisma.whatsAppTemplate.findUnique({
             where: { id: dto.template_id, isActive: true },
         });
@@ -330,14 +336,19 @@ export class ChatController {
         }
 
         const contact = await this.prisma.contact.findFirst({
-            where: { id: dto.contact_id, tenantId: ctx.tenantId },
+            where: { id: dto.contact_id, tenantId: targetTenantId, deletedAt: null },
         });
-        if (!contact || !contact.phoneE164) {
-            throw new NotFoundException('Contato não encontrado ou sem telefone formatado');
+        if (!contact) {
+            throw new NotFoundException('Contato não encontrado neste tenant');
+        }
+        if (!contact.phoneE164) {
+            throw new UnprocessableEntityException(
+                'Contato não possui número de telefone E.164 cadastrado',
+            );
         }
 
         const conversation = await this.conversationRepo.findOrCreateByChannel(
-            ctx.tenantId,
+            targetTenantId,
             contact.phoneE164,
             'whatsapp',
         );
@@ -345,7 +356,7 @@ export class ChatController {
         const provider = this.channelRegistry.get(CHANNEL_WHATSAPP);
         if (provider) {
             await provider.sendMessage({
-                tenantId: ctx.tenantId,
+                tenantId: targetTenantId,
                 clientIdentifier: contact.phoneE164,
                 content: '',
                 templateName: template.name,

@@ -107,6 +107,12 @@ export class ToolsRegistryService {
                 case 'submit_review':
                     content = await this.basicsTools.submitReview(context.tenantId, args);
                     break;
+                case 'update_contact_name':
+                    content = await this.basicsTools.updateContactName(
+                        context.contactId ?? '',
+                        args?.name as string,
+                    );
+                    break;
                 // Advanced Tools
                 case 'get_appointment_details':
                     content = JSON.stringify(

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi, afterAll } from 'vitest';
 import { PresenciaPromptBuilderService } from './presencia-prompt.builder.service';
 import type { PromptBuilderInput } from './presencia-prompt.builder.service';
 import type { TenantPolicyWithRelations } from '../domain/presencia-policy.types';
@@ -63,10 +63,22 @@ const MINIMAL_INPUT: PromptBuilderInput = {
     profile: MOCK_PROFILE,
     intent: 'booking',
     behaviorPolicy: 'SMOOTH',
+    behaviorContext: null,
+    clientName: null,
     pendingFlow: null,
     flowStatus: null,
     flowContextPreviousFlow: null,
 };
+
+// ── freeze time for deterministic snapshots ──────────────────────────────────
+beforeAll(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-04-17T14:30:00'));
+});
+
+afterAll(() => {
+    vi.useRealTimers();
+});
 
 // ── helper ─────────────────────────────────────────────────────────────────────
 
@@ -146,6 +158,13 @@ describe('PresenciaPromptBuilderService — structure', () => {
     it('contains persona background', () => {
         expect(prompt).toContain('Recepcionista cordial com 5 anos');
     });
+
+    it('contains current date/time section before tenant_config', () => {
+        const dateIdx = prompt.indexOf('# DATA E HORA ATUAL');
+        const tenantIdx = prompt.lastIndexOf('<tenant_config trust="low">');
+        expect(dateIdx).toBeGreaterThan(-1);
+        expect(dateIdx).toBeLessThan(tenantIdx);
+    });
 });
 
 // ── Snapshot ──────────────────────────────────────────────────────────────────
@@ -224,5 +243,107 @@ describe('PresenciaPromptBuilderService — edge cases', () => {
                 policy: { ...MOCK_POLICY, content: null } as unknown as TenantPolicyWithRelations,
             }),
         ).not.toThrow();
+    });
+});
+
+// ── Behavior context personalization ─────────────────────────────────────────
+
+describe('PresenciaPromptBuilderService — behavior context', () => {
+    it('SMOOTH with null context shows "primeira visita" and welcome line', () => {
+        const prompt = buildPrompt({ behaviorPolicy: 'SMOOTH', behaviorContext: null });
+        expect(prompt).toContain('SMOOTH');
+        expect(prompt).toContain('primeira visita');
+        expect(prompt).toContain('dê boas-vindas brevemente');
+    });
+
+    it('SMOOTH with recurrent client shows personalized context', () => {
+        const prompt = buildPrompt({
+            behaviorPolicy: 'SMOOTH',
+            behaviorContext: {
+                isRecurrent: true,
+                lastVisitAt: new Date('2026-04-04'),
+                daysSinceLastVisit: 12,
+                noShowRate: 0,
+                lifetimeValue: 850,
+                recentCancellations: [],
+            },
+        });
+        expect(prompt).toContain('recorrente, última visita há 12 dias');
+        expect(prompt).toContain('R$850.00');
+        expect(prompt).not.toContain('primeira visita');
+        expect(prompt).not.toContain('dê boas-vindas brevemente');
+    });
+
+    it('STRICT with no-shows shows rate and cancellation details', () => {
+        const prompt = buildPrompt({
+            behaviorPolicy: 'STRICT',
+            behaviorContext: {
+                isRecurrent: true,
+                lastVisitAt: new Date('2026-03-20'),
+                daysSinceLastVisit: 27,
+                noShowRate: 0.3,
+                lifetimeValue: 200,
+                recentCancellations: [
+                    { date: '2026-04-10', reason: 'imprevisto' },
+                    { date: '2026-03-28', reason: null },
+                ],
+            },
+        });
+        expect(prompt).toContain('STRICT');
+        expect(prompt).toContain('taxa de ausência de 30%');
+        expect(prompt).toContain('10/abr (motivo: imprevisto)');
+        expect(prompt).toContain('28/mar (sem motivo informado)');
+        expect(prompt).toContain('Nunca mencione o histórico de cancelamentos');
+    });
+
+    it('STRICT with null context shows "primeira visita"', () => {
+        const prompt = buildPrompt({ behaviorPolicy: 'STRICT', behaviorContext: null });
+        expect(prompt).toContain('STRICT');
+        expect(prompt).toContain('primeira visita');
+    });
+
+    it('SMOOTH does not include cancellation history or no-show warning', () => {
+        const prompt = buildPrompt({
+            behaviorPolicy: 'SMOOTH',
+            behaviorContext: {
+                isRecurrent: true,
+                lastVisitAt: new Date('2026-04-10'),
+                daysSinceLastVisit: 6,
+                noShowRate: 0,
+                lifetimeValue: 500,
+                recentCancellations: [],
+            },
+        });
+        expect(prompt).not.toContain('Nunca mencione o histórico');
+        expect(prompt).not.toContain('confirmação explícita');
+    });
+});
+
+// ── Client context ───────────────────────────────────────────────────────────
+
+describe('PresenciaPromptBuilderService — client context', () => {
+    it('includes client name when provided', () => {
+        const prompt = buildPrompt({ clientName: 'Maria' });
+        expect(prompt).toContain('Nome do cliente: Maria');
+        expect(prompt).not.toContain('não confirmado');
+    });
+
+    it('instructs to ask name when clientName is null', () => {
+        const prompt = buildPrompt({ clientName: null });
+        expect(prompt).toContain('não confirmado');
+        expect(prompt).toContain('update_contact_name()');
+        expect(prompt).toContain('uma pergunta por vez');
+    });
+
+    it('handles name + request in same turn instruction', () => {
+        const prompt = buildPrompt({ clientName: null });
+        expect(prompt).toContain('extraia o primeiro nome');
+        expect(prompt).toContain('restante da mensagem normalmente no mesmo turno');
+    });
+
+    it('instructs to never mention system errors to client', () => {
+        const prompt = buildPrompt({ clientName: null });
+        expect(prompt).toContain('Nunca mencione erros de sistema');
+        expect(prompt).toContain('continue a conversa normalmente');
     });
 });
