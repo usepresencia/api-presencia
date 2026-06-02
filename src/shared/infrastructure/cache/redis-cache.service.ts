@@ -5,6 +5,7 @@ import { REDIS_CLIENT, REDIS_SUBSCRIBER } from './redis.constants';
 @Injectable()
 export class RedisCacheService {
     private readonly logger = new Logger(RedisCacheService.name);
+    private readonly subscriptions = new Map<string, (ch: string, msg: string) => void>();
 
     constructor(
         @Inject(REDIS_CLIENT) private readonly client: Redis,
@@ -35,25 +36,19 @@ export class RedisCacheService {
         return this.client.del(key);
     }
 
-    /**
-     * Set-if-not-exists atômico. Retorna true se inseriu (chave nova), false se já existia.
-     * Útil para dedupe de webhooks.
-     */
     async setNx(key: string, value: string, ttlSeconds: number): Promise<boolean> {
         const result = await this.client.set(key, value, 'EX', ttlSeconds, 'NX');
         return result === 'OK';
     }
 
-    /**
-     * INCR com TTL na primeira escrita. Usado para rate-limit sliding window simples.
-     */
     async incrWithTtl(key: string, ttlSeconds: number): Promise<number> {
-        const pipeline = this.client.multi();
-        pipeline.incr(key);
-        pipeline.expire(key, ttlSeconds, 'NX');
-        const results = await pipeline.exec();
-        const count = results?.[0]?.[1] as number | undefined;
-        return count ?? 0;
+        const lua = `
+            local count = redis.call('INCR', KEYS[1])
+            if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+            return count
+        `;
+        const result = await this.client.eval(lua, 1, key, String(ttlSeconds));
+        return result as number;
     }
 
     async publish(channel: string, message: string): Promise<void> {
@@ -61,15 +56,34 @@ export class RedisCacheService {
     }
 
     subscribe(channel: string, handler: (message: string) => void): void {
+        if (this.subscriptions.has(channel)) {
+            this.logger.warn(`[REDIS_CACHE] Already subscribed to channel ${channel} — ignoring`);
+            return;
+        }
+
+        const wrappedHandler = (ch: string, message: string) => {
+            if (ch === channel) handler(message);
+        };
+
+        this.subscriptions.set(channel, wrappedHandler);
+
         void this.subscriber.subscribe(channel, err => {
             if (err) {
                 this.logger.error(
                     `[REDIS_CACHE] Failed to subscribe to ${channel}: ${err.message}`,
                 );
+                this.subscriptions.delete(channel);
             }
         });
-        this.subscriber.on('message', (ch, message) => {
-            if (ch === channel) handler(message);
-        });
+
+        this.subscriber.on('message', wrappedHandler);
+    }
+
+    unsubscribe(channel: string): void {
+        const handler = this.subscriptions.get(channel);
+        if (!handler) return;
+        this.subscriber.removeListener('message', handler);
+        this.subscriptions.delete(channel);
+        void this.subscriber.unsubscribe(channel);
     }
 }
