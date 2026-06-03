@@ -1,0 +1,67 @@
+name: Project Automation
+
+on:
+    pull_request:
+        types: [opened, reopened, closed]
+    issues:
+        types: [opened, reopened, closed]
+
+permissions:
+    contents: read
+
+jobs:
+    track:
+        runs-on: ubuntu-latest
+        steps:
+            - name: Add item to project
+              id: add
+              uses: actions/add-to-project@v1.0.2
+              with:
+                  project-url: https://github.com/orgs/useagendaflow/projects/4
+                  github-token: ${{ secrets.PROJECT_TOKEN }}
+
+            - name: Set card status
+              env:
+                  GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+                  ITEM_ID: ${{ steps.add.outputs.itemId }}
+                  PROJECT_ID: ${{ steps.add.outputs.projectId }}
+              run: |
+                  if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+                    if [[ "${{ github.event.action }}" == "closed" && "${{ github.event.pull_request.merged }}" == "true" ]]; then
+                      OPTION_ID="616ee31c"
+                    elif [[ "${{ github.event.action }}" == "closed" ]]; then
+                      OPTION_ID="460f0919"
+                    else
+                      OPTION_ID="33b2e5e8"
+                    fi
+                  else
+                    OPTION_ID="460f0919"
+                  fi
+
+                  STATUS_FIELD_ID=$(gh api graphql -f query='
+                    query($id: ID!) {
+                      node(id: $id) {
+                        ... on ProjectV2 {
+                          fields(first: 20) {
+                            nodes {
+                              ... on ProjectV2SingleSelectField { id name }
+                            }
+                          }
+                        }
+                      }
+                    }' -f id="$PROJECT_ID" \
+                    --jq '.data.node.fields.nodes[] | select(.name == "Status") | .id')
+
+                  gh api graphql -f mutation='
+                    mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $optionId: String!) {
+                      updateProjectV2ItemFieldValue(input: {
+                        projectId: $projectId
+                        itemId: $itemId
+                        fieldId: $fieldId
+                        value: { singleSelectOptionId: $optionId }
+                      }) { projectV2Item { id } }
+                    }' \
+                    -f projectId="$PROJECT_ID" \
+                    -f itemId="$ITEM_ID" \
+                    -f fieldId="$STATUS_FIELD_ID" \
+                    -f optionId="$OPTION_ID"
