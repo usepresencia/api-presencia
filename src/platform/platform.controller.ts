@@ -66,6 +66,33 @@ export class PlatformController {
     }
 
     /**
+     * Lista os tenants (memberships ativas) de um usuário pelo Firebase UID.
+     * Consumido pelo ui-admin para suporte: shape compatível com ClientTenant.
+     */
+    @Get('users/:uid/tenants')
+    async getUserTenants(@Param('uid') uid: string) {
+        const user = await this.prisma.user.findUnique({ where: { firebaseUid: uid } });
+        if (!user) {
+            throw new NotFoundException(`Usuário ${uid} não encontrado`);
+        }
+
+        const memberships = await this.prisma.membership.findMany({
+            where: { userId: user.id, isActive: true },
+            include: { tenant: true },
+        });
+
+        return memberships.map(m => ({
+            tenantId: m.tenantId,
+            tenantName: m.tenant.name || (m.tenant.isSandbox ? 'Sandbox' : 'Sem Nome'),
+            tenantSlug: m.tenant.slug || (m.tenant.isSandbox ? 'sandbox' : null),
+            role: m.role,
+            isActive: m.isActive,
+            isSandbox: m.tenant.isSandbox,
+            joinedAt: m.joinedAt,
+        }));
+    }
+
+    /**
      * Concede um PlatformRole a um usuário Firebase.
      * Seta a custom claim no Firebase Auth e upsert em PlatformAccess.
      */
