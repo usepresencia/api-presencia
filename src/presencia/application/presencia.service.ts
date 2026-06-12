@@ -26,7 +26,7 @@ import { GuardPolicyService } from './guards/guard-policy.service';
 import { ContentGuardService } from './guards/content-guard.service';
 // import { GuardEventType } from '@/presencia/domain/guards/guard-event.enum'; // Unused
 import { ContentPostGuardService } from './guards/content-post-guard.service';
-import { getGuardRefusalMessage } from '../config/guard-messages';
+import { getGuardRefusalMessage, UNGROUNDED_FALLBACK_MESSAGE } from '../config/guard-messages';
 import type { PresenciaGuardPolicy } from '../domain/guard-policy.types';
 import { PresenciaWebSocketGateway } from '../presentation/websocket.gateway';
 import { PresenciaPoliciesService } from './presencia-policies.service';
@@ -42,10 +42,7 @@ import { EscalationOrchestratorService } from './escalation/escalation-orchestra
 import { RedisService } from '@/shared/infrastructure/cache/redis.service';
 import { TurnAccumulator } from './turn-accumulator';
 import { PostLLMGuard } from '../domain/guards/post-llm.guard';
-import {
-    FactualGroundingService,
-    UNGROUNDED_FALLBACK_MESSAGE,
-} from './guards/factual-grounding.service';
+import { FactualGroundingService } from './guards/factual-grounding.service';
 
 const MAX_TOOL_ITERATIONS = 5;
 const UNKNOWN_STREAK_THRESHOLD = 3;

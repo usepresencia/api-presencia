@@ -1,4 +1,5 @@
-import { FactualGroundingService, UNGROUNDED_FALLBACK_MESSAGE } from './factual-grounding.service';
+import { FactualGroundingService } from './factual-grounding.service';
+import { UNGROUNDED_FALLBACK_MESSAGE } from '@/presencia/config/guard-messages';
 
 describe('FactualGroundingService', () => {
     const service = new FactualGroundingService();
@@ -108,9 +109,20 @@ describe('FactualGroundingService', () => {
     });
 
     describe('UNGROUNDED_FALLBACK_MESSAGE', () => {
-        it('é uma mensagem honesta, sem promessa de supervisor (escalação não ocorreu)', () => {
-            expect(UNGROUNDED_FALLBACK_MESSAGE.length).toBeGreaterThan(20);
-            expect(UNGROUNDED_FALLBACK_MESSAGE.toLowerCase()).not.toContain('supervisor');
+        it('convida o cliente a reformular (contém "de novo" e termina ou contém "?")', () => {
+            const msg = UNGROUNDED_FALLBACK_MESSAGE.toLowerCase();
+            expect(msg).toContain('de novo');
+            expect(UNGROUNDED_FALLBACK_MESSAGE).toMatch(/\?/);
+        });
+
+        it('não promete supervisor nem colega nem chamada (escalação não ocorreu)', () => {
+            const msg = UNGROUNDED_FALLBACK_MESSAGE.toLowerCase();
+            expect(msg).not.toMatch(/supervisor|colega|chamar/);
+        });
+
+        it('não menciona erros de sistema', () => {
+            const msg = UNGROUNDED_FALLBACK_MESSAGE.toLowerCase();
+            expect(msg).not.toMatch(/sistema|erro/);
         });
     });
 });
