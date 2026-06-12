@@ -162,6 +162,60 @@ describe('FactualGroundingService', () => {
             const result = service.groundResponse(['14h'], ['{"dateTime":"2026-06-13T14:00:00"}']);
             expect(result.grounded).toBe(true);
         });
+
+        it('ancora "amanhã às 14" contra tool result UTC real (.toISOString)', () => {
+            const result = service.groundResponse(
+                ['amanhã às 14'],
+                ['{"dateTime":"2026-06-13T17:00:00.000Z"}'],
+                now,
+            );
+            expect(result.grounded).toBe(true);
+        });
+
+        it('NÃO ancora quando data e hora vêm de slots diferentes (match posicional)', () => {
+            const result = service.groundResponse(
+                ['amanhã às 14'],
+                ['{"a":"2026-06-13T09:00:00"}', '{"b":"2026-06-20T14:00:00"}'],
+                now,
+            );
+            expect(result.grounded).toBe(false);
+        });
+
+        it('NÃO ancora hora inválida (>23)', () => {
+            const result = service.groundResponse(
+                ['amanhã às 30'],
+                ['{"dateTime":"2026-06-13T09:30:00"}'],
+                now,
+            );
+            expect(result.grounded).toBe(false);
+        });
+
+        it('resolve "depois de amanhã" com offset +2', () => {
+            const result = service.groundResponse(
+                ['depois de amanhã às 9'],
+                ['{"dateTime":"2026-06-14T09:00:00"}'],
+                now,
+            );
+            expect(result.grounded).toBe(true);
+        });
+
+        it('atravessa borda de mês: "amanhã" em 30/06 → 01/07', () => {
+            const endOfMonth = new Date('2026-06-30T10:00:00');
+            const result = service.groundResponse(
+                ['amanhã às 10'],
+                ['{"dateTime":"2026-07-01T10:00:00"}'],
+                endOfMonth,
+            );
+            expect(result.grounded).toBe(true);
+        });
+
+        it('ancora claim simples "14h" contra serialização UTC (17:00Z)', () => {
+            const result = service.groundResponse(
+                ['14h'],
+                ['{"dateTime":"2026-06-13T17:00:00.000Z"}'],
+            );
+            expect(result.grounded).toBe(true);
+        });
     });
 
     describe('UNGROUNDED_FALLBACK_MESSAGE', () => {

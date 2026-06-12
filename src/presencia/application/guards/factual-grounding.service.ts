@@ -102,7 +102,7 @@ export class FactualGroundingService {
      * Normaliza uma claim para variantes equivalentes que podem aparecer no JSON dos tool results.
      *
      * Exemplos:
-     * - `14h`   → [`14h`, `14:00`, `14:`]
+     * - `14h`   → [`14h`, `14:00`, `14:`, `t17:`]  (t17: = UTC de SP+3, para .toISOString())
      * - `14h30` → [`14h30`, `14:30`]
      * - `r$ 120` → [`r$ 120`, `120`]
      *
@@ -117,6 +117,13 @@ export class FactualGroundingService {
             const [, h, m] = timeMatch;
             variants.add(`${h}:${m.padEnd(2, '0')}`);
             variants.add(`${h}:`); // prefixo para "14:00:00"
+
+            // Variante UTC: tool results serializam com .toISOString() (UTC).
+            // America/Sao_Paulo = UTC-3 (fixo, sem DST desde 2019), logo UTC = SP + 3.
+            // O prefixo 't' fica lowercase porque toolResultsText é lowercased.
+            const hNum = parseInt(h, 10);
+            const hUtc = (hNum + 3) % 24;
+            variants.add(`t${String(hUtc).padStart(2, '0')}:`);
         }
 
         // Preço "r$ 120" → "120" e "r$120"
@@ -140,21 +147,43 @@ export class FactualGroundingService {
     ];
 
     /**
-     * Resolve claims de data relativa para o dia ISO correspondente.
+     * Timezone de negócio. Brasil não tem DST desde 2019, então o offset é fixo.
+     * Quando houver timezone por tenant, este é o único ponto a parametrizar
+     * (junto com buildCurrentDateTimeSection no prompt builder).
+     */
+    private static readonly BUSINESS_TZ = 'America/Sao_Paulo';
+    private static readonly BUSINESS_UTC_OFFSET = '-03:00';
+
+    /** Data-calendário (YYYY-MM-DD) de um instante no timezone de negócio. */
+    private businessDateOf(instant: Date): string {
+        return new Intl.DateTimeFormat('en-CA', {
+            timeZone: FactualGroundingService.BUSINESS_TZ,
+        }).format(instant);
+    }
+
+    /** Soma dias a uma data-calendário YYYY-MM-DD (aritmética em UTC ao meio-dia, imune a borda de fuso). */
+    private addDays(dateIso: string, days: number): string {
+        const d = new Date(`${dateIso}T12:00:00Z`);
+        d.setUTCDate(d.getUTCDate() + days);
+        return d.toISOString().slice(0, 10);
+    }
+
+    /**
+     * Resolve claims de data relativa para fragmentos posicionais de busca.
      *
      * Suporta os mesmos formatos capturados pelos claimPatterns:
      * - "hoje às 15" / "amanhã às 14" / "depois de amanhã às 9"
      * - "terça às 9" / "segunda-feira às 10" (próxima ocorrência; hoje conta)
      *
-     * Usa a data local do servidor (mesma referência do prompt em
-     * buildCurrentDateTimeSection). Retorna null se a claim não é relativa.
+     * Retorna DOIS fragmentos posicionais (naive e UTC) para cobrir tanto
+     * serialização local ("2026-06-13T14:00:00") quanto UTC via .toISOString()
+     * ("2026-06-13T17:00:00.000Z" para 14h em America/Sao_Paulo).
+     *
+     * Retorna null se a claim não é relativa ou se a hora é inválida (> 23).
      *
      * @internal
      */
-    private resolveRelativeDateClaim(
-        claim: string,
-        now: Date,
-    ): { dateIso: string; hourFragment: string } | null {
+    private resolveRelativeDateClaim(claim: string, now: Date): { fragments: string[] } | null {
         const dayOffsetMatch = claim.match(
             /^(hoje|amanhã|depois de amanhã)\s+(?:às?\s+)?(\d{1,2})$/,
         );
@@ -162,8 +191,8 @@ export class FactualGroundingService {
             /^(segunda|terça|quarta|quinta|sexta|sábado|domingo)(?:-feira)?\s+(?:às?\s+)?(\d{1,2})$/,
         );
 
-        let targetDate: Date | null = null;
-        let hour: string | null = null;
+        let targetDateIso: string | null = null;
+        let hourStr: string | null = null;
 
         if (dayOffsetMatch) {
             const offsets: Record<string, number> = {
@@ -171,27 +200,39 @@ export class FactualGroundingService {
                 amanhã: 1,
                 'depois de amanhã': 2,
             };
-            targetDate = new Date(now);
-            targetDate.setDate(targetDate.getDate() + offsets[dayOffsetMatch[1]]);
-            hour = dayOffsetMatch[2];
+            const businessToday = this.businessDateOf(now);
+            targetDateIso = this.addDays(businessToday, offsets[dayOffsetMatch[1]]);
+            hourStr = dayOffsetMatch[2];
         } else if (weekdayMatch) {
             const targetDow = FactualGroundingService.WEEKDAYS_PT.indexOf(weekdayMatch[1]);
             if (targetDow === -1) return null;
-            const delta = (targetDow - now.getDay() + 7) % 7; // hoje conta como 0
-            targetDate = new Date(now);
-            targetDate.setDate(targetDate.getDate() + delta);
-            hour = weekdayMatch[2];
+            const businessToday = this.businessDateOf(now);
+            const businessDow = new Date(`${businessToday}T12:00:00Z`).getUTCDay();
+            const delta = (targetDow - businessDow + 7) % 7; // hoje conta como 0
+            targetDateIso = this.addDays(businessToday, delta);
+            hourStr = weekdayMatch[2];
         }
 
-        if (!targetDate || hour === null) return null;
+        if (!targetDateIso || hourStr === null) return null;
 
-        const y = targetDate.getFullYear();
-        const m = String(targetDate.getMonth() + 1).padStart(2, '0');
-        const d = String(targetDate.getDate()).padStart(2, '0');
-        return {
-            dateIso: `${y}-${m}-${d}`,
-            hourFragment: `${hour.padStart(2, '0')}:`,
-        };
+        const hourNum = parseInt(hourStr, 10);
+        // Rejeitar horas inválidas
+        if (hourNum > 23) return null;
+
+        const hh = String(hourNum).padStart(2, '0');
+
+        // Fragment A: serialização naive/local — "2026-06-13T14:00:00" → lowercased → "2026-06-13t14:..."
+        const fragA = `${targetDateIso}t${hh}:`;
+
+        // Fragment B: serialização UTC via .toISOString() — "2026-06-13T17:00:00.000Z" → lowercased → "2026-06-13t17:..."
+        const fragB = new Date(
+            `${targetDateIso}T${hh}:00:00${FactualGroundingService.BUSINESS_UTC_OFFSET}`,
+        )
+            .toISOString()
+            .slice(0, 14)
+            .toLowerCase();
+
+        return { fragments: [fragA, fragB] };
     }
 
     /**
@@ -231,14 +272,13 @@ export class FactualGroundingService {
             if (variants.some(v => toolResultsText.includes(v))) {
                 return false;
             }
-            // Datas relativas ("amanhã às 14", "terça às 9"): resolve para o dia
-            // ISO usando a data atual e exige data E hora no texto dos tool results.
+            // Datas relativas ("amanhã às 14", "terça às 9"): resolve para fragmentos
+            // posicionais YYYY-MM-DDTHH: nas duas representações (naive local e UTC
+            // com offset -03:00 de America/Sao_Paulo). Match positivo em qualquer
+            // um dos fragmentos ancora a claim.
             const relative = this.resolveRelativeDateClaim(claim, now);
             if (relative) {
-                return !(
-                    toolResultsText.includes(relative.dateIso) &&
-                    toolResultsText.includes(relative.hourFragment)
-                );
+                return !relative.fragments.some(f => toolResultsText.includes(f));
             }
             return true;
         });
