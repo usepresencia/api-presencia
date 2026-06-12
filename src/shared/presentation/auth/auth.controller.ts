@@ -13,12 +13,19 @@ import {
     BadRequestException,
     ForbiddenException,
 } from '@nestjs/common';
+import { IsString, MinLength } from 'class-validator';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from '@/shared/application/auth/auth.service';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
 import { CurrentUser } from '@/shared/infrastructure/auth/current-user.decorator';
 import type { SessionUser } from '@/shared/infrastructure/auth/auth-user.types';
 import type { Env } from '@/shared/config/env.schema';
+
+class SetupPasswordDto {
+    @IsString()
+    @MinLength(6, { message: 'A senha deve ter no mínimo 6 caracteres' })
+    password!: string;
+}
 
 @Controller('auth')
 export class AuthController {
@@ -77,6 +84,16 @@ export class AuthController {
             isSandbox: m.tenant.isSandbox,
             joinedAt: m.joinedAt,
         }));
+    }
+
+    /**
+     * Define a senha no primeiro login e retorna a sessão bootstrap.
+     * Requer Firebase Auth token no header Authorization.
+     */
+    @Post('setup-password')
+    @UseGuards(FirebaseAuthGuard)
+    async setupPassword(@CurrentUser() user: SessionUser, @Body() body: SetupPasswordDto) {
+        return this.auth.setupPassword(user, body.password);
     }
 
     /**

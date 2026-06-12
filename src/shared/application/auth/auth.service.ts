@@ -203,6 +203,19 @@ export class AuthService {
     }
 
     /**
+     * Define a senha do usuário via Admin SDK e retorna a sessão atualizada.
+     * Chamado pelo web-presencia no fluxo de primeiro login (setup de senha).
+     *
+     * Nota: `updateUser({ password })` revoga os refresh tokens existentes no
+     * Firebase; o idToken corrente permanece válido até expirar (~1h), e o
+     * web-presencia regrava os cookies com ele após esta chamada.
+     */
+    async setupPassword(user: SessionUser, password: string) {
+        await firebaseAuth().updateUser(user.firebaseUid, { password });
+        return this.createSession(user);
+    }
+
+    /**
      * Cria a sessão bootstrap com dados do usuário e tenants.
      *
      * Fluxo:
