@@ -7,6 +7,7 @@ import {
     Injectable,
     Logger,
     BadRequestException,
+    ForbiddenException,
     InternalServerErrorException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -209,9 +210,25 @@ export class AuthService {
      * Nota: `updateUser({ password })` revoga os refresh tokens existentes no
      * Firebase; o idToken corrente permanece válido até expirar (~1h), e o
      * web-presencia regrava os cookies com ele após esta chamada.
+     *
+     * Mapeamento de erros Firebase: auth/invalid-password → 400, auth/user-disabled → 403.
      */
     async setupPassword(user: SessionUser, password: string) {
-        await firebaseAuth().updateUser(user.firebaseUid, { password });
+        try {
+            await firebaseAuth().updateUser(user.firebaseUid, { password });
+        } catch (error: unknown) {
+            const code =
+                error instanceof Error && 'code' in error
+                    ? (error as { code: unknown }).code
+                    : undefined;
+            if (code === 'auth/invalid-password') {
+                throw new BadRequestException('Senha não atende à política de segurança');
+            }
+            if (code === 'auth/user-disabled') {
+                throw new ForbiddenException('Usuário desabilitado');
+            }
+            throw error;
+        }
         return this.createSession(user);
     }
 
