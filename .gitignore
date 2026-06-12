@@ -3,6 +3,7 @@
 /node_modules
 /build
 tsconfig.tsbuildinfo
+tsconfig.build.tsbuildinfo
 
 # Docs (gerado localmente, não versionado)
 /docs

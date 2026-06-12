@@ -17,6 +17,7 @@ import { ContactLinkerService } from '@/shared/application/contacts/contact-link
 import { FirestoreService } from '@/shared/infrastructure/firestore/firestore.service';
 import type { SessionUser } from '@/shared/infrastructure/auth/auth-user.types';
 import type { PlanCode } from '@prisma/client';
+import { platformRoleSchema } from './auth.schemas';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { TenantProvisionedEvent } from '@/shared/domain/events/tenant-provisioned.event';
 
@@ -166,6 +167,12 @@ export class AuthService {
             });
         }
 
+        // Resolve platform role: Postgres é a fonte de verdade, mas no primeiro acesso
+        // via claim o PlatformAccess ainda não existe — lê o custom claim como fallback.
+        const claimResult = platformRoleSchema.safeParse(decodedToken['platformRole']);
+        const resolvedPlatformRole =
+            user.platformAccess?.role ?? (claimResult.success ? claimResult.data : null);
+
         const authenticatedUser = {
             userId: user.id,
             firebaseUid: user.firebaseUid,
@@ -187,8 +194,8 @@ export class AuthService {
                 },
             })),
             activationCompleted: decodedToken['activationCompleted'] === true,
-            ...(user.platformAccess
-                ? { isPlatformUser: true as const, platformRole: user.platformAccess.role }
+            ...(resolvedPlatformRole
+                ? { isPlatformUser: true as const, platformRole: resolvedPlatformRole }
                 : { isPlatformUser: false as const }),
         };
 
