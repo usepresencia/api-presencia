@@ -108,6 +108,62 @@ describe('FactualGroundingService', () => {
         });
     });
 
+    describe('groundResponse — datas relativas', () => {
+        // 2026-06-12 é uma sexta-feira
+        const now = new Date('2026-06-12T10:00:00');
+
+        it('ancora "amanhã às 14" quando tool result tem o ISO de amanhã com 14h', () => {
+            const claims = service.extractClaims('Seu horário é amanhã às 14, confirmado?');
+            const result = service.groundResponse(
+                claims.filter(c => c.includes('amanhã')),
+                ['{"dateTime":"2026-06-13T14:00:00","service":"Corte"}'],
+                now,
+            );
+            expect(result.grounded).toBe(true);
+        });
+
+        it('NÃO ancora "amanhã às 14" quando tool result tem outra data', () => {
+            const result = service.groundResponse(
+                ['amanhã às 14'],
+                ['{"dateTime":"2026-06-20T14:00:00"}'],
+                now,
+            );
+            expect(result.grounded).toBe(false);
+        });
+
+        it('NÃO ancora "amanhã às 14" quando o horário difere', () => {
+            const result = service.groundResponse(
+                ['amanhã às 14'],
+                ['{"dateTime":"2026-06-13T09:00:00"}'],
+                now,
+            );
+            expect(result.grounded).toBe(false);
+        });
+
+        it('ancora dia da semana: "terça às 9" → próxima terça (2026-06-16) às 09h', () => {
+            const result = service.groundResponse(
+                ['terça às 9'],
+                ['{"dateTime":"2026-06-16T09:00:00"}'],
+                now,
+            );
+            expect(result.grounded).toBe(true);
+        });
+
+        it('ancora "hoje às 15" com a data de hoje', () => {
+            const result = service.groundResponse(
+                ['hoje às 15'],
+                ['{"dateTime":"2026-06-12T15:30:00"}'],
+                now,
+            );
+            expect(result.grounded).toBe(true);
+        });
+
+        it('mantém compatibilidade: claims simples ("14h") seguem funcionando sem now', () => {
+            const result = service.groundResponse(['14h'], ['{"dateTime":"2026-06-13T14:00:00"}']);
+            expect(result.grounded).toBe(true);
+        });
+    });
+
     describe('UNGROUNDED_FALLBACK_MESSAGE', () => {
         it('convida o cliente a reformular (contém "de novo" e termina ou contém "?")', () => {
             const msg = UNGROUNDED_FALLBACK_MESSAGE.toLowerCase();

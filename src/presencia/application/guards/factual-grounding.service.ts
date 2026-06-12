@@ -32,6 +32,14 @@ export interface GroundingResult {
  * const claims = service.extractClaims('Seu agendamento é amanhã às 14h.');
  * const result = service.groundResponse(claims, ['{"dateTime":"2026-04-16T14:00:00"}']);
  * // result.grounded === true (14h aparece no tool result)
+ *
+ * // Com datas relativas (now = 2026-06-12):
+ * const result2 = service.groundResponse(
+ *   ['amanhã às 14'],
+ *   ['{"dateTime":"2026-06-13T14:00:00"}'],
+ *   new Date('2026-06-12T10:00:00'),
+ * );
+ * // result2.grounded === true (2026-06-13 e 14: aparecem no tool result)
  * ```
  */
 @Injectable()
@@ -120,6 +128,72 @@ export class FactualGroundingService {
         return [...variants];
     }
 
+    /** Dias da semana em pt-BR no índice retornado por Date.getDay() (0 = domingo). */
+    private static readonly WEEKDAYS_PT = [
+        'domingo',
+        'segunda',
+        'terça',
+        'quarta',
+        'quinta',
+        'sexta',
+        'sábado',
+    ];
+
+    /**
+     * Resolve claims de data relativa para o dia ISO correspondente.
+     *
+     * Suporta os mesmos formatos capturados pelos claimPatterns:
+     * - "hoje às 15" / "amanhã às 14" / "depois de amanhã às 9"
+     * - "terça às 9" / "segunda-feira às 10" (próxima ocorrência; hoje conta)
+     *
+     * Usa a data local do servidor (mesma referência do prompt em
+     * buildCurrentDateTimeSection). Retorna null se a claim não é relativa.
+     *
+     * @internal
+     */
+    private resolveRelativeDateClaim(
+        claim: string,
+        now: Date,
+    ): { dateIso: string; hourFragment: string } | null {
+        const dayOffsetMatch = claim.match(
+            /^(hoje|amanhã|depois de amanhã)\s+(?:às?\s+)?(\d{1,2})$/,
+        );
+        const weekdayMatch = claim.match(
+            /^(segunda|terça|quarta|quinta|sexta|sábado|domingo)(?:-feira)?\s+(?:às?\s+)?(\d{1,2})$/,
+        );
+
+        let targetDate: Date | null = null;
+        let hour: string | null = null;
+
+        if (dayOffsetMatch) {
+            const offsets: Record<string, number> = {
+                hoje: 0,
+                amanhã: 1,
+                'depois de amanhã': 2,
+            };
+            targetDate = new Date(now);
+            targetDate.setDate(targetDate.getDate() + offsets[dayOffsetMatch[1]]);
+            hour = dayOffsetMatch[2];
+        } else if (weekdayMatch) {
+            const targetDow = FactualGroundingService.WEEKDAYS_PT.indexOf(weekdayMatch[1]);
+            if (targetDow === -1) return null;
+            const delta = (targetDow - now.getDay() + 7) % 7; // hoje conta como 0
+            targetDate = new Date(now);
+            targetDate.setDate(targetDate.getDate() + delta);
+            hour = weekdayMatch[2];
+        }
+
+        if (!targetDate || hour === null) return null;
+
+        const y = targetDate.getFullYear();
+        const m = String(targetDate.getMonth() + 1).padStart(2, '0');
+        const d = String(targetDate.getDate()).padStart(2, '0');
+        return {
+            dateIso: `${y}-${m}-${d}`,
+            hourFragment: `${hour.padStart(2, '0')}:`,
+        };
+    }
+
     /**
      * Verifica se as claims extraídas estão ancoradas nos tool results do turno.
      *
@@ -131,7 +205,11 @@ export class FactualGroundingService {
      * @param toolResults - Conteúdo dos tool results do turno (strings serializadas)
      * @returns GroundingResult indicando se está ancorado e quais claims falharam
      */
-    groundResponse(claims: string[], toolResults: string[]): GroundingResult {
+    groundResponse(
+        claims: string[],
+        toolResults: string[],
+        now: Date = new Date(),
+    ): GroundingResult {
         if (claims.length === 0) {
             // Sem claims detectadas → resposta genérica, nada para verificar
             return { grounded: true, ungroundedClaims: [] };
@@ -150,7 +228,19 @@ export class FactualGroundingService {
 
         const ungroundedClaims = claims.filter(claim => {
             const variants = this.normalizeClaimVariants(claim);
-            return !variants.some(v => toolResultsText.includes(v));
+            if (variants.some(v => toolResultsText.includes(v))) {
+                return false;
+            }
+            // Datas relativas ("amanhã às 14", "terça às 9"): resolve para o dia
+            // ISO usando a data atual e exige data E hora no texto dos tool results.
+            const relative = this.resolveRelativeDateClaim(claim, now);
+            if (relative) {
+                return !(
+                    toolResultsText.includes(relative.dateIso) &&
+                    toolResultsText.includes(relative.hourFragment)
+                );
+            }
+            return true;
         });
 
         if (ungroundedClaims.length > 0) {
