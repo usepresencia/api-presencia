@@ -11,6 +11,15 @@ export interface GroundingResult {
 }
 
 /**
+ * Resposta enviada ao cliente quando a saída do LLM contém claims sem respaldo
+ * de tool results e a escalação não ocorreu. Nunca promete supervisor (a
+ * escalação foi avaliada e recusada) — convida o cliente a reformular, o que
+ * gera um novo turno com chamadas de ferramenta reais.
+ */
+export const UNGROUNDED_FALLBACK_MESSAGE =
+    'Desculpe, não consegui confirmar essa informação agora. Pode me dizer de novo o que você precisa? Vou verificar direitinho pra te responder.';
+
+/**
  * FactualGroundingService
  *
  * Verifica se afirmações concretas presentes na resposta do LLM estão

@@ -1,4 +1,4 @@
-import { FactualGroundingService } from './factual-grounding.service';
+import { FactualGroundingService, UNGROUNDED_FALLBACK_MESSAGE } from './factual-grounding.service';
 
 describe('FactualGroundingService', () => {
     const service = new FactualGroundingService();
@@ -104,6 +104,13 @@ describe('FactualGroundingService', () => {
 
             const result = service.groundResponse(claims, toolResults);
             expect(result.grounded).toBe(true);
+        });
+    });
+
+    describe('UNGROUNDED_FALLBACK_MESSAGE', () => {
+        it('é uma mensagem honesta, sem promessa de supervisor (escalação não ocorreu)', () => {
+            expect(UNGROUNDED_FALLBACK_MESSAGE.length).toBeGreaterThan(20);
+            expect(UNGROUNDED_FALLBACK_MESSAGE.toLowerCase()).not.toContain('supervisor');
         });
     });
 });

@@ -42,7 +42,10 @@ import { EscalationOrchestratorService } from './escalation/escalation-orchestra
 import { RedisService } from '@/shared/infrastructure/cache/redis.service';
 import { TurnAccumulator } from './turn-accumulator';
 import { PostLLMGuard } from '../domain/guards/post-llm.guard';
-import { FactualGroundingService } from './guards/factual-grounding.service';
+import {
+    FactualGroundingService,
+    UNGROUNDED_FALLBACK_MESSAGE,
+} from './guards/factual-grounding.service';
 
 const MAX_TOOL_ITERATIONS = 5;
 const UNKNOWN_STREAK_THRESHOLD = 3;
@@ -660,6 +663,10 @@ export class PresenciaService {
                     if (groundingOutcome.escalated) {
                         return groundingOutcome.message ?? '';
                     }
+                    // Contrato de redatora: NUNCA enviar resposta com claims não-ancoradas.
+                    // Se a escalação foi recusada, responde com fallback honesto em vez de
+                    // vazar dado potencialmente inventado.
+                    return UNGROUNDED_FALLBACK_MESSAGE;
                 }
 
                 this.logger.debug(
