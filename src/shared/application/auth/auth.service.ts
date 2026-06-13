@@ -118,6 +118,49 @@ export class AuthService {
      * Firebase Identity Toolkit REST API.
      */
     async claimSession(customToken: string) {
+        const { idToken } = await this.exchangeCustomToken(customToken);
+        const decodedToken = await firebaseAuth().verifyIdToken(idToken);
+
+        await firebaseAuth().setCustomUserClaims(decodedToken.uid, { activationCompleted: true });
+
+        const authenticatedUser = await this.buildSessionUserFromPrisma(decodedToken);
+
+        return this.createSession(authenticatedUser);
+    }
+
+    /**
+     * Resgata um code de ativação de uso único e provisiona a sessão.
+     *
+     * O code é queimado atomicamente no Firestore (anti-replay). Em seguida
+     * mintamos um custom token fresh para o uid resolvido, trocamos por ID/refresh
+     * tokens via Identity Toolkit e retornamos a sessão acrescida dos tokens de auth
+     * — diferente de `claimSession`, que recebe o custom token pronto e não expõe tokens.
+     */
+    async claimSessionByCode(code: string) {
+        const redeemed = await this.firestore.redeemClaimCode(code);
+        if (!redeemed.ok) {
+            throw new BadRequestException('Code de ativação inválido, expirado ou já utilizado');
+        }
+
+        const customToken = await firebaseAuth().createCustomToken(redeemed.uid, {
+            activationCompleted: true,
+        });
+        const { idToken, refreshToken } = await this.exchangeCustomToken(customToken);
+        const decodedToken = await firebaseAuth().verifyIdToken(idToken);
+        await firebaseAuth().setCustomUserClaims(decodedToken.uid, { activationCompleted: true });
+
+        const authenticatedUser = await this.buildSessionUserFromPrisma(decodedToken);
+        const session = await this.createSession(authenticatedUser);
+        return { ...session, auth: { idToken, refreshToken } };
+    }
+
+    /**
+     * Troca um Firebase custom token por ID/refresh tokens via Identity Toolkit REST API.
+     * Custom tokens não podem ser verificados com `verifyIdToken()` diretamente.
+     */
+    private async exchangeCustomToken(
+        customToken: string,
+    ): Promise<{ idToken: string; refreshToken: string }> {
         const webApiKey = this.config.get<string>('FIREBASE_WEB_API_KEY');
         if (!webApiKey) {
             this.logger.error('[AuthService] FIREBASE_WEB_API_KEY não configurada');
@@ -133,17 +176,22 @@ export class AuthService {
 
         if (!res.ok) {
             const err = await res.json().catch(() => ({}));
-            this.logger.warn(
-                `[AuthService] claimSession: troca de token falhou: ${JSON.stringify(err)}`,
-            );
+            this.logger.warn(`[AuthService] troca de custom token falhou: ${JSON.stringify(err)}`);
             throw new BadRequestException('Custom token inválido ou expirado');
         }
 
-        const { idToken } = (await res.json()) as { idToken: string };
-        const decodedToken = await firebaseAuth().verifyIdToken(idToken);
+        return (await res.json()) as { idToken: string; refreshToken: string };
+    }
 
-        await firebaseAuth().setCustomUserClaims(decodedToken.uid, { activationCompleted: true });
-
+    /**
+     * Carrega (ou cria) o usuário Prisma a partir do token decodificado e monta o
+     * `SessionUser`, resolvendo o platform role (Postgres é a fonte de verdade, com
+     * fallback no custom claim para o primeiro acesso). Compartilhado por
+     * `claimSession` e `claimSessionByCode`.
+     */
+    private async buildSessionUserFromPrisma(
+        decodedToken: Awaited<ReturnType<ReturnType<typeof firebaseAuth>['verifyIdToken']>>,
+    ): Promise<SessionUser> {
         let user = await this.prisma.user.findUnique({
             where: { firebaseUid: decodedToken.uid },
             include: {
@@ -174,7 +222,7 @@ export class AuthService {
         const resolvedPlatformRole =
             user.platformAccess?.role ?? (claimResult.success ? claimResult.data : null);
 
-        const authenticatedUser = {
+        return {
             userId: user.id,
             firebaseUid: user.firebaseUid,
             email: user.email,
@@ -199,8 +247,6 @@ export class AuthService {
                 ? { isPlatformUser: true as const, platformRole: resolvedPlatformRole }
                 : { isPlatformUser: false as const }),
         };
-
-        return this.createSession(authenticatedUser);
     }
 
     /**
