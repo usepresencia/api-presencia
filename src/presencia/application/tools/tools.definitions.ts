@@ -145,9 +145,12 @@ export const PRESENCIA_TOOL_DEFINITIONS: ToolDefinition[] = [
         parameters: {
             type: 'object',
             properties: {
-                contactId: { type: 'string', description: 'Contact id' },
+                contactId: {
+                    type: 'string',
+                    description: 'Contact id. Omita para usar o cliente atual da conversa.',
+                },
             },
-            required: ['contactId'],
+            required: [],
         },
     },
     {
