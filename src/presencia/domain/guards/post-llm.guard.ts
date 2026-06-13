@@ -250,6 +250,14 @@ export class PostLLMGuard {
             if (pattern.test(response)) {
                 if (!toolResults || toolResults.length === 0) {
                     hallucinations.push(`Pattern "${pattern.source}" sem dados de ferramentas`);
+                } else {
+                    // Ponto cego conhecido: a frase implica acesso a dados e HÁ tool
+                    // results, mas não validamos se a afirmação veio deles (isso é
+                    // papel do FactualGroundingService para claims concretas).
+                    // Telemetria para medir incidência antes de decidir endurecer.
+                    this.logger.warn(
+                        `DATA_PHRASE_WITH_TOOLS: Pattern "${pattern.source}" com ${toolResults.length} tool result(s) no turno`,
+                    );
                 }
             }
         }
