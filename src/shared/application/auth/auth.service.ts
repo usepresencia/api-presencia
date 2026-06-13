@@ -121,7 +121,11 @@ export class AuthService {
         const { idToken } = await this.exchangeCustomToken(customToken);
         const decodedToken = await firebaseAuth().verifyIdToken(idToken);
 
-        await firebaseAuth().setCustomUserClaims(decodedToken.uid, { activationCompleted: true });
+        const existingClaims = (await firebaseAuth().getUser(decodedToken.uid)).customClaims ?? {};
+        await firebaseAuth().setCustomUserClaims(decodedToken.uid, {
+            ...existingClaims,
+            activationCompleted: true,
+        });
 
         const authenticatedUser = await this.buildSessionUserFromPrisma(decodedToken);
 
@@ -137,6 +141,8 @@ export class AuthService {
      * — diferente de `claimSession`, que recebe o custom token pronto e não expõe tokens.
      */
     async claimSessionByCode(code: string) {
+        // O code é queimado ANTES de mintar/provisionar de propósito (anti-replay);
+        // a recuperação em caso de falha posterior é o fluxo de reenvio de link.
         const redeemed = await this.firestore.redeemClaimCode(code);
         if (!redeemed.ok) {
             throw new BadRequestException('Code de ativação inválido, expirado ou já utilizado');
@@ -147,7 +153,11 @@ export class AuthService {
         });
         const { idToken, refreshToken } = await this.exchangeCustomToken(customToken);
         const decodedToken = await firebaseAuth().verifyIdToken(idToken);
-        await firebaseAuth().setCustomUserClaims(decodedToken.uid, { activationCompleted: true });
+        const existingClaims = (await firebaseAuth().getUser(decodedToken.uid)).customClaims ?? {};
+        await firebaseAuth().setCustomUserClaims(decodedToken.uid, {
+            ...existingClaims,
+            activationCompleted: true,
+        });
 
         const authenticatedUser = await this.buildSessionUserFromPrisma(decodedToken);
         const session = await this.createSession(authenticatedUser);

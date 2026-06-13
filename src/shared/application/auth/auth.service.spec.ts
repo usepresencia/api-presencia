@@ -105,10 +105,14 @@ describe('AuthService.claimSessionByCode', () => {
         const createCustomToken = vi.fn().mockResolvedValue('custom-fresh');
         const verifyIdToken = vi.fn().mockResolvedValue({ uid: 'fb-1', activationCompleted: true });
         const setCustomUserClaims = vi.fn().mockResolvedValue(undefined);
+        const getUser = vi
+            .fn()
+            .mockResolvedValue({ customClaims: { platformRole: 'INTERNAL_ADMIN' } });
         vi.mocked(firebaseAuth).mockReturnValue({
             createCustomToken,
             verifyIdToken,
             setCustomUserClaims,
+            getUser,
         } as never);
 
         global.fetch = vi.fn().mockResolvedValue({
@@ -148,6 +152,10 @@ describe('AuthService.claimSessionByCode', () => {
 
         expect(firestore.redeemClaimCode).toHaveBeenCalledWith('CODE1');
         expect(createCustomToken).toHaveBeenCalledWith('fb-1', { activationCompleted: true });
+        expect(setCustomUserClaims).toHaveBeenCalledWith('fb-1', {
+            platformRole: 'INTERNAL_ADMIN',
+            activationCompleted: true,
+        });
         expect(result.auth).toEqual({ idToken: 'id-1', refreshToken: 'refresh-1' });
     });
 
