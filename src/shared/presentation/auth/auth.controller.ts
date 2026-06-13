@@ -13,7 +13,7 @@ import {
     BadRequestException,
     ForbiddenException,
 } from '@nestjs/common';
-import { IsString, MinLength } from 'class-validator';
+import { IsString, MinLength, IsNotEmpty } from 'class-validator';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from '@/shared/application/auth/auth.service';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
@@ -25,6 +25,12 @@ class SetupPasswordDto {
     @IsString()
     @MinLength(6, { message: 'A senha deve ter no mínimo 6 caracteres' })
     password!: string;
+}
+
+class RedeemClaimCodeDto {
+    @IsString()
+    @IsNotEmpty()
+    code!: string;
 }
 
 @Controller('auth')
@@ -122,5 +128,30 @@ export class AuthController {
             throw new BadRequestException('Token is required');
         }
         return this.auth.claimSession(tokenToClaim);
+    }
+
+    /**
+     * Resgata um code de ativação de uso único (gerado pelo billing) e retorna
+     * a sessão bootstrap + tokens Firebase. Substitui o /auth/claim baseado em
+     * custom token: o code é queimado atomicamente, impedindo replay.
+     * Requer o header X-Internal-Secret (mesma regra do /auth/claim).
+     */
+    @Post('claim/redeem')
+    async redeemClaim(
+        @Body() body: RedeemClaimCodeDto,
+        @Headers('x-internal-secret') secret: string | undefined,
+    ) {
+        const configuredSecret = this.config.get<string>('CLAIM_SESSION_SECRET');
+        const env = this.config.get<string>('NODE_ENV');
+
+        if (configuredSecret) {
+            if (!secret || secret !== configuredSecret) {
+                throw new ForbiddenException('Acesso não autorizado');
+            }
+        } else if (env !== 'development') {
+            throw new ForbiddenException('Endpoint desabilitado: configure CLAIM_SESSION_SECRET');
+        }
+
+        return this.auth.claimSessionByCode(body.code);
     }
 }
