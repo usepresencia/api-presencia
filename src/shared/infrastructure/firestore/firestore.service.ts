@@ -76,10 +76,15 @@ export class FirestoreService {
             const data = doc.data() as { uid: string; expiresAt: string; usedAt: string | null };
 
             if (data.usedAt) return { ok: false, reason: 'already_used' } as const;
-            if (new Date(data.expiresAt).getTime() < Date.now()) {
+            // Fail-closed: expiresAt ausente ou não-parseável é tratado como expirado.
+            const expiresAtMs = new Date(data.expiresAt).getTime();
+            if (!Number.isFinite(expiresAtMs) || expiresAtMs < Date.now()) {
                 return { ok: false, reason: 'expired' } as const;
             }
 
+            // Esta escrita também é a âncora de conflito da transação: o read-set
+            // sobre `ref` é o que garante o uso único sob concorrência (o perdedor
+            // de uma corrida re-executa, lê usedAt já setado e cai em already_used).
             t.update(ref, { usedAt: new Date().toISOString() });
             return { ok: true, uid: data.uid } as const;
         });

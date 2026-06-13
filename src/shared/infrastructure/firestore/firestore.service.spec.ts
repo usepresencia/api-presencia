@@ -66,4 +66,17 @@ describe('FirestoreService.redeemClaimCode', () => {
         expect(result).toEqual({ ok: false, reason: 'expired' });
         expect(update).not.toHaveBeenCalled();
     });
+
+    it('rejeita (fail-closed) quando expiresAt está ausente ou malformado', async () => {
+        for (const bad of [undefined, '', 'not-a-date']) {
+            const { db, update } = makeDb({
+                exists: true,
+                data: () => ({ uid: 'u1', expiresAt: bad, usedAt: null }),
+            });
+            vi.mocked(firebaseFirestore).mockReturnValue(db as never);
+            const result = await new FirestoreService().redeemClaimCode('CODE1');
+            expect(result).toEqual({ ok: false, reason: 'expired' });
+            expect(update).not.toHaveBeenCalled();
+        }
+    });
 });
