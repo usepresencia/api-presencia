@@ -182,6 +182,12 @@ export class ClaudeProvider implements IConversationalAiProvider {
      * prefixo cacheável reaproveitado nas iterações do loop de tools (reads a ~0,1x
      * do custo de input). Uma string única é repassada sem caching. A sintaxe
      * `cache_control` é específica da Anthropic e fica encapsulada aqui.
+     *
+     * Nota: o caching só ocorre se o prefixo (tools + segmento estável) atingir o
+     * mínimo do modelo — Haiku 4.5 exige 4096 tokens. Tenants com `businessContext`
+     * muito curto podem ficar abaixo do piso e silenciosamente não cachear (paga-se
+     * o write premium sem leitura). O log de `cache_read`/`cache_write` em `chat()`
+     * permite detectar isso; um gate por estimativa de tokens fica como follow-up.
      */
     private toClaudeSystem(
         systemPrompt: string | SystemSegment[],
