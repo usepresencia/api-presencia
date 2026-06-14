@@ -179,6 +179,39 @@ export class PresenciaPoliciesService {
     }
 
     /**
+     * Garante que o tenant tenha uma política de Presencia.
+     *
+     * Idempotente e aditivo: se já existir, não faz nada; caso contrário, cria com os
+     * valores padrão. Chamado no provisionamento do tenant (espelha o AssistantProfile
+     * default). Trata corrida de provisionamentos concorrentes (unique em `tenantId`).
+     *
+     * @param tenantId - ID do tenant
+     */
+    async ensureDefault(tenantId: string): Promise<void> {
+        const existing = await this.prisma.tenantPresenciaPolicy.findUnique({
+            where: { tenantId },
+            select: { id: true },
+        });
+        if (existing) {
+            return;
+        }
+
+        try {
+            await this.create(tenantId);
+            this.logger.log(
+                `${PolicyEventType.POLICY_LOADED}: Política default criada para tenant ${tenantId}`,
+            );
+        } catch (err) {
+            // Corrida: outro provisionamento criou a política simultaneamente.
+            const isUniqueViolation =
+                err instanceof Error && 'code' in err && (err as { code: string }).code === 'P2002';
+            if (!isUniqueViolation) {
+                throw err;
+            }
+        }
+    }
+
+    /**
      * Atualiza o business context (descrição do que empresa faz)
      *
      * @param tenantId - ID do tenant
