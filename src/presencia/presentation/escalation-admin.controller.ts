@@ -3,7 +3,7 @@ import { TenantId } from '@/shared/infrastructure/auth/tenant-id.decorator';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
 import { TenantIsolationGuard } from '@/shared/infrastructure/auth/tenant-isolation.guard';
 import { TenantEntitlementGuard } from '@/shared/infrastructure/auth/tenant-entitlement.guard';
-import { ProfessionalGuard } from '@/shared/infrastructure/auth/professional.guard';
+import { ReceptionRoleGuard } from '@/shared/infrastructure/auth/reception-role.guard';
 import { EscalationAdminService } from '../application/escalation-admin.service';
 import {
     ListEscalationsQueryDto,
@@ -35,7 +35,7 @@ import {
  * ```
  */
 @Controller('admin/presencia/escalations')
-@UseGuards(FirebaseAuthGuard, TenantIsolationGuard, TenantEntitlementGuard, ProfessionalGuard)
+@UseGuards(FirebaseAuthGuard, TenantIsolationGuard, TenantEntitlementGuard, ReceptionRoleGuard)
 export class EscalationAdminController {
     private readonly logger = new Logger(EscalationAdminController.name);
 
