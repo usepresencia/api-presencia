@@ -156,11 +156,37 @@ describe('PresenciaPromptBuilderService — structure', () => {
         expect(prompt).toContain('Recepcionista cordial com 5 anos');
     });
 
-    it('contains current date/time section before tenant_config', () => {
+    it('coloca a data/hora no sufixo volátil (depois do tenant_config) para não invalidar o cache', () => {
+        // A data/hora muda por minuto; mantê-la fora do prefixo estável é o que torna
+        // o caching efetivo. Por isso agora ela aparece DEPOIS do bloco do tenant.
         const dateIdx = prompt.indexOf('# DATA E HORA ATUAL');
-        const tenantIdx = prompt.lastIndexOf('<tenant_config trust="low">');
+        const tenantEndIdx = prompt.lastIndexOf('</tenant_config>');
         expect(dateIdx).toBeGreaterThan(-1);
-        expect(dateIdx).toBeLessThan(tenantIdx);
+        expect(dateIdx).toBeGreaterThan(tenantEndIdx);
+    });
+});
+
+describe('PresenciaPromptBuilderService — segmentos de caching', () => {
+    let segments: ReturnType<PresenciaPromptBuilderService['buildSystemSegments']>;
+
+    beforeAll(() => {
+        segments = new PresenciaPromptBuilderService().buildSystemSegments(MINIMAL_INPUT);
+    });
+
+    it('retorna um prefixo estável cacheável como primeiro segmento', () => {
+        expect(segments.length).toBeGreaterThanOrEqual(1);
+        expect(segments[0]?.cacheable).toBe(true);
+    });
+
+    it('mantém a data/hora (volátil) FORA do segmento estável', () => {
+        expect(segments[0]?.text).not.toContain('# DATA E HORA ATUAL');
+        const dynamic = segments.find(s => !s.cacheable);
+        expect(dynamic?.text).toContain('# DATA E HORA ATUAL');
+    });
+
+    it('mantém segurança e tenant_config (estáveis) no segmento cacheável', () => {
+        expect(segments[0]?.text).toContain('# SEGURANÇA');
+        expect(segments[0]?.text).toContain('<tenant_config trust="low">');
     });
 });
 

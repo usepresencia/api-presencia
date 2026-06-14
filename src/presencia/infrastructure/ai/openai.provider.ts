@@ -6,6 +6,7 @@ import type {
     ChatMessage,
     ChatOptions,
     ChatResponse,
+    SystemSegment,
 } from '../../domain/conversational-ai.provider';
 import type { ToolCall, ToolDefinition } from '../../domain/tools.types';
 
@@ -56,7 +57,10 @@ export class OpenAIProvider implements IConversationalAiProvider {
         );
 
         if (options.systemPrompt && messages[0]?.role !== 'system') {
-            messages.unshift({ role: 'system', content: options.systemPrompt });
+            const systemText = this.flattenSystem(options.systemPrompt);
+            if (systemText) {
+                messages.unshift({ role: 'system', content: systemText });
+            }
         }
 
         const body: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming = {
@@ -112,6 +116,18 @@ export class OpenAIProvider implements IConversationalAiProvider {
                 : undefined;
 
         return { content, toolCalls };
+    }
+
+    /**
+     * Achata o system agnóstico para texto. A OpenAI faz prompt caching implícito
+     * (automático sobre prefixos repetidos), então não há marcação a aplicar — basta
+     * concatenar os segmentos preservando a ordem estável→volátil, e o cache do
+     * provedor reaproveita o prefixo estável.
+     */
+    private flattenSystem(systemPrompt: string | SystemSegment[]): string {
+        return typeof systemPrompt === 'string'
+            ? systemPrompt
+            : systemPrompt.map(s => s.text).join('\n\n');
     }
 
     private toOpenAITools(tools: ToolDefinition[]): OpenAI.Chat.Completions.ChatCompletionTool[] {
