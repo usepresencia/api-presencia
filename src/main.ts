@@ -7,9 +7,13 @@ import { json } from 'express';
 import type { Request } from 'express';
 import { AppModule } from '@/app.module';
 import { GlobalExceptionFilter } from '@/shared/presentation/filters/http-exception.filter';
+import { resolveLogLevels } from '@/shared/infrastructure/logging/log-levels';
 
 async function bootstrap() {
-    const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+    const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+        rawBody: true,
+        logger: resolveLogLevels(process.env.NODE_ENV),
+    });
     app.use(
         json({
             verify: (req: Request, _res, buf: Buffer) => {
