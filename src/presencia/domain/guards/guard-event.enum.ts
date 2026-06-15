@@ -242,6 +242,24 @@ export enum GuardEventType {
      * Ação: Usar resultado de fallback ao invés de escalar
      */
     TOOL_FALLBACK = '[TOOL_FALLBACK]',
+
+    /**
+     * Evento: Requisição HTTP completada com sucesso (observabilidade de tempo)
+     *
+     * Quando: O handler concluiu sem erro
+     * Nível: LOG
+     * Info: método, rota, duração
+     */
+    REQUEST_COMPLETED = '[REQUEST_COMPLETED]',
+
+    /**
+     * Evento: Requisição HTTP falhou
+     *
+     * Quando: O handler lançou erro
+     * Nível: ERROR
+     * Info: método, rota, duração, mensagem de erro
+     */
+    REQUEST_FAILED = '[REQUEST_FAILED]',
 }
 
 /**
@@ -280,4 +298,6 @@ export const GUARD_EVENT_SEVERITY = {
     [GuardEventType.TOOL_FAILURE]: 'ERROR',
     [GuardEventType.TOOL_EXECUTE]: 'DEBUG',
     [GuardEventType.TOOL_FALLBACK]: 'WARN',
+    [GuardEventType.REQUEST_COMPLETED]: 'LOG',
+    [GuardEventType.REQUEST_FAILED]: 'ERROR',
 } as const;

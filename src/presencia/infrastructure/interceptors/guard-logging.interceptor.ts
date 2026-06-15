@@ -74,14 +74,14 @@ export class GuardLoggingInterceptor implements NestInterceptor {
                 // Sucesso: registrar tempo de execução
                 const duration = Date.now() - startTime;
                 validatingLogger.log(
-                    `${GuardEventType.TOOL_SUCCESS}: Requisição completada em ${duration}ms (${method} ${url})`,
+                    `${GuardEventType.REQUEST_COMPLETED}: Requisição completada em ${duration}ms (${method} ${url})`,
                 );
             }),
             catchError(error => {
                 // Erro: registrar com contexto
                 const duration = Date.now() - startTime;
                 validatingLogger.error(
-                    `${GuardEventType.TOOL_FAILURE}: Erro após ${duration}ms (${method} ${url}): ${error.message}`,
+                    `${GuardEventType.REQUEST_FAILED}: Erro após ${duration}ms (${method} ${url}): ${error.message}`,
                 );
                 throw error;
             }),

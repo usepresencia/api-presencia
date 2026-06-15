@@ -1,8 +1,9 @@
 import { Controller, Get, Put, Body, UseGuards, Logger } from '@nestjs/common';
 import { TenantId } from '@/shared/infrastructure/auth/tenant-id.decorator';
+import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
 import { TenantIsolationGuard } from '@/shared/infrastructure/auth/tenant-isolation.guard';
 import { TenantEntitlementGuard } from '@/shared/infrastructure/auth/tenant-entitlement.guard';
-import { ProfessionalGuard } from '@/shared/infrastructure/auth/professional.guard';
+import { AdminRoleGuard } from '@/shared/infrastructure/auth/admin-role.guard';
 import { CurrentUser } from '@/shared/infrastructure/auth/current-user.decorator';
 import { PresenciaPoliciesService } from '../application/presencia-policies.service';
 import {
@@ -36,7 +37,7 @@ import {
  * ```
  */
 @Controller('admin/presencia/policies')
-@UseGuards(TenantIsolationGuard, TenantEntitlementGuard, ProfessionalGuard)
+@UseGuards(FirebaseAuthGuard, TenantIsolationGuard, TenantEntitlementGuard, AdminRoleGuard)
 export class PolicyAdminController {
     private readonly logger = new Logger(PolicyAdminController.name);
 
