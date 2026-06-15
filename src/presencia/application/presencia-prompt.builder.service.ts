@@ -4,6 +4,7 @@ import { PromptEventType } from '../domain/guards/prompt-event.enum';
 import type { PersonalityProfile } from '../config/personality.types';
 import type { Intent } from '../domain/intent-strategy';
 import type { BehaviorPolicy } from '../domain/behavior.types';
+import type { SystemSegment } from '../domain/conversational-ai.provider';
 
 export type FlowStatus = 'ACTIVE' | 'EXPIRED_OR_UNAVAILABLE' | null;
 
@@ -37,46 +38,42 @@ export interface PromptBuilderInput {
 export class PresenciaPromptBuilderService {
     private readonly logger = new Logger(PresenciaPromptBuilderService.name);
 
-    buildSystemPrompt(input: PromptBuilderInput): string {
+    /**
+     * Monta o system prompt em dois segmentos para caching agnóstico a provider:
+     *
+     * - **Estável (cacheável):** segurança, restrição de fatos, identidade, bloco do
+     *   tenant (persona/políticas) e blocos fixos de formatação. Mesmo conteúdo entre
+     *   requests do mesmo tenant → forma o prefixo cacheável (junto com as tools, que
+     *   renderizam antes do system).
+     * - **Volátil:** data/hora, contexto do cliente, política de comportamento,
+     *   estratégia consultiva e estado de fluxo. Muda por turno → fica fora do prefixo.
+     *
+     * Isolar o conteúdo de alta frequência (data/hora muda por minuto) do prefixo é o
+     * que torna o caching efetivo em QUALQUER provedor — explícito (Anthropic marca o
+     * segmento cacheável) ou implícito (Together/vLLM aproveitam o prefixo idêntico).
+     *
+     * Nota: `intentMode`/`toneAdjustment` ficam no bloco do tenant (estável) por
+     * pertencerem ao `<tenant_config trust="low">`; trocar de intenção invalida o
+     * prefixo — aceitável, pois o invalidador dominante (data/hora) foi removido.
+     */
+    buildSystemSegments(input: PromptBuilderInput): SystemSegment[] {
         this.logger.debug(
             `${PromptEventType.PROMPT_GENERATED}: Building system prompt for tenant "${input.tenantName}" (intent=${input.intent}, behavior=${input.behaviorPolicy})`,
         );
 
         try {
-            // ── Imutável: system instructions (topo — alta confiança) ──────────
-            const systemSections = [
+            const stableSections = [
                 this.buildSecurityHardeningSection(),
                 this.buildFactualConstraintsSection(),
                 this.buildIdentitySection(input),
-                this.buildCurrentDateTimeSection(),
-            ];
-
-            // ── Low-trust: conteúdo controlado pelo tenant ────────────────────
-            // Agrupado dentro de <tenant_config trust="low"> para sinalizar ao LLM
-            // que este bloco é dado do cliente, não instrução de sistema.
-            // O closing tag é declarado inválido na seção de segurança acima.
-            const tenantSections = [
-                // Grupo A — Políticas de negócio
-                this.buildBusinessContextSection(input.policy.businessContext),
-                this.buildOperationalConstraintsSection(input.policy.operational),
-                this.buildContentPoliciesSection(input.policy.content),
-                this.buildEscalationGuidelinesSection(input.supervisorName),
-
-                // Grupo B — Perfil do assistente (personalidade)
-                this.buildPersonaSection(input.profile),
-                this.buildPrinciplesSection(input.profile),
-                this.buildSalesAndLinguisticSection(input.profile),
-                this.buildIntentModeSection(input.profile, input.intent),
-                this.buildToneAdjustmentSection(input.profile, input.intent),
+                this.buildTenantBlock(input),
+                this.buildLanguageAndToneSection(input.profile),
+                this.buildMultiMessageProtocolSection(),
+                this.buildToolResultsFormattingSection(),
             ].filter(s => s.length > 0);
 
-            const tenantBlock =
-                tenantSections.length > 0
-                    ? `<tenant_config trust="low">\n\n${tenantSections.join('\n\n')}\n\n</tenant_config>`
-                    : '';
-
-            // ── Per-turn state e blocos fixos (sistema) ───────────────────────
-            const fixedSections = [
+            const dynamicSections = [
+                this.buildCurrentDateTimeSection(),
                 this.buildClientContextSection(input.clientName),
                 this.buildBehaviorPolicySection(input.behaviorPolicy, input.behaviorContext),
                 this.buildConsultiveToolStrategySection(input.intent),
@@ -85,18 +82,20 @@ export class PresenciaPromptBuilderService {
                     input.flowStatus,
                     input.flowContextPreviousFlow,
                 ),
-                this.buildLanguageAndToneSection(input.profile),
-                this.buildMultiMessageProtocolSection(),
-                this.buildToolResultsFormattingSection(),
+            ].filter(s => s.length > 0);
+
+            const segments: SystemSegment[] = [
+                { text: stableSections.join('\n\n'), cacheable: true },
             ];
+            const dynamicText = dynamicSections.join('\n\n');
+            if (dynamicText.length > 0) {
+                segments.push({ text: dynamicText });
+            }
 
-            const allSections = [...systemSections, tenantBlock, ...fixedSections];
-
-            const prompt = allSections.filter(s => s.length > 0).join('\n\n');
             this.logger.debug(
-                `${PromptEventType.PROMPT_GENERATED}: System prompt generated (${prompt.length} chars)`,
+                `${PromptEventType.PROMPT_GENERATED}: System prompt generated (${segments.reduce((n, s) => n + s.text.length, 0)} chars, ${segments.length} segmentos)`,
             );
-            return prompt;
+            return segments;
         } catch (error) {
             this.logger.error(
                 `${PromptEventType.PROMPT_GENERATION_ERROR}: Failed to build system prompt: ${
@@ -105,6 +104,42 @@ export class PresenciaPromptBuilderService {
             );
             throw error;
         }
+    }
+
+    /**
+     * Versão concatenada (compat). Junta os segmentos numa única string, mantendo a
+     * ordem estável→volátil.
+     */
+    buildSystemPrompt(input: PromptBuilderInput): string {
+        return this.buildSystemSegments(input)
+            .map(s => s.text)
+            .join('\n\n');
+    }
+
+    /**
+     * Bloco `<tenant_config trust="low">` com as seções controladas pelo tenant.
+     * Agrupado para sinalizar ao LLM que é dado do cliente, não instrução de sistema
+     * (o closing tag é declarado inválido na seção de segurança).
+     */
+    private buildTenantBlock(input: PromptBuilderInput): string {
+        const tenantSections = [
+            // Grupo A — Políticas de negócio
+            this.buildBusinessContextSection(input.policy.businessContext),
+            this.buildOperationalConstraintsSection(input.policy.operational),
+            this.buildContentPoliciesSection(input.policy.content),
+            this.buildEscalationGuidelinesSection(input.supervisorName),
+
+            // Grupo B — Perfil do assistente (personalidade)
+            this.buildPersonaSection(input.profile),
+            this.buildPrinciplesSection(input.profile),
+            this.buildSalesAndLinguisticSection(input.profile),
+            this.buildIntentModeSection(input.profile, input.intent),
+            this.buildToneAdjustmentSection(input.profile, input.intent),
+        ].filter(s => s.length > 0);
+
+        return tenantSections.length > 0
+            ? `<tenant_config trust="low">\n\n${tenantSections.join('\n\n')}\n\n</tenant_config>`
+            : '';
     }
 
     // ========================================================================
