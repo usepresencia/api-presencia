@@ -85,9 +85,6 @@ async function createPresenciaPolicy(
             // Política de conteúdo padrão
             content: {
                 create: {
-                    canTalkAboutPricing: true,
-                    canTalkAboutPromo: true,
-                    canTalkAboutAvailability: true,
                     forbiddenTopics: [],
                 },
             },

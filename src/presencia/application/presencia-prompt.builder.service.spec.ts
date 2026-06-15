@@ -27,9 +27,6 @@ const MOCK_POLICY: TenantPolicyWithRelations = {
     content: {
         id: 'ct-1',
         policyId: 'pol-1',
-        canTalkAboutPricing: true,
-        canTalkAboutPromo: false,
-        canTalkAboutAvailability: true,
         forbiddenTopics: ['política', 'religião'],
     },
     escalation: {

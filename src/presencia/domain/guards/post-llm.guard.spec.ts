@@ -20,22 +20,8 @@ describe('PostLLMGuard', () => {
             expect(result.issues).toContain('ai_reveal');
         });
 
-        it('detecta violação de preço quando policy proíbe', async () => {
-            const policy = {
-                canTalkAboutPricing: false,
-                forbiddenTopics: [],
-            };
-            const result = await guard.validateResponse(
-                'O serviço custa R$ 100',
-                [],
-                policy as any,
-            );
-            expect(result.issues).toContain('pricing_violation');
-        });
-
         it('detecta tópicos proibidos', async () => {
             const policy = {
-                canTalkAboutPricing: true,
                 forbiddenTopics: ['legal'],
             };
             const result = await guard.validateResponse(

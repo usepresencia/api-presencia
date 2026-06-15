@@ -50,3 +50,34 @@ describe('PresenciaPoliciesService.ensureDefault', () => {
         await expect(service.ensureDefault('t1')).rejects.toThrow('db indisponível');
     });
 });
+
+describe('PresenciaPoliciesService.get (reidratação do cache)', () => {
+    it('converte createdAt/updatedAt do cache (string JSON) de volta para Date', async () => {
+        const cachedFromRedis = {
+            id: 'pol-1',
+            tenantId: 't1',
+            createdAt: '2026-06-14T20:00:00.000Z',
+            updatedAt: '2026-06-14T21:00:00.000Z',
+            operational: { id: 'op-1', updatedAt: '2026-06-14T21:00:00.000Z' },
+            content: { id: 'ct-1', updatedAt: '2026-06-14T21:00:00.000Z' },
+            escalation: null,
+        };
+        const findUnique = vi.fn();
+        const prisma = {
+            tenantPresenciaPolicy: { findUnique },
+        } as unknown as PrismaService;
+        const redis = {
+            getJson: vi.fn().mockResolvedValue(cachedFromRedis),
+            setJson: vi.fn(),
+        } as unknown as RedisService;
+        const service = new PresenciaPoliciesService(prisma, redis);
+
+        const policy = await service.get('t1');
+
+        expect(policy.updatedAt).toBeInstanceOf(Date);
+        expect(policy.updatedAt.toISOString()).toBe('2026-06-14T21:00:00.000Z');
+        expect(policy.operational?.updatedAt).toBeInstanceOf(Date);
+        // Não busca o banco em cache hit.
+        expect(findUnique).not.toHaveBeenCalled();
+    });
+});

@@ -84,9 +84,6 @@ export class PolicyAdminController {
                 : (null as any),
             content: policy.content
                 ? {
-                      canTalkAboutPricing: policy.content.canTalkAboutPricing,
-                      canTalkAboutPromo: policy.content.canTalkAboutPromo,
-                      canTalkAboutAvailability: policy.content.canTalkAboutAvailability,
                       forbiddenTopics: policy.content.forbiddenTopics || [],
                   }
                 : (null as any),
@@ -97,6 +94,7 @@ export class PolicyAdminController {
                       offTopicThreshold: policy.escalation.offTopicThreshold,
                       toolErrorThreshold: policy.escalation.toolErrorThreshold,
                       frustratedHighThreshold: policy.escalation.frustratedHighThreshold,
+                      dataNotFoundThreshold: policy.escalation.dataNotFoundThreshold,
                   }
                 : (null as any),
             updatedAt: policy.updatedAt.toISOString(),
