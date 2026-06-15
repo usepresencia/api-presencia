@@ -61,16 +61,6 @@ export enum GuardEventType {
     AI_REVEAL_DETECTED = '[AI_REVEAL_DETECTED]',
 
     /**
-     * Evento: Violação de política de preço
-     *
-     * Quando: Resposta menciona preço mas policy proíbe (canTalkAboutPricing=false)
-     * Exemplo: Response contém "R$ 150" quando policy diz "false"
-     * Nível: WARN
-     * Ação: Sanitizar removendo menção a preços
-     */
-    PRICING_POLICY_VIOLATION = '[PRICING_POLICY_VIOLATION]',
-
-    /**
      * Evento: Tópico proibido detectado
      *
      * Quando: Resposta menciona tópico que está em forbiddenTopics
@@ -243,6 +233,10 @@ export enum GuardEventType {
      */
     TOOL_FALLBACK = '[TOOL_FALLBACK]',
 
+    // ============================================================================
+    // GUARD LOGGING INTERCEPTOR (nível de requisição)
+    // ============================================================================
+
     /**
      * Evento: Requisição HTTP completada com sucesso (observabilidade de tempo)
      *
@@ -279,7 +273,6 @@ export const GUARD_EVENT_SEVERITY = {
     [GuardEventType.PROMPT_INJECTION_DETECTED]: 'WARN',
     [GuardEventType.MESSAGE_VALIDATED]: 'DEBUG',
     [GuardEventType.AI_REVEAL_DETECTED]: 'WARN',
-    [GuardEventType.PRICING_POLICY_VIOLATION]: 'WARN',
     [GuardEventType.FORBIDDEN_TOPIC_DETECTED]: 'WARN',
     [GuardEventType.HALLUCINATION_DETECTED]: 'WARN',
     [GuardEventType.RESPONSE_SANITIZED]: 'WARN',

@@ -100,15 +100,7 @@ export class FallbackStrategiesService {
                 return await this.fallbackMaxReschedulesReached(args, context);
             }
 
-            // Strategy 7: Pricing question (policy doesn't allow)
-            if (
-                (toolName === 'get_service_details' || toolName === 'list_services') &&
-                context.policy?.content?.canTalkAboutPricing === false
-            ) {
-                return this.fallbackPricingQuestion(args, context);
-            }
-
-            // Strategy 8: Data not found
+            // Strategy 7: Data not found
             if (
                 errorCode === 'NOT_FOUND' ||
                 errorCode === 'DATA_NOT_FOUND' ||
@@ -332,24 +324,7 @@ export class FallbackStrategiesService {
     }
 
     /**
-     * Fallback 7: Pricing question when not allowed
-     * Oferece estimativa genérica
-     */
-    private fallbackPricingQuestion(_args: any, _context: any): any {
-        this.logger.debug(`[FALLBACK_PRICING_QUESTION]: Offering generic estimate`);
-
-        return {
-            status: 'fallback_pricing_question',
-            message:
-                'Os preços podem variar conforme o serviço e profissional. ' +
-                'Recomendo que você confira diretamente com a recepção, ' +
-                'ou escolha um profissional e serviço para agendar!',
-            actionRequired: false,
-        };
-    }
-
-    /**
-     * Fallback 8: Data not found
+     * Fallback 7: Data not found
      * Mensagem honesta + alternativa
      */
     private fallbackDataNotFound(toolName: string, _args: any, _context: any): any {

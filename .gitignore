@@ -65,3 +65,5 @@ scripts/
 /.cursor
 /.vscode
 /.claude
+# Local Prisma test DB artifact
+prisma/test.db

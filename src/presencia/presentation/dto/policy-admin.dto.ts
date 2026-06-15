@@ -21,9 +21,6 @@ export class GetPoliciesResponseDto {
     };
 
     content: {
-        canTalkAboutPricing: boolean;
-        canTalkAboutPromo: boolean;
-        canTalkAboutAvailability: boolean;
         forbiddenTopics: string[];
     };
 
@@ -33,6 +30,7 @@ export class GetPoliciesResponseDto {
         offTopicThreshold: number;
         toolErrorThreshold: number;
         frustratedHighThreshold: number;
+        dataNotFoundThreshold: number;
     };
 
     updatedAt: string;
@@ -123,18 +121,6 @@ export class UpdateEscalationPolicyDto {
 }
 
 export class UpdateContentPolicyDto {
-    @IsOptional()
-    @IsBoolean()
-    canTalkAboutPricing?: boolean;
-
-    @IsOptional()
-    @IsBoolean()
-    canTalkAboutPromo?: boolean;
-
-    @IsOptional()
-    @IsBoolean()
-    canTalkAboutAvailability?: boolean;
-
     @IsOptional()
     @IsArray()
     @IsString({ each: true })

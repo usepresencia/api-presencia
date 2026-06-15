@@ -73,7 +73,11 @@ export class PresenciaPoliciesService {
             this.logger.debug(
                 `${PolicyEventType.POLICY_CACHE_HIT}: Cache hit para tenant ${tenantId}`,
             );
-            return cached;
+            // JSON não preserva tipos Date: o round-trip do cache serializa
+            // createdAt/updatedAt como string. Reidratamos para honrar o tipo
+            // TenantPolicyWithRelations e evitar erros em consumidores que
+            // chamam métodos de Date (ex.: updatedAt.toISOString()).
+            return PresenciaPoliciesService.reviveDates(cached);
         }
 
         this.logger.debug(
@@ -104,6 +108,33 @@ export class PresenciaPoliciesService {
         this.logger.debug(
             `${PolicyEventType.POLICY_LOADED}: Política carregada e cacheada para tenant ${tenantId} (TTL=${POLICY_CACHE_TTL_SECONDS}s)`,
         );
+        return policy;
+    }
+
+    /**
+     * Reidrata os campos Date de uma política vinda do cache (JSON), onde
+     * createdAt/updatedAt foram serializados como string. Aplica à política e
+     * às sub-políticas (operational/content/escalation) quando presentes.
+     */
+    private static reviveDates(policy: TenantPolicyWithRelations): TenantPolicyWithRelations {
+        const reviveEntity = <T extends { createdAt?: unknown; updatedAt?: unknown }>(
+            entity: T | null | undefined,
+        ): void => {
+            if (!entity) {
+                return;
+            }
+            if (entity.createdAt) {
+                entity.createdAt = new Date(entity.createdAt as string) as T['createdAt'];
+            }
+            if (entity.updatedAt) {
+                entity.updatedAt = new Date(entity.updatedAt as string) as T['updatedAt'];
+            }
+        };
+
+        reviveEntity(policy);
+        reviveEntity(policy.operational);
+        reviveEntity(policy.content);
+        reviveEntity(policy.escalation);
         return policy;
     }
 
@@ -149,9 +180,6 @@ export class PresenciaPoliciesService {
                 },
                 content: {
                     create: {
-                        canTalkAboutPricing: true,
-                        canTalkAboutPromo: true,
-                        canTalkAboutAvailability: true,
                         forbiddenTopics: [],
                     },
                 },
@@ -176,6 +204,39 @@ export class PresenciaPoliciesService {
         await this.redis.setJson(`policy:${tenantId}`, policy, POLICY_CACHE_TTL_SECONDS);
 
         return policy;
+    }
+
+    /**
+     * Garante que o tenant tenha uma política de Presencia.
+     *
+     * Idempotente e aditivo: se já existir, não faz nada; caso contrário, cria com os
+     * valores padrão. Chamado no provisionamento do tenant (espelha o AssistantProfile
+     * default). Trata corrida de provisionamentos concorrentes (unique em `tenantId`).
+     *
+     * @param tenantId - ID do tenant
+     */
+    async ensureDefault(tenantId: string): Promise<void> {
+        const existing = await this.prisma.tenantPresenciaPolicy.findUnique({
+            where: { tenantId },
+            select: { id: true },
+        });
+        if (existing) {
+            return;
+        }
+
+        try {
+            await this.create(tenantId);
+            this.logger.log(
+                `${PolicyEventType.POLICY_LOADED}: Política default criada para tenant ${tenantId}`,
+            );
+        } catch (err) {
+            // Corrida: outro provisionamento criou a política simultaneamente.
+            const isUniqueViolation =
+                err instanceof Error && 'code' in err && (err as { code: string }).code === 'P2002';
+            if (!isUniqueViolation) {
+                throw err;
+            }
+        }
     }
 
     /**
@@ -313,7 +374,6 @@ export class PresenciaPoliciesService {
      * @example
      * ```typescript
      * await service.updateContentPolicy('tenant-123', {
-     *   canTalkAboutPricing: false,
      *   forbiddenTopics: ['política', 'religião']
      * });
      * ```

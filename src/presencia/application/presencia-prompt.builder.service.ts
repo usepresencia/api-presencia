@@ -192,22 +192,6 @@ Use este contexto para entender o que a empresa oferece e como ajudar clientes d
 
         const lines = [`# POLÍTICAS DE CONTEÚDO`];
 
-        lines.push(
-            content.canTalkAboutPricing
-                ? `- Você PODE falar sobre preços e custos`
-                : `- Você NÃO PODE falar sobre preços ou custos. Redirecionar para supervisor.`,
-        );
-        lines.push(
-            content.canTalkAboutPromo
-                ? `- Você PODE mencionar promoções`
-                : `- Você NÃO PODE mencionar promoções`,
-        );
-        lines.push(
-            content.canTalkAboutAvailability
-                ? `- Você PODE falar sobre disponibilidade`
-                : `- Você NÃO PODE falar sobre disponibilidade`,
-        );
-
         if (content.forbiddenTopics && content.forbiddenTopics.length > 0) {
             lines.push(`- Tópicos PROIBIDOS: ${content.forbiddenTopics.join(', ')}`);
             lines.push(

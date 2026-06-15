@@ -740,15 +740,7 @@ model TenantOperationalPolicy {
 
 /**
  * TenantContentPolicy
- * Restrições de conteúdo: define o que Presencia pode ou não falar.
- * Exemplo: alguns tenants não querem que Presencia fale sobre preços.
- * @example
- * ```
- * {
- * canTalkAboutPricing: false,  // Redireciona para supervisor
- * forbiddenTopics: ["política", "religião"]
- * }
- * ```
+ * Restrições de conteúdo: tópicos que Presencia não deve abordar.
  */
 model TenantContentPolicy {
   /// Identificador único
@@ -756,15 +748,6 @@ model TenantContentPolicy {
   /// Referência à política pai (1:1)
   policyId String @unique
 
-  /// Presencia pode mencionar preços e custos?
-  /// @default true
-  canTalkAboutPricing      Boolean  @default(true)
-  /// Presencia pode mencionar promoções?
-  /// @default true
-  canTalkAboutPromo        Boolean  @default(true)
-  /// Presencia pode falar sobre disponibilidade de profissionais?
-  /// @default true
-  canTalkAboutAvailability Boolean  @default(true)
   /// Array de tópicos proibidos (ex: ["política", "religião"])
   /// @default []
   forbiddenTopics          String[] @default([])
