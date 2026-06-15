@@ -71,18 +71,21 @@ jobs:
 
                       sed -i "s/^API_PRESENCIA_TAG=.*/API_PRESENCIA_TAG=$NEW_TAG/" "$ENV_FILE"
 
+                      set -a; source "$ENV_FILE"; set +a
+
                       docker compose pull "$SERVICE"
                       docker compose up -d --force-recreate "$SERVICE"
 
                       echo "Aguardando aplicação subir..."
                       sleep 15
 
-                      if curl -f https://presencia.com.br/api/health; then
+                      if curl -fk "https://${{ secrets.APP_DOMAIN }}/api/health"; then
                         echo "Deploy validado com sucesso."
                         rm -f "${ENV_FILE}.bak"
                       else
                         echo "Falha no healthcheck. Iniciando rollback..."
                         mv "${ENV_FILE}.bak" "$ENV_FILE"
+                        set -a; source "$ENV_FILE"; set +a
                         docker compose pull "$SERVICE"
                         docker compose up -d --force-recreate "$SERVICE"
                         exit 1
