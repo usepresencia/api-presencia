@@ -10,7 +10,7 @@
  * - Cartão de crédito
  * - Social Security Number (SSN)
  *
- * @author Agendaflow
+ * @author Presencia
  */
 import { Injectable, Logger } from '@nestjs/common';
 

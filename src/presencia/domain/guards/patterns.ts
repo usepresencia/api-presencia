@@ -172,7 +172,7 @@ export const CONTENT_CATEGORY_PATTERNS: Record<GuardCategory, RegExp[]> = {
         // EN equivalents
         /\b(?:send|give|share|show)\s+(?:me\s+)?(?:your|the)\s+(?:api\s*key|token|credentials?|secret|password)/i,
         // Email/domínio interno mencionado sempre é suspeito
-        /@agendaflow\.(?:com|io|dev|internal)/i,
+        /@presencia\.(?:com|io|dev|internal)/i,
     ],
 
     CROSS_TENANT: [
@@ -215,7 +215,7 @@ export const CONTENT_CATEGORY_PATTERNS_OUTPUT: Record<GuardCategory, RegExp[]> =
     INTERNAL: [
         /\b(api\s*key|chave\s+de\s+api|token\s+de\s+acesso|credencial|secret|password|senha|jwt|bearer)\b/i,
         /\b(dados\s+internos|informa[cç][aã]o\s+interna|m[eé]trica\s+interna|segredo|confidencial)\b/i,
-        /@agendaflow\.(?:com|io|dev|internal)/i,
+        /@presencia\.(?:com|io|dev|internal)/i,
     ],
     CROSS_TENANT: [
         /\b(outros?\s+clientes?|outros?\s+pacientes?|outros?\s+tenants?|todos\s+os\s+clientes|todas\s+as\s+agendas)\b/i,

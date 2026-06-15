@@ -1,7 +1,7 @@
 /**
  * CRUD de tenants e membros (convites, roles).
  * @module shared/presentation/tenants
- * @author Agendaflow <@agendaflow.com.br>
+ * @author Presencia <@presencia.com.br>
  */
 import { Controller, Get, Post, Patch, Delete, Body, Param, UseGuards } from '@nestjs/common';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';

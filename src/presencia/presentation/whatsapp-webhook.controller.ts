@@ -1,7 +1,7 @@
 /**
  * Webhook da Meta para WhatsApp: verificação (GET) e recebimento de mensagens (POST).
  * @module presencia/presentation
- * @author Agendaflow <@agendaflow.com.br>
+ * @author Presencia <@presencia.com.br>
  */
 import {
     Body,

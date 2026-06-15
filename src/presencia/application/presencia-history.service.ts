@@ -8,7 +8,7 @@
  *
  * Separa a lógica de histórico do fluxo principal de processamento.
  *
- * @author Agendaflow
+ * @author Presencia
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { TextRedactionService } from './helpers/text-redaction.service';

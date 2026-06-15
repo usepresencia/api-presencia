@@ -9,7 +9,7 @@
  *
  * Evita duplicação de estrutura de eventos em múltiplos lugares.
  *
- * @author Agendaflow
+ * @author Presencia
  */
 import { Injectable, Logger } from '@nestjs/common';
 import type { EscalationReason, EscalationPriority } from '../../domain/presencia-escalation.event';

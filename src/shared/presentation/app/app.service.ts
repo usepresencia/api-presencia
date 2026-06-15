@@ -1,7 +1,7 @@
 /**
  * Health check e informações da API (versão, ambiente).
  * @module shared/presentation/app
- * @author Agendaflow <@agendaflow.com.br>
+ * @author Presencia <@presencia.com.br>
  */
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -23,7 +23,7 @@ export class AppService {
 
         return {
             status: 'ok',
-            service: 'agendaflow-api',
+            service: 'presencia-api',
             timestamp: new Date().toISOString(),
             version: packageJson.version || '1.0.0',
             environment: this.config.get<string>('NODE_ENV') ?? 'development',

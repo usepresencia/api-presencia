@@ -93,7 +93,7 @@ async function main() {
         data: {
             firebaseUid: 'GMWbs28tGsR7KAfIOBWhk5ZAlHq1',
             name: 'Dev Owner',
-            email: 'suporte@agendaflow.com.br',
+            email: 'suporte@presencia.com.br',
             avatarUrl: null,
             phone: '+5545999990000',
             isFounder: true,
@@ -102,8 +102,8 @@ async function main() {
 
     const tenant = await prisma.tenant.create({
         data: {
-            name: 'AgendaFlow Demo Toledo',
-            slug: 'agendaflow-demo-toledo',
+            name: 'Presencia Demo Toledo',
+            slug: 'presencia-demo-toledo',
             ownerUserId: owner.id,
         },
     });
@@ -176,7 +176,7 @@ async function main() {
         data: {
             firebaseUid: 'firebase_uid_client_dev',
             name: 'Cliente Demo',
-            email: 'cliente@dev.agendaflow.com',
+            email: 'cliente@dev.presencia.com',
             avatarUrl: null,
             phone: '+5545999991111',
             isFounder: false,
@@ -213,7 +213,7 @@ async function main() {
         {
             firebaseUid: '9fxrCQltMpeUk40UyBnnlLVnw2l2',
             userName: 'Joana Doe',
-            email: 'joana@dev.agendaflow.com',
+            email: 'joana@dev.presencia.com',
             phone: '+5545999992222',
             displayName: 'Joana Doe',
             roleTitle: 'Designer de unhas',
@@ -243,7 +243,7 @@ async function main() {
         {
             firebaseUid: 'firebase_uid_prof_alice',
             userName: 'Alice Doe',
-            email: 'alice@dev.agendaflow.com',
+            email: 'alice@dev.presencia.com',
             phone: '+5545999993333',
             displayName: 'Alice Doe',
             roleTitle: 'Cabeleireira',
@@ -274,7 +274,7 @@ async function main() {
         {
             firebaseUid: 'firebase_uid_prof_sophia',
             userName: 'Sophia Smith',
-            email: 'sophia@dev.agendaflow.com',
+            email: 'sophia@dev.presencia.com',
             phone: '+5545999994444',
             displayName: 'Sophia Smith',
             roleTitle: 'Maquiadora',

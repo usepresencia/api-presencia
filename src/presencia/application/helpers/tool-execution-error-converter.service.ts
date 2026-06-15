@@ -8,7 +8,7 @@
  *
  * Centraliza a lógica de tratamento de erros de tools.
  *
- * @author Agendaflow
+ * @author Presencia
  */
 import { Injectable, Logger } from '@nestjs/common';
 

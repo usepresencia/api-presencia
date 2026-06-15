@@ -1,5 +1,5 @@
 {
-    "name": "agendaflow-api",
+    "name": "presencia-api",
     "version": "0.0.5",
     "devDependencies": {
         "@commitlint/cli": "^20.1.0",

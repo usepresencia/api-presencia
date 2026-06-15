@@ -1,7 +1,7 @@
 /**
  * Orquestração do Presencia: mensagens, intenções, ferramentas e políticas de comportamento.
  * @module presencia/application
- * @author Agendaflow <@agendaflow.com.br>
+ * @author Presencia <@presencia.com.br>
  */
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { IConversationalAiProvider } from '../domain/conversational-ai.provider';

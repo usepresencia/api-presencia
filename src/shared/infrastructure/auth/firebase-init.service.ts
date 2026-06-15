@@ -26,7 +26,7 @@ function normalizePrivateKeyPem(raw: string): string {
 /**
  * Inicializa o Firebase Admin ao subir o AuthModule usando config validado (Zod).
  * @module shared/infrastructure/auth
- * @author Agendaflow <@agendaflow.com.br>
+ * @author Presencia <@presencia.com.br>
  */
 @Injectable()
 export class FirebaseInitService implements OnModuleInit {

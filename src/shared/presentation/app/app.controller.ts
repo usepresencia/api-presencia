@@ -1,7 +1,7 @@
 /**
  * Health check da API.
  * @module shared/presentation/app
- * @author Agendaflow <@agendaflow.com.br>
+ * @author Presencia <@presencia.com.br>
  */
 import { Controller, Get } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';

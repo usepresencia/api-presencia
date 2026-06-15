@@ -9,7 +9,7 @@
     "excludeProtected": false,
     "readme": "none",
     "plugin": [],
-    "name": "AgendaFlow API",
+    "name": "Presencia API",
     "includeVersion": true,
     "categorizeByGroup": true,
     "categoryOrder": ["Domain", "Application", "Infrastructure", "Shared", "*"],

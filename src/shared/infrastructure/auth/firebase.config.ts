@@ -11,7 +11,7 @@ export interface FirebaseCredential {
  * Inicializa o Firebase Admin com as credenciais fornecidas.
  * Chamado pelo AuthModule com config validado (Env). Não usa process.env.
  * @module shared/infrastructure/auth
- * @author Agendaflow <@agendaflow.com.br>
+ * @author Presencia <@presencia.com.br>
  */
 export function initializeFirebase(credential: FirebaseCredential, logger?: Logger): typeof admin {
     if (!admin.apps.length) {

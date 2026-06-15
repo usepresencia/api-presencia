@@ -42,8 +42,8 @@ jobs:
                       DATABASE_URL=${{ secrets.DATABASE_URL }}
                   push: true
                   tags: |
-                      ghcr.io/${{ github.repository_owner }}/api-agendaflow:latest
-                      ghcr.io/${{ github.repository_owner }}/api-agendaflow:${{ github.event.workflow_run.head_sha }}
+                      ghcr.io/${{ github.repository_owner }}/api-presencia:latest
+                      ghcr.io/${{ github.repository_owner }}/api-presencia:${{ github.event.workflow_run.head_sha }}
 
             - name: Deploy on OVHcloud
               uses: appleboy/ssh-action@v1.2.0
@@ -54,11 +54,11 @@ jobs:
                   script: |
                       set -e
 
-                      cd /srv/stack
+                      cd /srv/presencia/
 
                       NEW_TAG="${{ github.event.workflow_run.head_sha }}"
-                      SERVICE="api-agendaflow"
-                      ENV_FILE=".env"
+                      SERVICE="api-presencia"
+                      ENV_FILE=".env.api-presencia"
 
                       echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 

@@ -5,7 +5,7 @@
  * Conecta usando REDIS_URL do ambiente e expõe a instância tipada.
  *
  * @module shared/infrastructure/cache
- * @author Agendaflow
+ * @author Presencia
  */
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
