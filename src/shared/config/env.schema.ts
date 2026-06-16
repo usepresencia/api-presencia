@@ -4,7 +4,7 @@ import { z } from 'zod';
  * Schema Zod das variáveis de ambiente da API.
  * Validação no bootstrap garante falha rápida se algo obrigatório faltar.
  * @module shared/config
- * @author Agendaflow <@agendaflow.com.br>
+ * @author Presencia <@presencia.com.br>
  */
 
 export const envSchema = z.object({

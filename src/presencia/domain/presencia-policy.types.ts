@@ -1,7 +1,7 @@
 /**
  * Tipos centralizados para política de Presencia de Tenant.
  * @module presencia/domain
- * @author Agendaflow <@agendaflow.com.br>
+ * @author Presencia <@presencia.com.br>
  */
 import type { Prisma } from '@prisma/client';
 

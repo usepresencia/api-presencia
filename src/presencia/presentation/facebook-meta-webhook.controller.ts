@@ -78,7 +78,7 @@ export class FacebookMetaWebhookController {
 
         const confirmationCode = await this.complianceService.processDataDeletion(user_id);
 
-        const baseUrl = this.config.get<string>('APP_URL') ?? 'https://api.agendaflow.com.br';
+        const baseUrl = this.config.get<string>('APP_URL') ?? 'https://api.presencia.com.br';
         const statusUrl = `${baseUrl}/api/v1/webhook/facebook/deletion-status?code=${confirmationCode}`;
 
         return { url: statusUrl, confirmation_code: confirmationCode };

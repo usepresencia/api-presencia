@@ -10,7 +10,7 @@
  * 4. Retornar resultado com flag + mensagem padrão
  *
  * @module presencia/application/escalation
- * @author Agendaflow
+ * @author Presencia
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';

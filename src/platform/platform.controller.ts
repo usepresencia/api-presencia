@@ -1,7 +1,7 @@
 /**
  * Rotas de plataforma (suporte): listagem de tenants para usuários de suporte/plataforma.
  * @module platform/presentation
- * @author Agendaflow <@agendaflow.com.br>
+ * @author Presencia <@presencia.com.br>
  */
 import {
     Controller,

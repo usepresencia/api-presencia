@@ -1,7 +1,7 @@
 /**
  * Rotas de autenticação: session, me, refresh.
  * @module shared/presentation/auth
- * @author Agendaflow <@agendaflow.com.br>
+ * @author Presencia <@presencia.com.br>
  */
 import {
     Controller,

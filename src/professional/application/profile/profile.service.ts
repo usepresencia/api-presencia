@@ -1,7 +1,7 @@
 /**
  * Perfil do profissional: leitura/atualização de GET/PATCH/POST /professional/me.
  * @module professional/application/profile
- * @author Agendaflow <@agendaflow.com.br>
+ * @author Presencia <@presencia.com.br>
  */
 import { Inject, Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import type { IProfessionalRepository } from '@/shared/model/repositories/professional.repository.interface';

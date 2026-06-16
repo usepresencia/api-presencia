@@ -1,7 +1,7 @@
 /**
  * Autenticação e sessão: verificação de token Firebase, login, refresh, bootstrap.
  * @module shared/application/auth
- * @author Agendaflow <@agendaflow.com.br>
+ * @author Presencia <@presencia.com.br>
  */
 import {
     Injectable,

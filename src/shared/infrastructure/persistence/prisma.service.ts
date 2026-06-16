@@ -1,7 +1,7 @@
 /**
  * Serviço Prisma (cliente de BD) com pool PostgreSQL e config validado.
  * @module shared/infrastructure/persistence
- * @author Agendaflow <@agendaflow.com.br>
+ * @author Presencia <@presencia.com.br>
  */
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';

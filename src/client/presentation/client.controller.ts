@@ -1,7 +1,7 @@
 /**
  * Rotas do app cliente: profissionais, agendamentos, favoritos, notificações, reviews.
  * @module client/presentation
- * @author Agendaflow <@agendaflow.com.br>
+ * @author Presencia <@presencia.com.br>
  */
 import {
     BadRequestException,

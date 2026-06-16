@@ -14,7 +14,7 @@
  * this.logger.error('[FAIL]: ...', serializeError(err));
  * ```
  *
- * @author Agendaflow
+ * @author Presencia
  */
 
 const MAX_MESSAGE_LENGTH = 500;

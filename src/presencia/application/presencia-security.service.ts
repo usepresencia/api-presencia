@@ -11,7 +11,7 @@
  * - PatternMatchingService: detecção de padrões de risco
  * - TextRedactionService: proteção de PII
  *
- * @author Agendaflow
+ * @author Presencia
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { PatternMatchingService } from './helpers/pattern-matching.service';
