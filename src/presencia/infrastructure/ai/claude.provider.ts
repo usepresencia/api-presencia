@@ -6,6 +6,7 @@ import type {
     ChatMessage,
     ChatOptions,
     ChatResponse,
+    SystemSegment,
 } from '../../domain/conversational-ai.provider';
 import type { ToolCall, ToolDefinition } from '../../domain/tools.types';
 
@@ -34,7 +35,7 @@ export class ClaudeProvider implements IConversationalAiProvider {
      */
     async chat(options: ChatOptions): Promise<ChatResponse> {
         // Extrair system prompt das mensagens ou usar o fornecido
-        let systemPrompt = options.systemPrompt ?? '';
+        let systemPrompt: string | SystemSegment[] = options.systemPrompt ?? '';
         const messagesWithoutSystem = options.messages.filter(m => m.role !== 'system');
 
         if (
@@ -56,7 +57,7 @@ export class ClaudeProvider implements IConversationalAiProvider {
         };
 
         if (systemPrompt) {
-            body.system = systemPrompt;
+            body.system = this.toClaudeSystem(systemPrompt);
         }
 
         if (options.tools?.length) {
@@ -72,6 +73,13 @@ export class ClaudeProvider implements IConversationalAiProvider {
             );
             throw new InternalServerErrorException('Serviço de IA temporariamente indisponível');
         }
+
+        // Observabilidade do prompt caching: confirma cache hits em produção.
+        // cache_read > 0 nas iterações do loop indica que o prefixo está sendo reaproveitado.
+        const usage = response.usage;
+        this.logger.debug(
+            `[ClaudeProvider] tokens input=${usage.input_tokens} cache_write=${usage.cache_creation_input_tokens ?? 0} cache_read=${usage.cache_read_input_tokens ?? 0} output=${usage.output_tokens}`,
+        );
 
         // Extrair content e tool calls da resposta
         let content = '';
@@ -164,6 +172,34 @@ export class ClaudeProvider implements IConversationalAiProvider {
         }
 
         return claudeMessages;
+    }
+
+    /**
+     * Traduz o system agnóstico para o formato Anthropic.
+     *
+     * Segmentos marcados como `cacheable` recebem `cache_control` (caching explícito
+     * da Anthropic) — junto com as tools, que renderizam antes do system, formam o
+     * prefixo cacheável reaproveitado nas iterações do loop de tools (reads a ~0,1x
+     * do custo de input). Uma string única é repassada sem caching. A sintaxe
+     * `cache_control` é específica da Anthropic e fica encapsulada aqui.
+     *
+     * Nota: o caching só ocorre se o prefixo (tools + segmento estável) atingir o
+     * mínimo do modelo — Haiku 4.5 exige 4096 tokens. Tenants com `businessContext`
+     * muito curto podem ficar abaixo do piso e silenciosamente não cachear (paga-se
+     * o write premium sem leitura). O log de `cache_read`/`cache_write` em `chat()`
+     * permite detectar isso; um gate por estimativa de tokens fica como follow-up.
+     */
+    private toClaudeSystem(
+        systemPrompt: string | SystemSegment[],
+    ): string | Anthropic.TextBlockParam[] {
+        if (typeof systemPrompt === 'string') {
+            return systemPrompt;
+        }
+        return systemPrompt.map(seg => ({
+            type: 'text' as const,
+            text: seg.text,
+            ...(seg.cacheable ? { cache_control: { type: 'ephemeral' as const } } : {}),
+        }));
     }
 
     /**

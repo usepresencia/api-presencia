@@ -7,6 +7,7 @@ import {
     Injectable,
     Logger,
     BadRequestException,
+    ForbiddenException,
     InternalServerErrorException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -17,6 +18,7 @@ import { ContactLinkerService } from '@/shared/application/contacts/contact-link
 import { FirestoreService } from '@/shared/infrastructure/firestore/firestore.service';
 import type { SessionUser } from '@/shared/infrastructure/auth/auth-user.types';
 import type { PlanCode } from '@prisma/client';
+import { platformRoleSchema } from './auth.schemas';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { TenantProvisionedEvent } from '@/shared/domain/events/tenant-provisioned.event';
 
@@ -166,6 +168,12 @@ export class AuthService {
             });
         }
 
+        // Resolve platform role: Postgres é a fonte de verdade, mas no primeiro acesso
+        // via claim o PlatformAccess ainda não existe — lê o custom claim como fallback.
+        const claimResult = platformRoleSchema.safeParse(decodedToken['platformRole']);
+        const resolvedPlatformRole =
+            user.platformAccess?.role ?? (claimResult.success ? claimResult.data : null);
+
         const authenticatedUser = {
             userId: user.id,
             firebaseUid: user.firebaseUid,
@@ -187,12 +195,41 @@ export class AuthService {
                 },
             })),
             activationCompleted: decodedToken['activationCompleted'] === true,
-            ...(user.platformAccess
-                ? { isPlatformUser: true as const, platformRole: user.platformAccess.role }
+            ...(resolvedPlatformRole
+                ? { isPlatformUser: true as const, platformRole: resolvedPlatformRole }
                 : { isPlatformUser: false as const }),
         };
 
         return this.createSession(authenticatedUser);
+    }
+
+    /**
+     * Define a senha do usuário via Admin SDK e retorna a sessão atualizada.
+     * Chamado pelo web-presencia no fluxo de primeiro login (setup de senha).
+     *
+     * Nota: `updateUser({ password })` revoga os refresh tokens existentes no
+     * Firebase; o idToken corrente permanece válido até expirar (~1h), e o
+     * web-presencia regrava os cookies com ele após esta chamada.
+     *
+     * Mapeamento de erros Firebase: auth/invalid-password → 400, auth/user-disabled → 403.
+     */
+    async setupPassword(user: SessionUser, password: string) {
+        try {
+            await firebaseAuth().updateUser(user.firebaseUid, { password });
+        } catch (error: unknown) {
+            const code =
+                error instanceof Error && 'code' in error
+                    ? (error as { code: unknown }).code
+                    : undefined;
+            if (code === 'auth/invalid-password') {
+                throw new BadRequestException('Senha não atende à política de segurança');
+            }
+            if (code === 'auth/user-disabled') {
+                throw new ForbiddenException('Usuário desabilitado');
+            }
+            throw error;
+        }
+        return this.createSession(user);
     }
 
     /**

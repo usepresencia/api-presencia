@@ -329,7 +329,7 @@ export class PresenciaService {
             const flowContextPreviousFlow =
                 flowStatus === 'EXPIRED_OR_UNAVAILABLE' ? (convState?.pendingFlow ?? null) : null;
 
-            const systemPrompt = this.promptBuilder.buildSystemPrompt({
+            const systemSegments = this.promptBuilder.buildSystemSegments({
                 tenantName: tenantContext.tenantName,
                 supervisorName: tenantContext.supervisorName,
                 policy,
@@ -387,7 +387,7 @@ export class PresenciaService {
                     const response = await this.aiProvider.chat({
                         messages: currentMessages,
                         tools: PRESENCIA_TOOL_DEFINITIONS,
-                        systemPrompt,
+                        systemPrompt: systemSegments,
                         temperature,
                     });
                     responseContent = response.content;

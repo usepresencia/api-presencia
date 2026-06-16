@@ -3,6 +3,7 @@
 /node_modules
 /build
 tsconfig.tsbuildinfo
+tsconfig.build.tsbuildinfo
 
 # Docs (gerado localmente, não versionado)
 /docs
@@ -64,3 +65,5 @@ scripts/
 /.cursor
 /.vscode
 /.claude
+# Local Prisma test DB artifact
+prisma/test.db

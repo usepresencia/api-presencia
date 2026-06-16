@@ -2,12 +2,11 @@ import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { Strategy } from 'passport-custom';
 import type { SessionUser, SessionUserMembership } from './auth-user.types';
-import { MembershipRole, PlatformRole } from '@prisma/client';
+import { MembershipRole } from '@prisma/client';
+import { platformRoleSchema } from '@/shared/application/auth/auth.schemas';
 import { firebaseAuth } from './firebase.config';
 import { PrismaService } from '../persistence/prisma.service';
 import { ignoreUniqueConstraint } from '@/shared/utils/prisma.utils';
-
-const VALID_PLATFORM_ROLES = new Set<string>(Object.values(PlatformRole));
 
 const userInclude = {
     memberships: {
@@ -100,9 +99,9 @@ export class FirebaseAuthStrategy extends PassportStrategy(Strategy, 'firebase')
             let platformRole = user.platformAccess?.role ?? null;
 
             if (!platformRole) {
-                const claimedRole = decodedToken['platformRole'] as string | undefined;
-                if (claimedRole && VALID_PLATFORM_ROLES.has(claimedRole)) {
-                    platformRole = claimedRole as PlatformRole;
+                const claimResult = platformRoleSchema.safeParse(decodedToken['platformRole']);
+                if (claimResult.success) {
+                    platformRole = claimResult.data;
                     let isNewRecord = false;
                     try {
                         await this.prisma.platformAccess.create({

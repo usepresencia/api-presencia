@@ -21,10 +21,28 @@ export interface ChatMessage {
     toolCalls?: ToolCall[];
 }
 
+/**
+ * Segmento do system prompt com intenção de caching agnóstica a provider.
+ *
+ * `cacheable: true` marca um prefixo ESTÁVEL (mesmo conteúdo entre requests).
+ * Provedores com caching explícito (ex.: Anthropic) traduzem para sua marcação
+ * (`cache_control`); provedores com caching implícito (ex.: Together/vLLM) apenas
+ * concatenam — o prefix caching automático aproveita o prefixo estável. A flag
+ * é uma INTENÇÃO, não a sintaxe de nenhum provider.
+ */
+export interface SystemSegment {
+    text: string;
+    cacheable?: boolean;
+}
+
 export interface ChatOptions {
     messages: ChatMessage[];
     tools?: ToolDefinition[];
-    systemPrompt?: string;
+    /**
+     * System prompt como string única, ou como segmentos para habilitar caching
+     * agnóstico (prefixo estável + sufixo volátil). Ver {@link SystemSegment}.
+     */
+    systemPrompt?: string | SystemSegment[];
     temperature?: number;
     maxTokens?: number;
 }

@@ -10,7 +10,7 @@ import { PatternMatcherHelper } from './pattern-matcher.helper';
  * Guard que valida respostas DEPOIS que Claude gera.
  * Detecta:
  * - Revelação de que é IA ("I'm an AI", "I'm a chatbot")
- * - Violações de content policy (falar de preço quando policy=false)
+ * - Violações de content policy (tópicos proibidos configurados pelo tenant)
  * - Hallucinations (referências a dados não obtidos via ferramentas)
  * - Revelação de sistema (referências a supervisor/escalação inapropriadas)
  *
@@ -100,17 +100,6 @@ export class PostLLMGuard {
         }
 
         // 2. Validar contra content policy
-        if (contentPolicy && !contentPolicy.canTalkAboutPricing) {
-            if (this.detectsPricing(response)) {
-                this.logger.warn(
-                    `${GuardEventType.PRICING_POLICY_VIOLATION}: Resposta menciona preço mas policy proíbe`,
-                );
-                issues.push('pricing_violation');
-
-                sanitizedResponse = this.sanitizePricingTalk(sanitizedResponse);
-            }
-        }
-
         if (contentPolicy && contentPolicy.forbiddenTopics.length > 0) {
             const detectedTopics = this.detectsForbiddenTopics(
                 response,
@@ -177,26 +166,6 @@ export class PostLLMGuard {
             PatternMatcherHelper.hasMatch(response, this.aiRevealPatterns) ||
             AIDetectionPatterns.hasFullReveal(response, 'pt')
         );
-    }
-
-    /**
-     * Detecta menção a preços
-     *
-     * Usa PatternMatcherHelper para evitar duplicação de lógica de loop.
-     *
-     * @internal
-     * @param response - Resposta a validar
-     * @returns true se preço mencionado
-     */
-    private detectsPricing(response: string): boolean {
-        const pricingPatterns = [
-            /R\$\s+\d+/gi, // R$ 100
-            /\$\s+\d+/gi, // $ 100
-            /price|cost|fee|charge|payment/gi,
-            /custa|valor|preço|custo/gi,
-        ];
-
-        return PatternMatcherHelper.hasMatch(response, pricingPatterns);
     }
 
     /**
@@ -275,22 +244,6 @@ export class PostLLMGuard {
         sanitized = sanitized.replace(/\s+/g, ' ').trim();
 
         return sanitized;
-    }
-
-    /**
-     * Sanitiza menção a preços
-     *
-     * @internal
-     * @param response - Resposta a sanitizar
-     * @returns Response com preços removidos
-     */
-    private sanitizePricingTalk(response: string): string {
-        const sanitized = response
-            .replace(/R\$\s+\d+[^\s.]*/gi, '[preço]')
-            .replace(/\$\s+\d+[^\s.]*/gi, '[preço]')
-            .replace(/(?:custa|vale|preço|valor|custo).*?(?=\.|$)/gi, '');
-
-        return sanitized.trim();
     }
 
     /**
