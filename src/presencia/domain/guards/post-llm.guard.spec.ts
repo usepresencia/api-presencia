@@ -125,5 +125,38 @@ describe('PostLLMGuard', () => {
                 expect(result.issues).not.toContain('hallucination');
             });
         });
+
+        describe('detectHallucinations com tool results presentes', () => {
+            it('não sanitiza frase de dados quando há tool results, mas loga telemetria', async () => {
+                const guard = new PostLLMGuard();
+                const warnSpy = vi.spyOn(
+                    (guard as unknown as { logger: { warn: (m: string) => void } }).logger,
+                    'warn',
+                );
+
+                const result = await guard.validateResponse(
+                    'De acordo com nossos registros, seu horário é às 14h.',
+                    ['{"dateTime":"2026-06-13T14:00:00"}'],
+                    null,
+                );
+
+                expect(result.isSanitized).toBe(false);
+                expect(result.issues).toHaveLength(0);
+                expect(
+                    warnSpy.mock.calls.some(c => String(c[0]).includes('DATA_PHRASE_WITH_TOOLS')),
+                ).toBe(true);
+            });
+
+            it('mantém o bloqueio quando NÃO há tool results (comportamento atual)', async () => {
+                const guard = new PostLLMGuard();
+                const result = await guard.validateResponse(
+                    'De acordo com nossos registros, seu horário é às 14h.',
+                    [],
+                    null,
+                );
+                expect(result.isSanitized).toBe(true);
+                expect(result.issues).toContain('hallucination');
+            });
+        });
     });
 });

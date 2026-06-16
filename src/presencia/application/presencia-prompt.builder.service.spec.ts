@@ -370,3 +370,12 @@ describe('PresenciaPromptBuilderService — client context', () => {
         expect(prompt).toContain('continue a conversa normalmente');
     });
 });
+
+// ── Factual constraints ───────────────────────────────────────────────────────
+
+describe('PresenciaPromptBuilderService — factual constraints', () => {
+    it('proíbe inventar histórico e preferências do cliente na restrição de fatos', () => {
+        const prompt = buildPrompt();
+        expect(prompt).toContain('Histórico e preferências do cliente');
+    });
+});

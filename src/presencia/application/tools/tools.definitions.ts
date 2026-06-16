@@ -136,6 +136,24 @@ export const PRESENCIA_TOOL_DEFINITIONS: ToolDefinition[] = [
         },
     },
     {
+        name: 'get_contact_appointment_history',
+        description:
+            'Retorna o histórico de agendamentos do cliente atual: serviços realizados, datas e status. ' +
+            'Use quando o cliente for recorrente para sugerir o serviço habitual com base no resultado, ' +
+            'ou quando o cliente perguntar sobre seus agendamentos anteriores. ' +
+            'Nunca sugira um serviço habitual sem antes consultar esta tool.',
+        parameters: {
+            type: 'object',
+            properties: {
+                contactId: {
+                    type: 'string',
+                    description: 'Contact id. Omita para usar o cliente atual da conversa.',
+                },
+            },
+            required: [],
+        },
+    },
+    {
         name: 'update_contact_name',
         description:
             'Update the contact name when the client tells their name. Use this to save the confirmed name.',

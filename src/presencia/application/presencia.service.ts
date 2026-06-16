@@ -26,7 +26,7 @@ import { GuardPolicyService } from './guards/guard-policy.service';
 import { ContentGuardService } from './guards/content-guard.service';
 // import { GuardEventType } from '@/presencia/domain/guards/guard-event.enum'; // Unused
 import { ContentPostGuardService } from './guards/content-post-guard.service';
-import { getGuardRefusalMessage } from '../config/guard-messages';
+import { getGuardRefusalMessage, UNGROUNDED_FALLBACK_MESSAGE } from '../config/guard-messages';
 import type { PresenciaGuardPolicy } from '../domain/guard-policy.types';
 import { PresenciaWebSocketGateway } from '../presentation/websocket.gateway';
 import { PresenciaPoliciesService } from './presencia-policies.service';
@@ -660,6 +660,10 @@ export class PresenciaService {
                     if (groundingOutcome.escalated) {
                         return groundingOutcome.message ?? '';
                     }
+                    // Contrato de redatora: NUNCA enviar resposta com claims não-ancoradas.
+                    // Se a escalação foi recusada, responde com fallback honesto em vez de
+                    // vazar dado potencialmente inventado.
+                    return UNGROUNDED_FALLBACK_MESSAGE;
                 }
 
                 this.logger.debug(

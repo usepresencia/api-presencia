@@ -124,7 +124,7 @@ export class ToolsRegistryService {
                 case 'get_contact_appointment_history':
                     content = JSON.stringify(
                         await this.advancedTools.getContactAppointmentHistory(
-                            args?.contactId as string,
+                            (args?.contactId as string) ?? context.contactId ?? '',
                         ),
                     );
                     break;
