@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.7](https://github.com/useagendaflow/api-presencia/compare/v0.0.6...v0.0.7) (2026-06-16)
+
+### Bug Fixes
+
+- **cd:** healthcheck valida a própria API (API_DOMAIN + /api/v1/health) ([878251d](https://github.com/useagendaflow/api-presencia/commit/878251de0d8b6530da9e7e1a78a2160028d46398))
+
 ### 0.0.6 (2026-06-16)
 
 ### Features
