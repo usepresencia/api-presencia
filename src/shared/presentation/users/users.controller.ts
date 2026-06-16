@@ -1,7 +1,7 @@
 /**
  * Perfil do usuário (GET/PATCH /users/me), endereços e preferências de notificação.
  * @module shared/presentation/users
- * @author Agendaflow <@agendaflow.com.br>
+ * @author Presencia <@presencia.com.br>
  */
 import { Controller, Get, Body, Patch, UseGuards } from '@nestjs/common';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';

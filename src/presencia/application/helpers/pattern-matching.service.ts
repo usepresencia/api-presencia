@@ -7,7 +7,7 @@
  * Sprint 2 #2.4: as cópias inline de regex foram removidas. Esta classe existe
  * apenas para preservar a fachada `@Injectable` consumida por outros serviços.
  *
- * @author Agendaflow
+ * @author Presencia
  */
 import { Injectable, Logger } from '@nestjs/common';
 import {

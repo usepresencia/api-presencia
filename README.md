@@ -1,11 +1,11 @@
-# Agendaflow API
+# Presencia API
 
-API backend do **Agendaflow**, plataforma de agendamento e relacionamento focada em negócios de serviços (clínicas, estúdios, profissionais liberais etc.).  
+API backend do **Presencia**, plataforma de agendamento e relacionamento focada em negócios de serviços (clínicas, estúdios, profissionais liberais etc.).  
 Este é um projeto interno da empresa e atua como backend central para agendamento, CRM leve, Presencia (assistente/automação de comunicação) e integrações externas.
 
 ## Visão geral do produto
 
-O **Agendaflow** combina:
+O **Presencia** combina:
 
 - **Gestão de agenda e catálogo de serviços** (profissionais, horários, endereços, serviços, disponibilidade).
 - **CRM leve de contatos** (clientes, histórico de visitas, comportamento, estágios de relacionamento).
@@ -15,9 +15,9 @@ O **Agendaflow** combina:
 
 Esta API é o backend central que oferece recursos de identidade, multi-tenant, agendamentos, notificações, Presencia e integrações, sendo consumida pelos produtos e interfaces da empresa (aplicações cliente, painéis internos, etc.).
 
-## Escopo deste repositório (`api-agendaflow`)
+## Escopo deste repositório (`api-presencia`)
 
-O repositório `api-agendaflow` concentra a **API backend** do Agendaflow, construída em **NestJS** com **Prisma** sobre banco relacional (PostgreSQL). Em alto nível, este serviço é responsável por:
+O repositório `api-presencia` concentra a **API backend** do Presencia, construída em **NestJS** com **Prisma** sobre banco relacional (PostgreSQL). Em alto nível, este serviço é responsável por:
 
 - **Identidade e multi-tenant** (usuários, tenants, memberships, permissões de plataforma).
 - **Catálogo e agenda** (profissionais, endereços, serviços, horários, agendamentos, avaliações, favoritos, notificações internas).
@@ -32,7 +32,7 @@ A API é exposta sob o prefixo `api/v1` e provê tanto endpoints REST quanto can
 
 O serviço segue uma arquitetura modular em NestJS, organizada por domínios e contextos (por exemplo `shared`, `professional`, `client`, `presencia`, `integrations`, `platform`, etc.), com uma camada de persistência compartilhada baseada em **Prisma**.
 
-Em termos de dados, o diagrama `[diagrams/agendaflow.puml](diagrams/agendaflow.puml)` documenta o **schema completo** (identidade, tenants, contatos, profissionais, serviços, agendamentos, reviews, favoritos, notificações, billing, Presencia, integrações, etc.), servindo como referência de domínio.
+Em termos de dados, o diagrama `[diagrams/presencia.puml](diagrams/presencia.puml)` documenta o **schema completo** (identidade, tenants, contatos, profissionais, serviços, agendamentos, reviews, favoritos, notificações, billing, Presencia, integrações, etc.), servindo como referência de domínio.
 
 ### Principais domínios e módulos
 
@@ -103,7 +103,7 @@ Em alto nível, a API suporta fluxos como:
 Algumas tecnologias centrais adotadas no projeto:
 
 - **Node.js + NestJS 11** para a API HTTP/WebSocket modular.
-- **Prisma** como ORM, com schema descrito em `[diagrams/agendaflow.puml](diagrams/agendaflow.puml)` e migrações versionadas.
+- **Prisma** como ORM, com schema descrito em `[diagrams/presencia.puml](diagrams/presencia.puml)` e migrações versionadas.
 - **PostgreSQL** como banco de dados principal.
 - **Firebase Admin** para autenticação baseada em tokens (integração com `firebaseUid` em `User`).
 - **OpenAI / LLMs** para capacidades de linguagem do módulo Presencia.
@@ -114,7 +114,7 @@ Algumas tecnologias centrais adotadas no projeto:
 
 ## Posição no ecossistema interno
 
-Dentro do ecossistema interno da empresa, o `api-agendaflow` atua como:
+Dentro do ecossistema interno da empresa, o `api-presencia` atua como:
 
 - **Fonte de verdade para o domínio de agendamentos, contatos e Presencia**.
 - **Backend único** consumido por:
@@ -129,7 +129,7 @@ Qualquer sistema interno que precise manipular agenda, contatos, presença em co
 Este README é voltado principalmente para:
 
 - **Desenvolvedores internos** que precisam entender:
-    - O propósito institucional do Agendaflow.
+    - O propósito institucional do Presencia.
     - Os domínios principais e como eles se relacionam.
     - O papel desta API dentro do ecossistema da empresa.
 
@@ -140,7 +140,7 @@ Ele também pode ser útil para **PMs, designers, data/analytics, suporte e oper
 Para aprofundar aspectos específicos, recomenda-se:
 
 - **Modelo de dados completo**
-    - `[diagrams/agendaflow.puml](diagrams/agendaflow.puml)` – visão detalhada das entidades, enums e relacionamentos de banco de dados.
+    - `[diagrams/presencia.puml](diagrams/presencia.puml)` – visão detalhada das entidades, enums e relacionamentos de banco de dados.
 
 - **Documentação gerada do código (TypeDoc)**
     - `docs/index.html` (ou página principal equivalente) – navegação por módulos (`modules`), classes (`classes`), interfaces (`interfaces`), tipos (`types`) e funções (`functions`).

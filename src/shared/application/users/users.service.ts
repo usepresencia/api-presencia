@@ -1,7 +1,7 @@
 /**
  * Usuário autenticado: perfil (GET/PATCH /users/me), endereços, preferências de notificação.
  * @module shared/application/users
- * @author Agendaflow <@agendaflow.com.br>
+ * @author Presencia <@presencia.com.br>
  */
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';

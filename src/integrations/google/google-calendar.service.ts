@@ -53,7 +53,7 @@ export class GoogleCalendarService {
         const durationMinutes = appointment.serviceDurationSnapshot ?? 30;
         const end = new Date(appointment.dateTime.getTime() + durationMinutes * 60 * 1000);
         const body = {
-            summary: 'Atendimento AgendaFlow',
+            summary: 'Atendimento Presencia',
             start: { dateTime: start },
             end: { dateTime: end.toISOString() },
         };

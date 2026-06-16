@@ -1,7 +1,7 @@
 /**
  * Rotas do contexto profissional: perfil, serviços, agenda, agendamentos, contatos, reviews, Google Calendar.
  * @module professional/presentation
- * @author Agendaflow <@agendaflow.com.br>
+ * @author Presencia <@presencia.com.br>
  */
 import {
     BadRequestException,

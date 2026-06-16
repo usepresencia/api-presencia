@@ -5,7 +5,7 @@
  * Evita acúmulo ilimitado de ConversationState em produção.
  *
  * @module presencia/application/proactive
- * @author Agendaflow
+ * @author Presencia
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
