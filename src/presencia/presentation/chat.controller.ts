@@ -385,4 +385,37 @@ export class ChatController {
         await this.conversationRepo.updateAutoReply(id, newValue);
         return { autoReplyEnabled: newValue };
     }
+
+    /** Finds or creates a conversation for a contact. Uses whatsapp channel when contact has phoneE164, otherwise app channel. */
+    @Post('by-contact/:contactId')
+    @UseGuards(TenantIsolationGuard)
+    async startConversationByContact(
+        @TenantContext() ctx: { tenantId: string },
+        @Param('contactId') contactId: string,
+    ): Promise<{ conversationId: string }> {
+        const contact = await this.prisma.contact.findFirst({
+            where: { id: contactId, tenantId: ctx.tenantId, deletedAt: null },
+        });
+        if (!contact) {
+            throw new NotFoundException('Contato não encontrado');
+        }
+
+        const channel: MessageChannel = contact.phoneE164 ? 'whatsapp' : 'app';
+        const clientIdentifier = contact.phoneE164 ?? contact.id;
+
+        const conversation = await this.conversationRepo.findOrCreateByChannel(
+            ctx.tenantId,
+            clientIdentifier,
+            channel,
+        );
+
+        if (conversation.contactId !== contactId) {
+            await this.prisma.conversation.update({
+                where: { id: conversation.id },
+                data: { contactId },
+            });
+        }
+
+        return { conversationId: conversation.id };
+    }
 }
