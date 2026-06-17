@@ -350,7 +350,23 @@ export class AuthService {
                 }
             }
 
-            const tenants = await this.getUserMemberships(user.userId);
+            // Internal users must see ALL tenants regardless of membership sync state.
+            // setupFirstLogin creates tenants directly (bypasses TenantsService), so
+            // newly created tenants may not yet have SUPPORT memberships for platform users.
+            // Merging all tenants with existing memberships preserves the correct role
+            // when it exists and falls back to SUPPORT (consistent with TenantIsolationGuard).
+            const [allTenants, userMemberships] = await Promise.all([
+                this.prisma.tenant.findMany({
+                    select: { id: true, name: true, slug: true, isSandbox: true },
+                    orderBy: { name: 'asc' },
+                }),
+                this.prisma.membership.findMany({
+                    where: { userId: user.userId, isActive: true },
+                }),
+            ]);
+
+            const membershipMap = new Map(userMemberships.map(m => [m.tenantId, m]));
+
             return {
                 user: {
                     id: user.userId,
@@ -363,16 +379,18 @@ export class AuthService {
                     isPlatformUser: true as const,
                     platformRole: user.platformRole,
                 },
-                // Plano: Achatar seletivamente para economizar KB no payload da sessão
-                tenants: tenants.map(m => ({
-                    tenantId: m.tenantId,
-                    tenantName: m.tenant.name || (m.tenant.isSandbox ? 'Sandbox' : 'Sem Nome'),
-                    tenantSlug: m.tenant.slug || (m.tenant.isSandbox ? 'sandbox' : null),
-                    role: m.role,
-                    isActive: m.isActive,
-                    isSandbox: m.tenant.isSandbox,
-                    joinedAt: m.joinedAt,
-                })),
+                tenants: allTenants.map(t => {
+                    const m = membershipMap.get(t.id);
+                    return {
+                        tenantId: t.id,
+                        tenantName: t.name || (t.isSandbox ? 'Sandbox' : 'Sem Nome'),
+                        tenantSlug: t.slug || (t.isSandbox ? 'sandbox' : null),
+                        role: m?.role ?? 'SUPPORT',
+                        isActive: m?.isActive ?? true,
+                        isSandbox: t.isSandbox,
+                        joinedAt: m?.joinedAt ?? null,
+                    };
+                }),
                 isFirstLogin: false,
             };
         }
