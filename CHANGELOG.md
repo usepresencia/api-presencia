@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.8](https://github.com/useagendaflow/api-presencia/compare/v0.0.7...v0.0.8) (2026-06-17)
+
+### Features
+
+- **chat:** add POST /conversation/by-contact/:contactId endpoint ([70b5dbd](https://github.com/useagendaflow/api-presencia/commit/70b5dbd816a402082b47173f27f5220f2da2c4a6))
+
+### Bug Fixes
+
+- **auth:** internal users now see all tenants in createSession ([e2b775f](https://github.com/useagendaflow/api-presencia/commit/e2b775f81bc228039025b3662f1363a8d37cba7b))
+
 ### [0.0.7](https://github.com/useagendaflow/api-presencia/compare/v0.0.6...v0.0.7) (2026-06-16)
 
 ### Bug Fixes
