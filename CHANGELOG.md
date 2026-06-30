@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.9](https://github.com/useagendaflow/api-presencia/compare/v0.0.8...v0.0.9) (2026-06-30)
+
+### Bug Fixes
+
+- adiciona redirect_uri na troca de code por access_token (Meta OAuth) ([9511744](https://github.com/useagendaflow/api-presencia/commit/95117441228893ebf17bbae6163a03831b585fc0)), closes [#9](https://github.com/useagendaflow/api-presencia/issues/9)
+- **ci:** busca PROJECT_ID via GraphQL no project-automation ([00f5f87](https://github.com/useagendaflow/api-presencia/commit/00f5f87f2228fe16c41428ce2375d9efc9fe3ec4))
+
 ### [0.0.8](https://github.com/useagendaflow/api-presencia/compare/v0.0.7...v0.0.8) (2026-06-17)
 
 ### Features
