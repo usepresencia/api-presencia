@@ -20,11 +20,24 @@ jobs:
                   project-url: https://github.com/orgs/useagendaflow/projects/4
                   github-token: ${{ secrets.PROJECT_TOKEN }}
 
+            - name: Get project ID
+              id: project
+              env:
+                  GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+              run: |
+                  PROJECT_ID=$(gh api graphql -f query='
+                    query {
+                      organization(login: "useagendaflow") {
+                        projectV2(number: 4) { id }
+                      }
+                    }' --jq '.data.organization.projectV2.id')
+                  echo "id=$PROJECT_ID" >> "$GITHUB_OUTPUT"
+
             - name: Set card status
               env:
                   GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
                   ITEM_ID: ${{ steps.add.outputs.itemId }}
-                  PROJECT_ID: ${{ steps.add.outputs.projectId }}
+                  PROJECT_ID: ${{ steps.project.outputs.id }}
               run: |
                   if [[ "${{ github.event_name }}" == "pull_request" ]]; then
                     if [[ "${{ github.event.action }}" == "closed" && "${{ github.event.pull_request.merged }}" == "true" ]]; then
