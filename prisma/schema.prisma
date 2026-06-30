@@ -140,11 +140,13 @@ model ProfessionalProfile {
   reviewCount               Int                        @default(0)
   createdAt                 DateTime                   @default(now())
   updatedAt                 DateTime                   @updatedAt
+  phoneE164                 String?
   addresses                 Address[]
   appointments              Appointment[]
   favorites                 Favorite[]
   availabilities            ProfessionalAvailability[]
   automationActivityEvents  AutomationActivityEvent[]
+  conversations             Conversation[]
   tenant                    Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user                      User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
   reviews                   Review[]
@@ -157,6 +159,7 @@ model ProfessionalProfile {
   @@index([userId])
   @@index([tenantId, isVerified])
   @@index([tenantId, ratingAvg])
+  @@index([tenantId, phoneE164])
 }
 
 model Service {
@@ -363,6 +366,11 @@ enum MessageChannel {
   app
 }
 
+enum ConversationMode {
+  external
+  internal
+}
+
 model Contact {
   id       String @id @default(cuid())
   tenantId String
@@ -420,24 +428,28 @@ model ContactLink {
 }
 
 model Conversation {
-  id               String             @id @default(cuid())
-  tenantId         String
-  contactId        String?
-  clientIdentifier String
-  channel          MessageChannel     @default(app)
-  autoReplyEnabled Boolean            @default(true)
-  presenciaEnabled Boolean            @default(true)
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
-  tenant           Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  contact          Contact?           @relation(fields: [contactId], references: [id], onDelete: SetNull)
-  messages         Message[]
-  state            ConversationState?
-  triggerTasks     TriggerTask[]
+  id                    String               @id @default(cuid())
+  tenantId              String
+  contactId             String?
+  professionalProfileId String?
+  clientIdentifier      String
+  channel               MessageChannel       @default(app)
+  mode                  ConversationMode     @default(external)
+  autoReplyEnabled      Boolean              @default(true)
+  presenciaEnabled      Boolean              @default(true)
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  tenant                Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact               Contact?             @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  professionalProfile   ProfessionalProfile? @relation(fields: [professionalProfileId], references: [id], onDelete: SetNull)
+  messages              Message[]
+  state                 ConversationState?
+  triggerTasks          TriggerTask[]
 
   @@unique([tenantId, clientIdentifier])
   @@index([tenantId])
   @@index([tenantId, contactId])
+  @@index([tenantId, professionalProfileId])
   @@index([updatedAt])
 }
 
@@ -473,6 +485,7 @@ model AssistantProfile {
   tone                                 String? // enum do front: Elegant_Warmth | Charismatic | friendly | warm | professional | direct
   isActive                             Boolean                          @default(true)
   isDefault                            Boolean                          @default(false)
+  mode                                 ConversationMode                 @default(external)
   // Presencia fields
   specialization                       String?
   timezone                             String?
@@ -485,6 +498,7 @@ model AssistantProfile {
 
   @@index([tenantId])
   @@index([tenantId, isDefault])
+  @@index([tenantId, mode, isDefault])
 }
 
 model AssistantProfileIntentMode {
