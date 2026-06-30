@@ -29,6 +29,7 @@ export const envSchema = z.object({
     META_APP_ID: z.string().optional(),
     META_APP_SECRET: z.string().optional(),
     META_CONFIG_ID: z.string().optional(),
+    META_REDIRECT_URI: z.string().optional(),
     META_SYSTEM_USER_TOKEN: z.string().optional(),
     META_PLATFORM_WABA_ID: z.string().optional(),
     WHATSAPP_WEBHOOK_VERIFY_TOKEN: z.string().optional(),
