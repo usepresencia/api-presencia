@@ -243,14 +243,22 @@ export class WhatsAppConnectionsService {
         clientId: string,
         clientSecret: string,
     ): Promise<string | null> {
+        const redirectUri = this.config.get<string>('META_REDIRECT_URI') ?? '';
         const params = new URLSearchParams({
             client_id: clientId,
             client_secret: clientSecret,
             code,
+            redirect_uri: redirectUri,
         });
         const url = `${META_OAUTH_URL}?${params.toString()}`;
         const res = await fetch(url, { method: 'GET' });
-        if (!res.ok) return null;
+        if (!res.ok) {
+            const body = await res.text().catch(() => '');
+            this.logger.error(
+                `[WhatsAppConnectionsService] Falha ao trocar code por token: ${res.status} ${body}`,
+            );
+            return null;
+        }
         const json = (await res.json()) as { access_token?: string };
         return json.access_token ?? null;
     }
