@@ -7,6 +7,7 @@ export interface EmailIntegrationConnection {
     accessToken: string | null;
     accessTokenExpiresAt: Date | null;
     gmailPubSubTopic: string | null;
+    gmailEmailAddress: string | null;
     gmailHistoryId: string | null;
     graphSubscriptionId: string | null;
     graphSubscriptionExp: Date | null;
@@ -31,6 +32,8 @@ export interface IEmailIntegrationConnectionRepository {
     ): Promise<void>;
 
     updateGmailHistoryId(id: string, historyId: string): Promise<void>;
+
+    updateGmailEmailAddress(id: string, emailAddress: string): Promise<void>;
 
     updateGraphSubscription(
         id: string,

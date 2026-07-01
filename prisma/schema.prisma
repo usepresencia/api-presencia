@@ -649,6 +649,7 @@ model EmailIntegrationConnection {
   accessTokenExpiresAt  DateTime?
 
   gmailPubSubTopic      String?
+  gmailEmailAddress     String?
   gmailHistoryId        String?
 
   graphSubscriptionId   String?

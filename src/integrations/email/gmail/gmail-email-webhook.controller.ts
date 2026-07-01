@@ -34,7 +34,7 @@ export class GmailEmailWebhookController {
             if (!decoded.emailAddress) return;
 
             const conn = await this.prisma.emailIntegrationConnection.findFirst({
-                where: { provider: 'gmail' },
+                where: { provider: 'gmail', gmailEmailAddress: decoded.emailAddress },
             });
             if (!conn) return;
 

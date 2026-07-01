@@ -109,6 +109,25 @@ export class GmailEmailService {
             return;
         }
         const accessToken = await this.ensureAccessToken(conn);
+
+        // Store the Gmail email address for tenant-isolated webhook lookup
+        try {
+            const profileRes = await fetch(
+                'https://gmail.googleapis.com/gmail/v1/users/me/profile',
+                {
+                    headers: { Authorization: `Bearer ${accessToken}` },
+                },
+            );
+            if (profileRes.ok) {
+                const profile = (await profileRes.json()) as { emailAddress?: string };
+                if (profile.emailAddress) {
+                    await this.repo.updateGmailEmailAddress(conn.id, profile.emailAddress);
+                }
+            }
+        } catch {
+            this.logger.warn('[GmailEmailService] Não foi possível buscar perfil Gmail');
+        }
+
         const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/watch', {
             method: 'POST',
             headers: {

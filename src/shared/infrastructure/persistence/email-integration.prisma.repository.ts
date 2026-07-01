@@ -46,6 +46,7 @@ export class EmailIntegrationConnectionPrismaRepository implements IEmailIntegra
                 accessToken: connection.accessToken,
                 accessTokenExpiresAt: connection.accessTokenExpiresAt,
                 gmailPubSubTopic: connection.gmailPubSubTopic,
+                gmailEmailAddress: connection.gmailEmailAddress,
                 gmailHistoryId: connection.gmailHistoryId,
                 graphSubscriptionId: connection.graphSubscriptionId,
                 graphSubscriptionExp: connection.graphSubscriptionExp,
@@ -55,6 +56,7 @@ export class EmailIntegrationConnectionPrismaRepository implements IEmailIntegra
                 accessToken: connection.accessToken,
                 accessTokenExpiresAt: connection.accessTokenExpiresAt,
                 gmailPubSubTopic: connection.gmailPubSubTopic,
+                gmailEmailAddress: connection.gmailEmailAddress,
                 gmailHistoryId: connection.gmailHistoryId,
                 graphSubscriptionId: connection.graphSubscriptionId,
                 graphSubscriptionExp: connection.graphSubscriptionExp,
@@ -79,6 +81,13 @@ export class EmailIntegrationConnectionPrismaRepository implements IEmailIntegra
         await this.prisma.emailIntegrationConnection.update({
             where: { id },
             data: { gmailHistoryId: historyId },
+        });
+    }
+
+    async updateGmailEmailAddress(id: string, emailAddress: string): Promise<void> {
+        await this.prisma.emailIntegrationConnection.update({
+            where: { id },
+            data: { gmailEmailAddress: emailAddress },
         });
     }
 
@@ -141,6 +150,7 @@ export class EmailIntegrationConnectionPrismaRepository implements IEmailIntegra
         accessToken: string | null;
         accessTokenExpiresAt: Date | null;
         gmailPubSubTopic: string | null;
+        gmailEmailAddress: string | null;
         gmailHistoryId: string | null;
         graphSubscriptionId: string | null;
         graphSubscriptionExp: Date | null;
@@ -154,6 +164,7 @@ export class EmailIntegrationConnectionPrismaRepository implements IEmailIntegra
             accessToken: row.accessToken,
             accessTokenExpiresAt: row.accessTokenExpiresAt,
             gmailPubSubTopic: row.gmailPubSubTopic,
+            gmailEmailAddress: row.gmailEmailAddress,
             gmailHistoryId: row.gmailHistoryId,
             graphSubscriptionId: row.graphSubscriptionId,
             graphSubscriptionExp: row.graphSubscriptionExp,

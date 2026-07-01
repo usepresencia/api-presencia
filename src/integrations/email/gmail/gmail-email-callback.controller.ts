@@ -57,6 +57,7 @@ export class GmailEmailCallbackController {
                 accessToken: tokens.access_token,
                 accessTokenExpiresAt: new Date(Date.now() + tokens.expires_in * 1000),
                 gmailPubSubTopic: this.config.get<string>('GOOGLE_PUBSUB_TOPIC') ?? null,
+                gmailEmailAddress: null,
                 gmailHistoryId: null,
                 graphSubscriptionId: null,
                 graphSubscriptionExp: null,

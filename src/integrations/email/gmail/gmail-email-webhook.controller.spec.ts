@@ -101,6 +101,10 @@ describe('GmailEmailWebhookController', () => {
             JSON.stringify({ emailAddress: 'test@example.com', historyId: '123' }),
         ).toString('base64');
         await controller.handle({ message: { data } });
+        // Verify tenant-isolated lookup: must filter by gmailEmailAddress
+        expect(prisma.emailIntegrationConnection.findFirst).toHaveBeenCalledWith({
+            where: { provider: 'gmail', gmailEmailAddress: 'test@example.com' },
+        });
         expect(mockFetchNewMessages).toHaveBeenCalledWith(conn);
         expect(mockExtract).toHaveBeenCalledWith(emailContent);
         expect(mockSync).toHaveBeenCalled();
