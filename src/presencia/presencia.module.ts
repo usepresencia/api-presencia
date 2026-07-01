@@ -80,6 +80,7 @@ import { EscalationAdminController } from './presentation/escalation-admin.contr
 import { PolicyAdminController } from './presentation/policy-admin.controller';
 import { BasicsToolsProvider } from './infrastructure/tools/basics-tools.provider';
 import { AdvancedToolsProvider } from './infrastructure/tools/advanced-tools.provider';
+import { InternalToolsProvider } from './infrastructure/tools/internal-tools.provider';
 import { FallbackStrategiesService } from './application/fallback-strategies.service';
 import { PresenciaToolsExecutorService } from './application/presencia-tools-executor.service';
 import { ConversationStateManagerService } from './application/conversation-state-manager.service';
@@ -246,6 +247,7 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         EscalationAdminService,
         BasicsToolsProvider,
         AdvancedToolsProvider,
+        InternalToolsProvider,
         FallbackStrategiesService,
         PresenciaToolsExecutorService,
         ConversationStateManagerService,
