@@ -59,21 +59,32 @@ export class ChatController {
         private readonly internalConversationService: InternalConversationService,
     ) {}
 
-    /** Upserts the internal conversation for the authenticated professional and returns its id. */
+    /** Upserts the internal conversation for the authenticated professional and returns its id and secretary name. */
     @Get('internal')
     @UseGuards(TenantIsolationGuard, TenantEntitlementGuard, ProfessionalGuard)
     async getOrCreateInternalConversation(
         @TenantContext() ctx: { tenantId: string },
         @Req() req: { professionalProfile: { id: string; phoneE164?: string | null } },
-    ): Promise<{ conversationId: string }> {
+    ): Promise<{ conversationId: string; profileName: string }> {
         const { professionalProfile } = req;
         const identifier = professionalProfile.phoneE164 ?? `app:${professionalProfile.id}`;
-        const conv = await this.internalConversationService.upsertInternalConversation(
-            ctx.tenantId,
-            professionalProfile.id,
-            identifier,
-        );
-        return { conversationId: conv.id };
+        const [conv, profile] = await Promise.all([
+            this.internalConversationService.upsertInternalConversation(
+                ctx.tenantId,
+                professionalProfile.id,
+                identifier,
+            ),
+            this.prisma.assistantProfile.findFirst({
+                where: {
+                    tenantId: ctx.tenantId,
+                    mode: 'internal',
+                    isDefault: true,
+                    isActive: true,
+                },
+                select: { name: true },
+            }),
+        ]);
+        return { conversationId: conv.id, profileName: profile?.name ?? 'Secretária' };
     }
 
     /** Lists conversations for the tenant with last message preview and autoReply state. */
