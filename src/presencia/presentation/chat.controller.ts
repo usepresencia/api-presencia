@@ -5,6 +5,7 @@ import {
     Logger,
     NotFoundException,
     Param,
+    Patch,
     Post,
     Query,
     Req,
@@ -85,6 +86,39 @@ export class ChatController {
             }),
         ]);
         return { conversationId: conv.id, profileName: profile?.name ?? 'Secretária' };
+    }
+
+    /** Lists team members with their authorized WhatsApp phone for internal secretary. */
+    @Get('internal/phones')
+    @UseGuards(TenantIsolationGuard, TenantEntitlementGuard)
+    async listAuthorizedPhones(
+        @TenantContext() ctx: { tenantId: string },
+    ): Promise<{ id: string; displayName: string; phoneE164: string | null }[]> {
+        const members = await this.prisma.professionalProfile.findMany({
+            where: { tenantId: ctx.tenantId },
+            select: { id: true, displayName: true, phoneE164: true },
+            orderBy: { displayName: 'asc' },
+        });
+        return members.map(m => ({ id: m.id, displayName: m.displayName, phoneE164: m.phoneE164 }));
+    }
+
+    /** Sets (or clears) the authorized WhatsApp phone for a team member. */
+    @Patch('internal/phones/:id')
+    @UseGuards(TenantIsolationGuard, TenantEntitlementGuard)
+    async setAuthorizedPhone(
+        @TenantContext() ctx: { tenantId: string },
+        @Param('id') id: string,
+        @Body() body: { phoneE164: string | null },
+    ): Promise<void> {
+        const existing = await this.prisma.professionalProfile.findFirst({
+            where: { id, tenantId: ctx.tenantId },
+            select: { id: true },
+        });
+        if (!existing) throw new NotFoundException('Professional not found');
+        await this.prisma.professionalProfile.update({
+            where: { id },
+            data: { phoneE164: body.phoneE164 ?? null },
+        });
     }
 
     /** Lists conversations for the tenant with last message preview and autoReply state. */
