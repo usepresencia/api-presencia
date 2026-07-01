@@ -5,7 +5,7 @@ function makePrisma() {
     return {
         appointment: {
             findMany: vi.fn().mockResolvedValue([]),
-            findFirst: vi.fn().mockResolvedValue(null),
+            findFirst: vi.fn().mockResolvedValue({ id: 'appt-1', tenantId: 'tenant-1' }),
             create: vi.fn().mockResolvedValue({ id: 'appt-1' }),
             update: vi.fn().mockResolvedValue({ id: 'appt-1' }),
             count: vi.fn().mockResolvedValue(0),
@@ -96,13 +96,28 @@ describe('InternalToolsProvider.rescheduleAppointment', () => {
     it('updates dateTime on the appointment', async () => {
         const prisma = makePrisma();
         const provider = new InternalToolsProvider(prisma as any);
-        await provider.rescheduleAppointment({
+        await provider.rescheduleAppointment('tenant-1', {
             appointment_id: 'appt-1',
             date_time: '2026-07-15T09:00:00',
         });
-        const [call] = (prisma.appointment.update as ReturnType<typeof vi.fn>).mock.calls;
-        expect(call[0].where.id).toBe('appt-1');
-        expect(call[0].data.dateTime).toEqual(new Date('2026-07-15T09:00:00'));
+        const [findCall] = (prisma.appointment.findFirst as ReturnType<typeof vi.fn>).mock.calls;
+        expect(findCall[0].where.id).toBe('appt-1');
+        expect(findCall[0].where.tenantId).toBe('tenant-1');
+        const [updateCall] = (prisma.appointment.update as ReturnType<typeof vi.fn>).mock.calls;
+        expect(updateCall[0].where.id).toBe('appt-1');
+        expect(updateCall[0].data.dateTime).toEqual(new Date('2026-07-15T09:00:00'));
+    });
+
+    it('returns error when appointment not found for tenant', async () => {
+        const prisma = makePrisma();
+        (prisma.appointment.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+        const provider = new InternalToolsProvider(prisma as any);
+        const result = (await provider.rescheduleAppointment('tenant-other', {
+            appointment_id: 'appt-1',
+            date_time: '2026-07-15T09:00:00',
+        })) as any;
+        expect(result.error).toBeDefined();
+        expect(prisma.appointment.update).not.toHaveBeenCalled();
     });
 });
 
@@ -110,21 +125,35 @@ describe('InternalToolsProvider.cancelAppointment', () => {
     it('sets status to cancelled', async () => {
         const prisma = makePrisma();
         const provider = new InternalToolsProvider(prisma as any);
-        await provider.cancelAppointment({ appointment_id: 'appt-1' });
-        const [call] = (prisma.appointment.update as ReturnType<typeof vi.fn>).mock.calls;
-        expect(call[0].where.id).toBe('appt-1');
-        expect(call[0].data.status).toBe('cancelled');
+        await provider.cancelAppointment('tenant-1', { appointment_id: 'appt-1' });
+        const [findCall] = (prisma.appointment.findFirst as ReturnType<typeof vi.fn>).mock.calls;
+        expect(findCall[0].where.id).toBe('appt-1');
+        expect(findCall[0].where.tenantId).toBe('tenant-1');
+        const [updateCall] = (prisma.appointment.update as ReturnType<typeof vi.fn>).mock.calls;
+        expect(updateCall[0].where.id).toBe('appt-1');
+        expect(updateCall[0].data.status).toBe('cancelled');
     });
 
     it('sets cancellationReason when provided', async () => {
         const prisma = makePrisma();
         const provider = new InternalToolsProvider(prisma as any);
-        await provider.cancelAppointment({
+        await provider.cancelAppointment('tenant-1', {
             appointment_id: 'appt-1',
             cancellation_reason: 'Client no-show',
         });
-        const [call] = (prisma.appointment.update as ReturnType<typeof vi.fn>).mock.calls;
-        expect(call[0].data.cancellationReason).toBe('Client no-show');
+        const [updateCall] = (prisma.appointment.update as ReturnType<typeof vi.fn>).mock.calls;
+        expect(updateCall[0].data.cancellationReason).toBe('Client no-show');
+    });
+
+    it('returns error when appointment not found for tenant', async () => {
+        const prisma = makePrisma();
+        (prisma.appointment.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+        const provider = new InternalToolsProvider(prisma as any);
+        const result = (await provider.cancelAppointment('tenant-other', {
+            appointment_id: 'appt-1',
+        })) as any;
+        expect(result.error).toBeDefined();
+        expect(prisma.appointment.update).not.toHaveBeenCalled();
     });
 });
 

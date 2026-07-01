@@ -7,6 +7,7 @@ import { PrismaService } from '@/shared/infrastructure/persistence/prisma.servic
 import { BasicsToolsProvider } from '../../infrastructure/tools/basics-tools.provider';
 import { AdvancedToolsProvider } from '../../infrastructure/tools/advanced-tools.provider';
 import { InternalToolsProvider } from '../../infrastructure/tools/internal-tools.provider';
+import { ConversationMode } from '@prisma/client';
 
 export interface ToolsContext {
     tenantId: string;
@@ -15,6 +16,8 @@ export interface ToolsContext {
     conversationId?: string;
     /** Set when the call originates from an internal (professional-facing) session. */
     professionalProfileId?: string;
+    /** Conversation mode — used to route shared tool names to the correct handler. */
+    mode?: ConversationMode;
 }
 
 @Injectable()
@@ -98,10 +101,22 @@ export class ToolsRegistryService {
                     content = await this.basicsTools.confirmAppointment(args, context);
                     break;
                 case 'cancel_appointment':
-                    content = await this.basicsTools.cancelAppointment(args, context);
+                    if (context.mode === ConversationMode.internal) {
+                        content = JSON.stringify(
+                            await this.internalTools.cancelAppointment(context.tenantId, args),
+                        );
+                    } else {
+                        content = await this.basicsTools.cancelAppointment(args, context);
+                    }
                     break;
                 case 'reschedule_appointment':
-                    content = await this.basicsTools.rescheduleAppointment(args, context);
+                    if (context.mode === ConversationMode.internal) {
+                        content = JSON.stringify(
+                            await this.internalTools.rescheduleAppointment(context.tenantId, args),
+                        );
+                    } else {
+                        content = await this.basicsTools.rescheduleAppointment(args, context);
+                    }
                     break;
                 case 'get_next_appointment':
                     content = await this.basicsTools.getNextAppointment(
@@ -183,8 +198,6 @@ export class ToolsRegistryService {
                         ),
                     );
                     break;
-                // Note: reschedule_appointment and cancel_appointment tool names are shared with
-                // external mode — the existing cases in BasicsToolsProvider handle both.
                 case 'search_contacts':
                     content = JSON.stringify(
                         await this.internalTools.searchContacts(context.tenantId, args),

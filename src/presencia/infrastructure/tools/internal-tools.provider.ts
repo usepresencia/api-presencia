@@ -58,16 +58,30 @@ export class InternalToolsProvider {
         });
     }
 
-    async rescheduleAppointment(rawArgs: unknown): Promise<unknown> {
+    async rescheduleAppointment(tenantId: string, rawArgs: unknown): Promise<unknown> {
         const args = rescheduleAppointmentInternalArgsSchema.parse(rawArgs);
+        // Two-step: verify ownership before updating to ensure tenant isolation.
+        const existing = await this.prisma.appointment.findFirst({
+            where: { id: args.appointment_id, tenantId },
+        });
+        if (!existing) {
+            return { error: 'Appointment not found or access denied' };
+        }
         return this.prisma.appointment.update({
             where: { id: args.appointment_id },
             data: { dateTime: new Date(args.date_time) },
         });
     }
 
-    async cancelAppointment(rawArgs: unknown): Promise<unknown> {
+    async cancelAppointment(tenantId: string, rawArgs: unknown): Promise<unknown> {
         const args = cancelAppointmentInternalArgsSchema.parse(rawArgs);
+        // Two-step: verify ownership before updating to ensure tenant isolation.
+        const existing = await this.prisma.appointment.findFirst({
+            where: { id: args.appointment_id, tenantId },
+        });
+        if (!existing) {
+            return { error: 'Appointment not found or access denied' };
+        }
         return this.prisma.appointment.update({
             where: { id: args.appointment_id },
             data: {

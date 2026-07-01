@@ -380,6 +380,7 @@ export class PresenciaService {
                 contactId,
                 conversationId,
                 professionalProfileId,
+                mode,
             };
 
             let currentMessages: ChatMessage[] = [...chatMessages];
