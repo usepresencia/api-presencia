@@ -92,12 +92,27 @@ export class ChatController {
     @UseGuards(TenantIsolationGuard)
     async list(@TenantContext() ctx: { tenantId: string }): Promise<ConversationListItemDto[]> {
         const conversations = await this.conversationRepo.findManyByTenantId(ctx.tenantId);
+        const hasInternal = conversations.some(c => c.mode === 'internal');
+        const internalProfile = hasInternal
+            ? await this.prisma.assistantProfile.findFirst({
+                  where: {
+                      tenantId: ctx.tenantId,
+                      mode: 'internal',
+                      isDefault: true,
+                      isActive: true,
+                  },
+                  select: { name: true },
+              })
+            : null;
         const items: ConversationListItemDto[] = [];
         for (const c of conversations) {
             const summary = await this.messageRepo.getLastMessageSummary(c.id);
             items.push({
                 id: c.id,
                 clientIdentifier: c.clientIdentifier,
+                ...(c.mode === 'internal' && {
+                    displayName: internalProfile?.name ?? 'Secretária',
+                }),
                 autoReplyEnabled: c.autoReplyEnabled,
                 lastMessagePreview: summary.preview,
                 lastMessageAt: summary.sentAt?.toISOString() ?? null,
