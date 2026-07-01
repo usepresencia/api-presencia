@@ -119,4 +119,28 @@ export const INTERNAL_TOOL_DEFINITIONS: ToolDefinition[] = [
             "Returns today's appointment totals for the tenant: total, confirmed, pending, cancelled.",
         parameters: { type: 'object', properties: {}, required: [] },
     },
+    {
+        name: 'check_emails_for_meetings',
+        description:
+            'Verifica e-mails do profissional em busca de calls agendadas com link de reunião. ' +
+            'Use when the professional asks to check emails for meetings, calls, or specific senders. ' +
+            'from_filter accepts domain (@biopark), name (João Silva), or company name (Biopark).',
+        parameters: {
+            type: 'object',
+            properties: {
+                date_range: {
+                    type: 'string',
+                    enum: ['today', 'this_week', 'next_7_days'],
+                    description: 'Período de busca. Padrão: today.',
+                },
+                from_filter: {
+                    type: 'string',
+                    description:
+                        'Filtro de remetente: domínio (@biopark), nome (João Silva) ou empresa (Biopark). ' +
+                        'Texto livre comparado contra sender name e e-mail address.',
+                },
+            },
+            required: [],
+        },
+    },
 ];

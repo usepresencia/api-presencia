@@ -8,6 +8,7 @@ import { BasicsToolsProvider } from '../../infrastructure/tools/basics-tools.pro
 import { AdvancedToolsProvider } from '../../infrastructure/tools/advanced-tools.provider';
 import { InternalToolsProvider } from '../../infrastructure/tools/internal-tools.provider';
 import { ConversationMode } from '@prisma/client';
+import { EmailQueryService } from '@/integrations/email/shared/email-query.service';
 
 export interface ToolsContext {
     tenantId: string;
@@ -29,6 +30,7 @@ export class ToolsRegistryService {
         private readonly prisma: PrismaService,
         private readonly llmSecurityMetrics: LlmSecurityMetricsService,
         private readonly errorConverter: ToolExecutionErrorConverterService,
+        private readonly emailQuery: EmailQueryService,
     ) {}
 
     /**
@@ -223,6 +225,36 @@ export class ToolsRegistryService {
                         await this.internalTools.getTenantSummary(context.tenantId),
                     );
                     break;
+                case 'check_emails_for_meetings': {
+                    const profId = context.professionalProfileId;
+                    if (!profId) {
+                        content = JSON.stringify({
+                            error: 'professionalProfileId ausente no contexto',
+                        });
+                        break;
+                    }
+                    const emailResult = await this.emailQuery.query(profId, context.tenantId, {
+                        date_range: args?.date_range as
+                            | 'today'
+                            | 'this_week'
+                            | 'next_7_days'
+                            | undefined,
+                        from_filter: args?.from_filter as string | undefined,
+                    });
+                    if (emailResult.noConnection) {
+                        content = JSON.stringify({
+                            message:
+                                'Nenhuma conta de e-mail conectada. Acesse Configurações para conectar o Gmail ou Outlook.',
+                        });
+                    } else if (emailResult.results.length === 0) {
+                        content = JSON.stringify({
+                            message: 'Nenhuma call encontrada para os filtros informados.',
+                        });
+                    } else {
+                        content = JSON.stringify({ meetings: emailResult.results });
+                    }
+                    break;
+                }
                 default:
                     content = JSON.stringify({ error: `Unknown tool: ${name}` });
             }
