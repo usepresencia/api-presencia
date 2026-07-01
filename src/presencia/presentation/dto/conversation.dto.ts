@@ -33,7 +33,6 @@ export class PostConversationIdMessageDto {
 export class ConversationListItemDto {
     id: string;
     clientIdentifier: string;
-    displayName?: string;
     autoReplyEnabled: boolean;
     lastMessagePreview: string | null;
     lastMessageAt: string | null;
