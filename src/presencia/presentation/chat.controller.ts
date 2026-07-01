@@ -138,10 +138,24 @@ export class ChatController {
         @Param('id') id: string,
     ): Promise<ConversationDetailDto> {
         const conv = await this.getConversationOrThrow(ctx.tenantId, id);
+        let displayName: string | undefined;
+        if (conv.mode === 'internal') {
+            const profile = await this.prisma.assistantProfile.findFirst({
+                where: {
+                    tenantId: ctx.tenantId,
+                    mode: 'internal',
+                    isDefault: true,
+                    isActive: true,
+                },
+                select: { name: true },
+            });
+            displayName = profile?.name ?? 'Secretária';
+        }
         return {
             id: conv.id,
             tenantId: conv.tenantId,
             clientIdentifier: conv.clientIdentifier,
+            ...(displayName && { displayName }),
             autoReplyEnabled: conv.autoReplyEnabled,
             createdAt: conv.createdAt.toISOString(),
             updatedAt: conv.updatedAt.toISOString(),
