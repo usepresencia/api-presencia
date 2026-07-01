@@ -6,12 +6,15 @@ import { ToolExecutionErrorConverterService } from '../helpers/tool-execution-er
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { BasicsToolsProvider } from '../../infrastructure/tools/basics-tools.provider';
 import { AdvancedToolsProvider } from '../../infrastructure/tools/advanced-tools.provider';
+import { InternalToolsProvider } from '../../infrastructure/tools/internal-tools.provider';
 
 export interface ToolsContext {
     tenantId: string;
     contactId?: string;
     /** Required when called from PresenciaService; used for FLOW_COMPLETED and clearing pendingFlow. */
     conversationId?: string;
+    /** Set when the call originates from an internal (professional-facing) session. */
+    professionalProfileId?: string;
 }
 
 @Injectable()
@@ -19,6 +22,7 @@ export class ToolsRegistryService {
     constructor(
         private readonly basicsTools: BasicsToolsProvider,
         private readonly advancedTools: AdvancedToolsProvider,
+        private readonly internalTools: InternalToolsProvider,
         private readonly prisma: PrismaService,
         private readonly llmSecurityMetrics: LlmSecurityMetricsService,
         private readonly errorConverter: ToolExecutionErrorConverterService,
@@ -158,6 +162,52 @@ export class ToolsRegistryService {
                 case 'get_service_details':
                     content = JSON.stringify(
                         await this.advancedTools.getServiceDetails(args?.serviceId as string),
+                    );
+                    break;
+                // Internal (professional-facing) Tools
+                case 'get_my_schedule':
+                    content = JSON.stringify(
+                        await this.internalTools.getMySchedule(
+                            context.tenantId,
+                            context.professionalProfileId ?? '',
+                            args,
+                        ),
+                    );
+                    break;
+                case 'create_appointment_internal':
+                    content = JSON.stringify(
+                        await this.internalTools.createAppointmentInternal(
+                            context.tenantId,
+                            context.professionalProfileId ?? '',
+                            args,
+                        ),
+                    );
+                    break;
+                // Note: reschedule_appointment and cancel_appointment tool names are shared with
+                // external mode — the existing cases in BasicsToolsProvider handle both.
+                case 'search_contacts':
+                    content = JSON.stringify(
+                        await this.internalTools.searchContacts(context.tenantId, args),
+                    );
+                    break;
+                case 'get_contact_next_appointment':
+                    content = JSON.stringify(
+                        await this.internalTools.getContactNextAppointment(context.tenantId, args),
+                    );
+                    break;
+                case 'get_contact_history':
+                    content = JSON.stringify(
+                        await this.internalTools.getContactHistory(context.tenantId, args),
+                    );
+                    break;
+                case 'list_team_members':
+                    content = JSON.stringify(
+                        await this.internalTools.listTeamMembers(context.tenantId),
+                    );
+                    break;
+                case 'get_tenant_summary':
+                    content = JSON.stringify(
+                        await this.internalTools.getTenantSummary(context.tenantId),
                     );
                     break;
                 default:
