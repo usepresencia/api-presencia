@@ -1,9 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
-import type {
-    CalendarConnection,
-    ICalendarConnectionRepository,
-} from '@/integrations/calendar/calendar-connection.repository.interface';
+import type { CalendarConnection } from './calendar-provider.interface';
+import type { ICalendarConnectionRepository } from './calendar-connection.repository.interface';
 
 @Injectable()
 export class CalendarConnectionPrismaRepository implements ICalendarConnectionRepository {
@@ -13,7 +11,7 @@ export class CalendarConnectionPrismaRepository implements ICalendarConnectionRe
     async findByProfessionalAndProvider(
         tenantId: string,
         professionalProfileId: string,
-        provider: string,
+        provider: 'google' | 'outlook',
     ): Promise<CalendarConnection | null> {
         const row = await this.prisma.calendarConnection.findFirst({
             where: { tenantId, professionalProfileId, provider },
@@ -25,6 +23,33 @@ export class CalendarConnectionPrismaRepository implements ICalendarConnectionRe
     async findById(id: string): Promise<CalendarConnection | null> {
         const row = await this.prisma.calendarConnection.findUnique({ where: { id } });
         return row ? this.toEntity(row) : null;
+    }
+
+    async findByWatchChannel(
+        channelId: string,
+        resourceId: string,
+    ): Promise<CalendarConnection | null> {
+        const row = await this.prisma.calendarConnection.findFirst({
+            where: { watchChannelId: channelId, watchResourceId: resourceId },
+        });
+        return row ? this.toEntity(row) : null;
+    }
+
+    async findByGraphSubscriptionId(subscriptionId: string): Promise<CalendarConnection | null> {
+        const row = await this.prisma.calendarConnection.findFirst({
+            where: { watchSubscriptionId: subscriptionId },
+        });
+        return row ? this.toEntity(row) : null;
+    }
+
+    async findAllByProfessional(
+        tenantId: string,
+        professionalProfileId: string,
+    ): Promise<CalendarConnection[]> {
+        const rows = await this.prisma.calendarConnection.findMany({
+            where: { tenantId, professionalProfileId },
+        });
+        return rows.map(r => this.toEntity(r));
     }
 
     /** Cria ou atualiza (upsert) uma conexão de calendário. */
@@ -74,6 +99,26 @@ export class CalendarConnectionPrismaRepository implements ICalendarConnectionRe
         });
     }
 
+    async updateWatch(
+        id: string,
+        info: {
+            channelId?: string | null;
+            resourceId?: string | null;
+            subscriptionId?: string | null;
+            expiration: Date | null;
+        },
+    ): Promise<void> {
+        await this.prisma.calendarConnection.update({
+            where: { id },
+            data: {
+                watchChannelId: info.channelId,
+                watchResourceId: info.resourceId,
+                watchSubscriptionId: info.subscriptionId,
+                watchExpiration: info.expiration,
+            },
+        });
+    }
+
     /** Remove permanentemente a conexão. */
     async delete(id: string): Promise<void> {
         await this.prisma.calendarConnection.delete({ where: { id } });
@@ -111,7 +156,7 @@ export class CalendarConnectionPrismaRepository implements ICalendarConnectionRe
             id: row.id,
             tenantId: row.tenantId,
             professionalProfileId: row.professionalProfileId,
-            provider: row.provider,
+            provider: row.provider as 'google' | 'outlook',
             refreshToken: row.refreshToken,
             accessToken: row.accessToken,
             accessTokenExpiresAt: row.accessTokenExpiresAt,
@@ -121,8 +166,6 @@ export class CalendarConnectionPrismaRepository implements ICalendarConnectionRe
             watchResourceId: row.watchResourceId,
             watchSubscriptionId: row.watchSubscriptionId,
             watchExpiration: row.watchExpiration,
-            createdAt: row.createdAt,
-            updatedAt: row.updatedAt,
         };
     }
 }
