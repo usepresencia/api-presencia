@@ -10,6 +10,7 @@ import {
     GoogleCalendarConnectionPrismaRepository,
 } from '@/shared/infrastructure/persistence/google-calendar.prisma.repository';
 import { UserNotificationPreferencesPrismaRepository } from '@/shared/infrastructure/persistence/user-notification-preferences.prisma.repository';
+import { EmailIntegrationConnectionPrismaRepository } from '@/shared/infrastructure/persistence/email-integration.prisma.repository';
 
 export const PROFESSIONAL_REPOSITORY = Symbol('IProfessionalRepository');
 export const SERVICE_REPOSITORY = Symbol('IServiceRepository');
@@ -22,6 +23,9 @@ export const USER_NOTIFICATION_PREFERENCES_REPOSITORY = Symbol(
 );
 export const GOOGLE_CALENDAR_CONNECTION_REPOSITORY = Symbol('IGoogleCalendarConnectionRepository');
 export const CALENDAR_BLOCK_REPOSITORY = Symbol('ICalendarBlockRepository');
+export const EMAIL_INTEGRATION_CONNECTION_REPOSITORY = Symbol(
+    'IEmailIntegrationConnectionRepository',
+);
 
 @Global()
 @Module({
@@ -44,6 +48,10 @@ export const CALENDAR_BLOCK_REPOSITORY = Symbol('ICalendarBlockRepository');
             provide: CALENDAR_BLOCK_REPOSITORY,
             useClass: CalendarBlockPrismaRepository,
         },
+        {
+            provide: EMAIL_INTEGRATION_CONNECTION_REPOSITORY,
+            useClass: EmailIntegrationConnectionPrismaRepository,
+        },
     ],
     exports: [
         PROFESSIONAL_REPOSITORY,
@@ -55,6 +63,7 @@ export const CALENDAR_BLOCK_REPOSITORY = Symbol('ICalendarBlockRepository');
         USER_NOTIFICATION_PREFERENCES_REPOSITORY,
         GOOGLE_CALENDAR_CONNECTION_REPOSITORY,
         CALENDAR_BLOCK_REPOSITORY,
+        EMAIL_INTEGRATION_CONNECTION_REPOSITORY,
     ],
 })
 export class AgendaPersistenceModule {}

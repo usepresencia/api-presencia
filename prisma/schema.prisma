@@ -56,6 +56,7 @@ model Tenant {
   triggerTasks              TriggerTask[]
   presenciaPolicy           TenantPresenciaPolicy?
   escalationLogs            EscalationLog[]
+  emailIntegrationConnections EmailIntegrationConnection[]
   owner                     User                       @relation("TenantOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
   policyAuditLogs           PolicyAuditLog[]
 
@@ -153,6 +154,7 @@ model ProfessionalProfile {
   services                  Service[]
   googleCalendarConnections GoogleCalendarConnection[]
   calendarBlocks            CalendarBlock[]
+  emailIntegrationConnections EmailIntegrationConnection[]
 
   @@unique([tenantId, userId])
   @@index([tenantId])
@@ -632,6 +634,34 @@ model CalendarBlock {
 
   @@unique([professionalProfileId, externalEventId, calendarId])
   @@index([tenantId, professionalProfileId, start, end])
+}
+
+// ─── Email Integration ───────────────────────────────────────────────────────
+
+model EmailIntegrationConnection {
+  id                    String              @id @default(cuid())
+  tenantId              String
+  professionalProfileId String
+  provider              String              // 'gmail' | 'outlook'
+
+  refreshToken          String
+  accessToken           String?
+  accessTokenExpiresAt  DateTime?
+
+  gmailPubSubTopic      String?
+  gmailHistoryId        String?
+
+  graphSubscriptionId   String?
+  graphSubscriptionExp  DateTime?
+
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  tenant                Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  professionalProfile   ProfessionalProfile @relation(fields: [professionalProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([professionalProfileId, provider])
+  @@index([tenantId, professionalProfileId])
 }
 
 // ─── Phase 1: ConversationState ──────────────────────────────────────────────
