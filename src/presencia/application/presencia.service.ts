@@ -256,16 +256,10 @@ export class PresenciaService {
 
             const conversation = await this.conversationRepo.findById(conversationId);
             const contactId = conversation?.contactId ?? undefined;
-
-            // Load mode and professionalProfileId for strategy routing.
-            // The domain Conversation type does not expose these fields, so we fetch them directly.
-            const conversationRow = await this.prisma.conversation.findUnique({
-                where: { id: conversationId },
-                select: { mode: true, professionalProfileId: true },
-            });
-            const mode: ConversationMode = conversationRow?.mode ?? ConversationMode.external;
+            const mode: ConversationMode =
+                (conversation?.mode as ConversationMode) ?? ConversationMode.external;
             const professionalProfileId: string | undefined =
-                conversationRow?.professionalProfileId ?? undefined;
+                conversation?.professionalProfileId ?? undefined;
             const strategy = this.contextFactory.create(mode);
 
             // Resolve personality profile for the current conversation mode

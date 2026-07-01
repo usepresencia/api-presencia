@@ -28,6 +28,8 @@ export interface ConversationInput {
 export interface Conversation extends ConversationInput {
     id: string;
     contactId?: string | null;
+    mode: 'external' | 'internal';
+    professionalProfileId?: string | null;
     channel: MessageChannel;
     autoReplyEnabled: boolean;
     presenciaEnabled: boolean;
