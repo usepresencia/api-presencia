@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { ConversationMode } from '@prisma/client';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { ProfileStrategyFactory } from './profile-strategy.factory';
+import { buildDefaultInternalProfileCreateInput } from './default-internal-profile.constant';
 
 /**
  * Garante que o tenant tenha um perfil padrão do assistente no banco.
@@ -15,18 +17,25 @@ export class EnsureDefaultAssistantProfileService {
     ) {}
 
     /**
-     * Se o tenant não tiver nenhum AssistantProfile, cria um a partir do template ideal (Lucy).
-     * Se já existir pelo menos um, não faz nada (não impacta o que o frontend configurou).
+     * Garante que o tenant tenha um AssistantProfile padrão para cada mode
+     * (external e internal). Operação aditiva — não altera perfis existentes.
      */
     async ensureDefaultProfileForTenant(tenantId: string, niche?: string): Promise<void> {
-        const count = await this.prisma.assistantProfile.count({
-            where: { tenantId },
+        const existingExternal = await this.prisma.assistantProfile.findFirst({
+            where: { tenantId, mode: ConversationMode.external, isDefault: true },
         });
-        if (count > 0) {
-            return;
+        if (!existingExternal) {
+            const data = this.profileStrategyFactory.getProfilePayloadForNiche(tenantId, niche);
+            await this.prisma.assistantProfile.create({ data });
         }
 
-        const data = this.profileStrategyFactory.getProfilePayloadForNiche(tenantId, niche);
-        await this.prisma.assistantProfile.create({ data });
+        const existingInternal = await this.prisma.assistantProfile.findFirst({
+            where: { tenantId, mode: ConversationMode.internal, isDefault: true },
+        });
+        if (!existingInternal) {
+            await this.prisma.assistantProfile.create({
+                data: buildDefaultInternalProfileCreateInput(tenantId),
+            });
+        }
     }
 }

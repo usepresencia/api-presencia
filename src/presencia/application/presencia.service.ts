@@ -223,7 +223,6 @@ export class PresenciaService {
                 return refusal;
             }
             const level = await this.getPresenciaLevel.getPresenciaLevel(tenantId);
-            const profile = await this.personalityResolver.getActiveProfile(tenantId);
             const tenantContext = await this.tenantContextService.getTenantContext(tenantId);
 
             const convState = await this.conversationStateRepo.findByConversationId(conversationId);
@@ -268,6 +267,10 @@ export class PresenciaService {
             const professionalProfileId: string | undefined =
                 conversationRow?.professionalProfileId ?? undefined;
             const strategy = this.contextFactory.create(mode);
+
+            // Resolve personality profile for the current conversation mode
+            // (external = Presencia, internal = Minha Secretária).
+            const profile = await this.personalityResolver.getActiveProfile(tenantId, mode);
 
             // Check for escalation trigger: repeated off-topic (unknownStreak threshold)
             const updatedConvState =
