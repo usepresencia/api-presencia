@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConversationMode } from '@prisma/client';
 import type { IPresenciaStrategy, StrategyContext } from './presencia-strategy.interface';
 import type { SystemSegment } from '../../domain/conversational-ai.provider';
+import type { ToolDefinition } from '../../domain/tools.types';
 import { INTERNAL_TOOL_DEFINITIONS } from '../tools/internal-tools.definitions';
 
 @Injectable()
@@ -10,7 +11,7 @@ export class InternalPresenciaStrategy implements IPresenciaStrategy {
         return ConversationMode.internal;
     }
 
-    getToolDefinitions(): object[] {
+    getToolDefinitions(): ToolDefinition[] {
         return INTERNAL_TOOL_DEFINITIONS;
     }
 

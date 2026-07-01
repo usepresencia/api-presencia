@@ -2,6 +2,7 @@ import { Injectable, Inject } from '@nestjs/common';
 import { ConversationMode } from '@prisma/client';
 import type { IPresenciaStrategy, StrategyContext } from './presencia-strategy.interface';
 import type { SystemSegment } from '../../domain/conversational-ai.provider';
+import type { ToolDefinition } from '../../domain/tools.types';
 
 export const EXTERNAL_TOOL_DEFINITIONS_TOKEN = 'PRESENCIA_TOOL_DEFINITIONS';
 
@@ -9,14 +10,14 @@ export const EXTERNAL_TOOL_DEFINITIONS_TOKEN = 'PRESENCIA_TOOL_DEFINITIONS';
 export class ExternalPresenciaStrategy implements IPresenciaStrategy {
     constructor(
         @Inject(EXTERNAL_TOOL_DEFINITIONS_TOKEN)
-        private readonly toolDefinitions: object[],
+        private readonly toolDefinitions: ToolDefinition[],
     ) {}
 
     getMode(): ConversationMode {
         return ConversationMode.external;
     }
 
-    getToolDefinitions(): object[] {
+    getToolDefinitions(): ToolDefinition[] {
         return this.toolDefinitions;
     }
 
