@@ -19,9 +19,17 @@ import { AppointmentSignalService } from '@/professional/application/signals/app
 import { AppointmentNotificationService } from '@/shared/application/notifications/appointment-notification.service';
 import { GoogleOAuthService } from '@/integrations/google/google-oauth.service';
 import { GoogleCalendarService } from '@/integrations/google/google-calendar.service';
+import { EmailIntegrationModule } from '@/integrations/email/email-integration.module';
 
 @Module({
-    imports: [AuthModule, AvailabilityModule, MediaModule, PrismaModule, PresenciaModule],
+    imports: [
+        AuthModule,
+        AvailabilityModule,
+        MediaModule,
+        PrismaModule,
+        PresenciaModule,
+        EmailIntegrationModule,
+    ],
     controllers: [ProfessionalController],
     providers: [
         ProfessionalProfileService,

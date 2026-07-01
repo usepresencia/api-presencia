@@ -13,6 +13,7 @@ import { ProfessionalModule } from '@/professional/presentation/professional.mod
 import { PresenciaModule } from '@/presencia/presencia.module';
 import { PlatformModule } from '@/platform/platform.module';
 import { GoogleIntegrationModule } from '@/integrations/google/google-integration.module';
+import { EmailIntegrationModule } from '@/integrations/email/email-integration.module';
 import { AppController } from '@/shared/presentation/app/app.controller';
 import { AppService } from '@/shared/presentation/app/app.service';
 
@@ -34,6 +35,7 @@ import { AppService } from '@/shared/presentation/app/app.service';
         PresenciaModule,
         PlatformModule,
         GoogleIntegrationModule,
+        EmailIntegrationModule,
     ],
     controllers: [AppController],
     providers: [AppService],
