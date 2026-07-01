@@ -81,6 +81,11 @@ import { PolicyAdminController } from './presentation/policy-admin.controller';
 import { BasicsToolsProvider } from './infrastructure/tools/basics-tools.provider';
 import { AdvancedToolsProvider } from './infrastructure/tools/advanced-tools.provider';
 import { InternalToolsProvider } from './infrastructure/tools/internal-tools.provider';
+import { InternalConversationService } from './application/internal-conversation.service';
+import { PresenciaContextFactory } from './application/strategy/presencia-context.factory';
+import { ExternalPresenciaStrategy } from './application/strategy/external-presencia.strategy';
+import { InternalPresenciaStrategy } from './application/strategy/internal-presencia.strategy';
+import { PRESENCIA_TOOL_DEFINITIONS } from './application/tools/tools.definitions';
 import { FallbackStrategiesService } from './application/fallback-strategies.service';
 import { PresenciaToolsExecutorService } from './application/presencia-tools-executor.service';
 import { ConversationStateManagerService } from './application/conversation-state-manager.service';
@@ -248,6 +253,19 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         BasicsToolsProvider,
         AdvancedToolsProvider,
         InternalToolsProvider,
+        InternalConversationService,
+        {
+            provide: 'PRESENCIA_TOOL_DEFINITIONS',
+            useValue: PRESENCIA_TOOL_DEFINITIONS,
+        },
+        ExternalPresenciaStrategy,
+        InternalPresenciaStrategy,
+        {
+            provide: PresenciaContextFactory,
+            useFactory: (ext: ExternalPresenciaStrategy, int: InternalPresenciaStrategy) =>
+                new PresenciaContextFactory([ext, int]),
+            inject: [ExternalPresenciaStrategy, InternalPresenciaStrategy],
+        },
         FallbackStrategiesService,
         PresenciaToolsExecutorService,
         ConversationStateManagerService,

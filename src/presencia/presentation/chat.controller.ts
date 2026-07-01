@@ -7,16 +7,20 @@ import {
     Param,
     Post,
     Query,
+    Req,
     UnprocessableEntityException,
     UseGuards,
 } from '@nestjs/common';
 import { Inject } from '@nestjs/common';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
 import { TenantIsolationGuard } from '@/shared/infrastructure/auth/tenant-isolation.guard';
+import { TenantEntitlementGuard } from '@/shared/infrastructure/auth/tenant-entitlement.guard';
+import { ProfessionalGuard } from '@/shared/infrastructure/auth/professional.guard';
 import { PlatformAccessGuard } from '@/shared/infrastructure/auth/platform-access.guard';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { TenantContext } from '@/shared/infrastructure/auth/tenant-context.decorator';
 import { PresenciaService } from '../application/presencia.service';
+import { InternalConversationService } from '../application/internal-conversation.service';
 import type { IConversationRepository } from '../domain/conversation.repository.interface';
 import type { IMessageRepository } from '../domain/message.repository.interface';
 import {
@@ -52,7 +56,25 @@ export class ChatController {
         private readonly channelRegistry: ChannelProviderRegistry,
         private readonly domainEventEmitter: DomainEventEmitterService,
         private readonly prisma: PrismaService,
+        private readonly internalConversationService: InternalConversationService,
     ) {}
+
+    /** Upserts the internal conversation for the authenticated professional and returns its id. */
+    @Get('internal')
+    @UseGuards(TenantIsolationGuard, TenantEntitlementGuard, ProfessionalGuard)
+    async getOrCreateInternalConversation(
+        @TenantContext() ctx: { tenantId: string },
+        @Req() req: { professionalProfile: { id: string; phoneE164?: string | null } },
+    ): Promise<{ conversationId: string }> {
+        const { professionalProfile } = req;
+        const identifier = professionalProfile.phoneE164 ?? `app:${professionalProfile.id}`;
+        const conv = await this.internalConversationService.upsertInternalConversation(
+            ctx.tenantId,
+            professionalProfile.id,
+            identifier,
+        );
+        return { conversationId: conv.id };
+    }
 
     /** Lists conversations for the tenant with last message preview and autoReply state. */
     @Get()
