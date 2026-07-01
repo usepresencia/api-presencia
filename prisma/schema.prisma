@@ -51,7 +51,7 @@ model Tenant {
   automationActivityEvents  AutomationActivityEvent[]
   contacts                  Contact[]
   contactLinks              ContactLink[]
-  googleCalendarConnections GoogleCalendarConnection[]
+  calendarConnections       CalendarConnection[]
   calendarBlocks            CalendarBlock[]
   triggerTasks              TriggerTask[]
   presenciaPolicy           TenantPresenciaPolicy?
@@ -152,7 +152,7 @@ model ProfessionalProfile {
   user                      User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
   reviews                   Review[]
   services                  Service[]
-  googleCalendarConnections GoogleCalendarConnection[]
+  calendarConnections       CalendarConnection[]
   calendarBlocks            CalendarBlock[]
   emailIntegrationConnections EmailIntegrationConnection[]
 
@@ -597,24 +597,31 @@ model AutomationActivityEvent {
   @@index([occurredAt])
 }
 
-model GoogleCalendarConnection {
-  id                    String              @id @default(cuid())
+model CalendarConnection {
+  id                    String   @id @default(cuid())
   tenantId              String
   professionalProfileId String
-  googleUserId          String
+  provider              String   // 'google' | 'outlook'
+
   refreshToken          String
   accessToken           String?
   accessTokenExpiresAt  DateTime?
-  calendarId            String
+  providerUserId        String?
+
+  calendarId            String?
+
   watchChannelId        String?
   watchResourceId       String?
+  watchSubscriptionId   String?
   watchExpiration       DateTime?
-  createdAt             DateTime            @default(now())
-  updatedAt             DateTime            @updatedAt
+
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
   tenant                Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   professionalProfile   ProfessionalProfile @relation(fields: [professionalProfileId], references: [id], onDelete: Cascade)
 
-  @@unique([professionalProfileId, calendarId])
+  @@unique([professionalProfileId, provider])
   @@index([tenantId, professionalProfileId])
 }
 
