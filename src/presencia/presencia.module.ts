@@ -282,6 +282,7 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         PresenciaWebSocketGateway,
         DomainEventEmitterService,
         EnsureDefaultAssistantProfileService,
+        'IMessageRepository',
     ],
 })
 export class PresenciaModule implements OnModuleInit {
