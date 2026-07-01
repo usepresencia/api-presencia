@@ -27,6 +27,7 @@ import { splitIntoMessageParts } from '../application/message-splitter.util';
 import { normalizePhoneNumber } from '@/shared/utils/phone-normalizer.util';
 import { WhatsAppChannelProvider } from '../infrastructure/channels/whatsapp/whatsapp-channel.provider';
 import { RedisService } from '@/shared/infrastructure/cache/redis.service';
+import { InternalConversationService } from '../application/internal-conversation.service';
 
 const CHANNEL_WHATSAPP = 'whatsapp' as const;
 
@@ -48,6 +49,7 @@ export class WhatsappWebhookController {
         private readonly conversationRepo: IConversationRepository,
         @Inject('IMessageRepository')
         private readonly messageRepo: IMessageRepository,
+        private readonly internalConversationService: InternalConversationService,
     ) {}
 
     // Cadência humana simulada: T_total = T_reacao + (N_caracteres / V_digitacao)
@@ -143,6 +145,34 @@ export class WhatsappWebhookController {
             const digits = phoneE164.replace(/\D/g, '');
 
             const now = new Date();
+
+            // Verificar se o remetente é um profissional registrado → rotear para modo interno
+            const professional = await this.internalConversationService.findProfessionalByPhone(
+                tenantId,
+                phoneE164,
+            );
+            if (professional) {
+                const internalConv =
+                    await this.internalConversationService.upsertInternalConversation(
+                        tenantId,
+                        professional.id,
+                        phoneE164,
+                    );
+                await this.messageRepo.create(internalConv.id, {
+                    sender: 'professional',
+                    channel,
+                    contentText,
+                    metadata: metadata ?? undefined,
+                });
+                await this.presenciaService.processMessage({
+                    tenantId,
+                    conversationId: internalConv.id,
+                    clientIdentifier: `internal:${phoneE164}`,
+                    channel,
+                    contentText,
+                });
+                return;
+            }
 
             // Buscar contato por número normalizado
             let existingContact = await this.prisma.contact.findUnique({
