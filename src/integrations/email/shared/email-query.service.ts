@@ -125,8 +125,7 @@ export class EmailQueryService {
             this_week: 'newer_than:7d',
             next_7_days: 'newer_than:7d',
         };
-        const fromPart = params.from_filter ? `from:${params.from_filter} ` : '';
-        return `${fromPart}${map[date_range] ?? 'newer_than:1d'}`;
+        return map[date_range] ?? 'newer_than:1d';
     }
 
     private buildGraphFilter(params: EmailQueryParams): string {
