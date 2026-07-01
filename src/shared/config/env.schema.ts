@@ -39,6 +39,14 @@ export const envSchema = z.object({
     GOOGLE_CLIENT_SECRET: z.string().optional(),
     GOOGLE_REDIRECT_URI: z.string().optional(),
     GOOGLE_WEBHOOK_BASE_URL: z.string().optional(),
+    GOOGLE_EMAIL_REDIRECT_URI: z.string().optional(),
+    GOOGLE_PUBSUB_TOPIC: z.string().optional(),
+    GOOGLE_PUBSUB_PROJECT_ID: z.string().optional(),
+
+    OUTLOOK_CLIENT_ID: z.string().optional(),
+    OUTLOOK_CLIENT_SECRET: z.string().optional(),
+    OUTLOOK_EMAIL_REDIRECT_URI: z.string().optional(),
+
     FRONTEND_URL: z.string().default('http://localhost:3000'),
 
     FIREBASE_WEB_API_KEY: z.string().optional(),
