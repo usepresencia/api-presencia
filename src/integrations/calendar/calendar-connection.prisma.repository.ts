@@ -124,12 +124,12 @@ export class CalendarConnectionPrismaRepository implements ICalendarConnectionRe
         await this.prisma.calendarConnection.delete({ where: { id } });
     }
 
-    /** Retorna todas as conexões com watch channel prestes a expirar (antes de `before`). */
+    /** Retorna todas as conexões com watch (Google channel ou Outlook subscription) prestes a expirar (antes de `before`). */
     async findAllWithExpiringWatch(before: Date): Promise<CalendarConnection[]> {
         const rows = await this.prisma.calendarConnection.findMany({
             where: {
-                watchChannelId: { not: null },
                 watchExpiration: { lte: before },
+                OR: [{ watchChannelId: { not: null } }, { watchSubscriptionId: { not: null } }],
             },
         });
         return rows.map(row => this.toEntity(row));
