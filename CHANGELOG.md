@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.10](https://github.com/useagendaflow/api-presencia/compare/v0.0.9...v0.0.10) (2026-07-02)
+
+### Bug Fixes
+
+- **ci:** port working project-automation workflow from web-presencia ([e952eab](https://github.com/useagendaflow/api-presencia/commit/e952eabb4b46621b03f7a601189d0848d06ec918))
+- **whatsapp:** restore embedded_signup value in WhatsAppConnectionType enum ([202ead1](https://github.com/useagendaflow/api-presencia/commit/202ead115fb0803e37d087e5876bdedfa41ed53a))
+- **whatsapp:** validate webhook signature with META_APP_SECRET ([e5b3aff](https://github.com/useagendaflow/api-presencia/commit/e5b3aff35eed18ec90f9d0ee642bd22e588ca48f))
+
 ### [0.0.9](https://github.com/useagendaflow/api-presencia/compare/v0.0.8...v0.0.9) (2026-06-30)
 
 ### Bug Fixes
