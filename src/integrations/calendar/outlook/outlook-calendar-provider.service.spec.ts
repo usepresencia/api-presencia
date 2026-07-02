@@ -72,3 +72,28 @@ describe('OutlookCalendarProvider.revokeToken', () => {
         vi.unstubAllGlobals();
     });
 });
+
+describe('OutlookCalendarProvider.fetchEventsInRange', () => {
+    beforeEach(() => vi.clearAllMocks());
+
+    it('usa filtro OData de sobreposição (start le to AND end ge from), não de contenção, para incluir eventos multi-dia já em andamento', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ value: [] }),
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        const { provider } = makeProvider();
+        const from = new Date('2026-07-01T00:00:00Z');
+        const to = new Date('2026-07-02T00:00:00Z');
+        await provider.fetchEventsInRange(baseConn, from, to);
+
+        const [url] = fetchMock.mock.calls[0];
+        const decodedUrl = decodeURIComponent(url as string);
+
+        expect(decodedUrl).toContain(`start/dateTime le '${to.toISOString()}'`);
+        expect(decodedUrl).toContain(`end/dateTime ge '${from.toISOString()}'`);
+
+        vi.unstubAllGlobals();
+    });
+});

@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { ConversationMode } from '@prisma/client';
 import {
     toAssistantProfileDto,
     toAssistantProfileListItemDto,
@@ -73,7 +74,13 @@ describe('assistant-profile-dto.mapper', () => {
                 avoid: ['rudeness'],
                 isActive: true,
             };
-            const result = toCreateData('tenant-1', 'id-1', dto as any, true);
+            const result = toCreateData(
+                'tenant-1',
+                'id-1',
+                dto as any,
+                true,
+                ConversationMode.external,
+            );
             expect(result).toHaveProperty('tenantId');
             expect(result).toHaveProperty('name');
             expect(result).toHaveProperty('isDefault');
@@ -81,14 +88,14 @@ describe('assistant-profile-dto.mapper', () => {
 
         it('propaga tenantId e id corretamente', () => {
             const dto = { name: 'Test', isActive: true } as any;
-            const result = toCreateData('my-tenant', 'my-id', dto, true);
+            const result = toCreateData('my-tenant', 'my-id', dto, true, ConversationMode.external);
             expect(result.tenantId).toBe('my-tenant');
             expect(result.id).toBe('my-id');
         });
 
         it('usa defaults quando DTO tem campos vazios', () => {
             const dto = {} as any;
-            const result = toCreateData('tenant-1', 'id-1', dto, true);
+            const result = toCreateData('tenant-1', 'id-1', dto, true, ConversationMode.external);
             expect(result.name).toBe('Assistente');
             expect(result.isActive).toBe(true);
         });

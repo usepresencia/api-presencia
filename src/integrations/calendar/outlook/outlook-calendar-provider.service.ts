@@ -120,7 +120,7 @@ export class OutlookCalendarProvider implements ICalendarProvider {
         to: Date,
     ): Promise<CalendarEvent[]> {
         const accessToken = await this.refreshAccessToken(conn);
-        const filter = `start/dateTime ge '${from.toISOString()}' and end/dateTime le '${to.toISOString()}'`;
+        const filter = `start/dateTime le '${to.toISOString()}' and end/dateTime ge '${from.toISOString()}'`;
         const res = await fetch(
             `https://graph.microsoft.com/v1.0/me/events?$filter=${encodeURIComponent(filter)}&$select=id,start,end`,
             { headers: { Authorization: `Bearer ${accessToken}` } },
