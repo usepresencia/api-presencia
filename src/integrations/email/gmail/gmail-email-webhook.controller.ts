@@ -38,7 +38,9 @@ export class GmailEmailWebhookController {
             });
             if (!conn) return;
 
-            const messages = await this.gmailService.fetchNewMessages(conn as any);
+            // Prisma tipa `provider` como `string`; o domínio exige o literal union.
+            const connData = { ...conn, provider: conn.provider as 'gmail' | 'outlook' };
+            const messages = await this.gmailService.fetchNewMessages(connData);
             for (const msg of messages) {
                 const extraction = await this.extractor.extract(msg);
                 if (!extraction) continue;

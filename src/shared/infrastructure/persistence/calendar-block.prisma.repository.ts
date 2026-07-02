@@ -96,8 +96,8 @@ export class CalendarBlockPrismaRepository implements ICalendarBlockRepository {
                     },
                 },
             })
-            .catch((err: { code?: string }) => {
-                if (err?.code !== 'P2025') throw err;
+            .catch((err: Error & { code?: string }) => {
+                if (err.code !== 'P2025') throw err;
             });
     }
 }
