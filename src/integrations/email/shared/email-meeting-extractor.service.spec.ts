@@ -105,4 +105,58 @@ describe('EmailMeetingExtractorService', () => {
         });
         expect(result).toBeNull();
     });
+
+    it('preenche end = start + 1h quando o LLM omite o campo end', async () => {
+        mockMessagesCreate.mockResolvedValue({
+            content: [
+                {
+                    type: 'text',
+                    text: JSON.stringify({
+                        meetingUrl: 'https://meet.google.com/xyz',
+                        start: '2026-07-10T15:00:00-03:00',
+                        subject: 'Sem end',
+                        action: 'created',
+                        sender: { name: 'D', email: 'd@e.com' },
+                    }),
+                },
+            ],
+        });
+        const service = await makeService();
+        const result = await service.extract({
+            messageId: 'm6',
+            subject: 'Sem end',
+            body: 'Corpo',
+            from: { name: 'D', email: 'd@e.com' },
+        });
+        expect(result).not.toBeNull();
+        expect(new Date(result!.end).getTime()).not.toBeNaN();
+        expect(new Date(result!.end).getTime()).toBe(
+            new Date('2026-07-10T15:00:00-03:00').getTime() + 60 * 60 * 1000,
+        );
+    });
+
+    it('retorna null quando start é uma data inválida', async () => {
+        mockMessagesCreate.mockResolvedValue({
+            content: [
+                {
+                    type: 'text',
+                    text: JSON.stringify({
+                        meetingUrl: 'https://meet.google.com/xyz',
+                        start: 'não é uma data',
+                        subject: 'Data inválida',
+                        action: 'created',
+                        sender: { name: 'E', email: 'e@f.com' },
+                    }),
+                },
+            ],
+        });
+        const service = await makeService();
+        const result = await service.extract({
+            messageId: 'm7',
+            subject: 'Data inválida',
+            body: 'Corpo',
+            from: { name: 'E', email: 'e@f.com' },
+        });
+        expect(result).toBeNull();
+    });
 });

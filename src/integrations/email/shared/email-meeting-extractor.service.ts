@@ -77,6 +77,14 @@ export class EmailMeetingExtractorService {
 
             const parsed = JSON.parse(text) as MeetingExtraction;
             if (!parsed?.meetingUrl || !parsed?.start) return null;
+
+            const startDate = new Date(parsed.start);
+            if (Number.isNaN(startDate.getTime())) return null;
+
+            if (!parsed.end || Number.isNaN(new Date(parsed.end).getTime())) {
+                parsed.end = new Date(startDate.getTime() + 60 * 60 * 1000).toISOString();
+            }
+
             return parsed;
         } catch (err) {
             this.logger.warn('[EmailMeetingExtractorService] Falha na extração', err);
