@@ -18,8 +18,8 @@ export class CreateWhatsAppConnectionBodyDto {
     phone_number_id!: string;
 
     @IsOptional()
-    @IsIn(['coex', 'platform_exclusive'])
-    connection_type?: 'coex' | 'platform_exclusive';
+    @IsIn(['coex', 'embedded_signup', 'platform_exclusive'])
+    connection_type?: 'coex' | 'embedded_signup' | 'platform_exclusive';
 
     @IsOptional()
     @IsString()
