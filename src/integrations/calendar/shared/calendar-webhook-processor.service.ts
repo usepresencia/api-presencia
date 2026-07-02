@@ -1,6 +1,6 @@
 import { Injectable, Inject } from '@nestjs/common';
 import { CALENDAR_BLOCK_REPOSITORY } from '@/shared/infrastructure/persistence/agenda-persistence.module';
-import type { ICalendarBlockRepository } from '@/shared/model/repositories/google-calendar.repository.interface';
+import type { ICalendarBlockRepository } from '@/shared/model/repositories/calendar-block.repository.interface';
 import type { CalendarConnection, ICalendarProvider } from '../calendar-provider.interface';
 
 @Injectable()

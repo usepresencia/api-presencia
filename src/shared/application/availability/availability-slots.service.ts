@@ -10,7 +10,7 @@ import {
     SERVICE_REPOSITORY,
     CALENDAR_BLOCK_REPOSITORY,
 } from '@/shared/infrastructure/persistence/agenda-persistence.module';
-import type { ICalendarBlockRepository } from '@/shared/model/repositories/google-calendar.repository.interface';
+import type { ICalendarBlockRepository } from '@/shared/model/repositories/calendar-block.repository.interface';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import {
     mergeIntervals,

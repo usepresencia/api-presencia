@@ -67,10 +67,6 @@ import { PresenciaWebSocketGateway } from './presentation/websocket.gateway';
 import { AssistantProfileService } from './application/assistant/assistant-profile.service';
 import { WhatsAppConnectionsService } from './application/whatsapp-connections.service';
 import { FacebookComplianceService } from './application/facebook-compliance.service';
-import { GoogleCalendarWebhookController } from '@/integrations/google/google-calendar-webhook.controller';
-import { GoogleOAuthService } from '@/integrations/google/google-oauth.service';
-import { GoogleCalendarService } from '@/integrations/google/google-calendar.service';
-import { GoogleCalendarSyncListener } from '@/integrations/google/google-calendar-sync.listener';
 import { AppointmentNotificationService } from '@/shared/application/notifications/appointment-notification.service';
 import { PresenciaPoliciesService } from './application/presencia-policies.service';
 import { PresenciaEscalationDetectorService } from './application/presencia-escalation.detector.service';
@@ -129,7 +125,6 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         WhatsappConnectionsController,
         WhatsAppTemplatesController,
         MetricsController,
-        GoogleCalendarWebhookController,
         EscalationAdminController,
         PolicyAdminController,
     ],
@@ -233,9 +228,6 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         TemplateResolverService,
         NotificationDeliveryService,
         MetricsService,
-        GoogleOAuthService,
-        GoogleCalendarService,
-        GoogleCalendarSyncListener,
         TenantIsolationGuard,
         TenantEntitlementGuard,
         ProfessionalGuard,

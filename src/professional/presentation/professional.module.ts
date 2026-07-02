@@ -17,8 +17,7 @@ import { ProfessionalReviewsService } from '@/professional/application/reviews/r
 import { ProfessionalContactsService } from '@/professional/application/contacts/contacts.service';
 import { AppointmentSignalService } from '@/professional/application/signals/appointment-signal.service';
 import { AppointmentNotificationService } from '@/shared/application/notifications/appointment-notification.service';
-import { GoogleOAuthService } from '@/integrations/google/google-oauth.service';
-import { GoogleCalendarService } from '@/integrations/google/google-calendar.service';
+import { CalendarIntegrationModule } from '@/integrations/calendar/calendar-integration.module';
 import { EmailIntegrationModule } from '@/integrations/email/email-integration.module';
 
 @Module({
@@ -28,6 +27,7 @@ import { EmailIntegrationModule } from '@/integrations/email/email-integration.m
         MediaModule,
         PrismaModule,
         PresenciaModule,
+        CalendarIntegrationModule,
         EmailIntegrationModule,
     ],
     controllers: [ProfessionalController],
@@ -41,8 +41,6 @@ import { EmailIntegrationModule } from '@/integrations/email/email-integration.m
         ProfessionalContactsService,
         AppointmentSignalService,
         AppointmentNotificationService,
-        GoogleOAuthService,
-        GoogleCalendarService,
         TenantEntitlementGuard,
         ProfessionalGuard,
         ProfessionalRoleGuard,

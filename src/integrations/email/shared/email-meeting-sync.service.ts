@@ -1,6 +1,6 @@
 import { Injectable, Logger, Inject } from '@nestjs/common';
 import { CALENDAR_BLOCK_REPOSITORY } from '@/shared/infrastructure/persistence/agenda-persistence.module';
-import type { ICalendarBlockRepository } from '@/shared/model/repositories/google-calendar.repository.interface';
+import type { ICalendarBlockRepository } from '@/shared/model/repositories/calendar-block.repository.interface';
 import type { IMessageRepository } from '@/presencia/domain/message.repository.interface';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { DomainEventEmitterService } from '@/presencia/application/events/domain-event-emitter.service';
