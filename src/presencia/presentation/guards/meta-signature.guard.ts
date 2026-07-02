@@ -11,10 +11,12 @@ import type { Request } from 'express';
 
 /**
  * Valida o header X-Hub-Signature-256 enviado pela Meta em webhooks do WhatsApp.
- * Calcula HMAC-SHA256(rawBody, WHATSAPP_APP_SECRET) e compara em tempo constante.
+ * Calcula HMAC-SHA256(rawBody, META_APP_SECRET) e compara em tempo constante.
+ * META_APP_SECRET é o mesmo segredo do app Meta usado no fluxo OAuth
+ * (Embedded Signup/COEX) — não há um segredo separado para webhooks.
  *
  * Requer que main.ts preserve o rawBody via bodyParser.json({ verify }).
- * Se WHATSAPP_APP_SECRET não estiver configurado em NODE_ENV=development,
+ * Se META_APP_SECRET não estiver configurado em NODE_ENV=development,
  * o guard deixa passar com warning (para permitir testes locais).
  */
 @Injectable()
@@ -25,17 +27,17 @@ export class MetaSignatureGuard implements CanActivate {
 
     canActivate(ctx: ExecutionContext): boolean {
         const req = ctx.switchToHttp().getRequest<Request & { rawBody?: Buffer }>();
-        const appSecret = this.config.get<string>('WHATSAPP_APP_SECRET');
+        const appSecret = this.config.get<string>('META_APP_SECRET');
         const nodeEnv = this.config.get<string>('NODE_ENV');
 
         if (!appSecret) {
             if (nodeEnv === 'production') {
                 this.logger.error(
-                    '[META_SIG] WHATSAPP_APP_SECRET not configured in production — rejecting',
+                    '[META_SIG] META_APP_SECRET not configured in production — rejecting',
                 );
                 throw new UnauthorizedException('Webhook signature validation misconfigured');
             }
-            this.logger.warn('[META_SIG] WHATSAPP_APP_SECRET not set — allowing in development');
+            this.logger.warn('[META_SIG] META_APP_SECRET not set — allowing in development');
             return true;
         }
 
