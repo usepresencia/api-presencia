@@ -26,4 +26,10 @@ export interface ICalendarBlockRepository {
         start: Date,
         end: Date,
     ): Promise<CalendarBlock[]>;
+
+    deleteByExternalEventId(
+        professionalProfileId: string,
+        externalEventId: string,
+        calendarId: string,
+    ): Promise<void>;
 }

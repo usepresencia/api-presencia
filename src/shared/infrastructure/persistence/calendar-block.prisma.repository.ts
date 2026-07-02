@@ -79,4 +79,25 @@ export class CalendarBlockPrismaRepository implements ICalendarBlockRepository {
             end: row.end,
         }));
     }
+
+    /** Remove um bloqueio de agenda pela sua chave única de origem externa. Idempotente. */
+    async deleteByExternalEventId(
+        professionalProfileId: string,
+        externalEventId: string,
+        calendarId: string,
+    ): Promise<void> {
+        await this.prisma.calendarBlock
+            .delete({
+                where: {
+                    professionalProfileId_externalEventId_calendarId: {
+                        professionalProfileId,
+                        externalEventId,
+                        calendarId,
+                    },
+                },
+            })
+            .catch((err: { code?: string }) => {
+                if (err?.code !== 'P2025') throw err;
+            });
+    }
 }

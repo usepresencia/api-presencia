@@ -14,17 +14,40 @@ export class CalendarWebhookProcessorService {
         const now = new Date();
         const from = new Date(now.getTime() - 24 * 60 * 60 * 1000);
         const to = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+        const calendarId = conn.calendarId ?? 'primary';
+
         const events = await provider.fetchEventsInRange(conn, from, to);
+        const currentExternalIds = new Set(events.map(ev => ev.externalId));
+
         for (const ev of events) {
             await this.blocks.upsertBlock({
                 tenantId: conn.tenantId,
                 professionalProfileId: conn.professionalProfileId,
                 source: conn.provider,
                 externalEventId: ev.externalId,
-                calendarId: conn.calendarId ?? 'primary',
+                calendarId,
                 start: ev.start,
                 end: ev.end,
             });
+        }
+
+        // Eventos que existiam antes e não vieram mais no fetch (cancelados/apagados
+        // na origem) precisam ter seu bloqueio removido — senão o profissional fica
+        // marcado como ocupado para sempre naquele horário.
+        const existingBlocks = await this.blocks.listBlocksInRange(
+            conn.tenantId,
+            conn.professionalProfileId,
+            from,
+            to,
+        );
+        for (const block of existingBlocks) {
+            if (block.source === conn.provider && !currentExternalIds.has(block.externalEventId)) {
+                await this.blocks.deleteByExternalEventId(
+                    conn.professionalProfileId,
+                    block.externalEventId,
+                    block.calendarId,
+                );
+            }
         }
     }
 }
