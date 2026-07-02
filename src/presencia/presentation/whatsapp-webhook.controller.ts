@@ -164,13 +164,65 @@ export class WhatsappWebhookController {
                     contentText,
                     metadata: metadata ?? undefined,
                 });
-                await this.presenciaService.processMessage({
-                    tenantId,
-                    conversationId: internalConv.id,
-                    clientIdentifier: `internal:${phoneE164}`,
-                    channel,
-                    contentText,
-                });
+
+                // Processamos em background (sem debounce/typing simulado — não é
+                // necessário para o canal interno do profissional) para não bloquear
+                // a resposta HTTP 200 ao webhook da Meta.
+                const whatsappProviderForInternal = provider as WhatsAppChannelProvider;
+                setTimeout(() => {
+                    void (async () => {
+                        try {
+                            const responseText = await this.presenciaService.processMessage({
+                                tenantId,
+                                conversationId: internalConv.id,
+                                clientIdentifier: `internal:${phoneE164}`,
+                                channel,
+                                contentText,
+                            });
+                            if (!responseText) return;
+
+                            const parts = splitIntoMessageParts(responseText);
+                            const effectiveParts = parts.length > 0 ? parts : [responseText];
+
+                            for (const part of effectiveParts) {
+                                const presenciaMsg = await this.messageRepo.create(
+                                    internalConv.id,
+                                    {
+                                        sender: 'presencia',
+                                        channel,
+                                        contentText: part,
+                                    },
+                                );
+                                this.wsGateway.emitNewMessage(
+                                    tenantId,
+                                    toNewMessagePayload(internalConv.id, presenciaMsg),
+                                );
+                                this.domainEventEmitter.emit({
+                                    type: 'MESSAGE_OUTBOUND_AI',
+                                    tenantId,
+                                    conversationId: internalConv.id,
+                                    occurredAt: new Date(),
+                                    payload: { intent: 'unknown', contentLength: part.length },
+                                    source: 'PRESENCIA',
+                                });
+                                await whatsappProviderForInternal.sendMessage({
+                                    tenantId,
+                                    clientIdentifier: phoneE164,
+                                    content: part,
+                                });
+                            }
+                        } catch (asyncError) {
+                            this.logger.error(
+                                `[INTERNAL_WEBHOOK_ASYNC_ERROR]: Failed to process internal secretary reply: ${
+                                    asyncError instanceof Error
+                                        ? asyncError.message
+                                        : String(asyncError)
+                                }`,
+                                asyncError instanceof Error ? asyncError.stack : undefined,
+                            );
+                        }
+                    })();
+                }, 0);
                 return;
             }
 
