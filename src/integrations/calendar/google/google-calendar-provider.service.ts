@@ -140,8 +140,7 @@ export class GoogleCalendarProvider implements ICalendarProvider {
         );
         if (!res.ok) {
             this.logger.warn(`[GoogleCalendarProvider] Falha ao iniciar watch: ${res.status}`);
-            const expiration = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-            return { channelId, expiration };
+            throw new Error(`[GoogleCalendarProvider] Falha ao iniciar watch: ${res.status}`);
         }
         const json = (await res.json()) as { resourceId?: string; expiration?: string };
         const expMs = json.expiration
