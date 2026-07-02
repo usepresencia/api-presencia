@@ -73,30 +73,44 @@ export class GmailEmailService {
     async fetchNewMessages(conn: EmailIntegrationConnection): Promise<GmailEmailContent[]> {
         if (!conn.gmailHistoryId) return [];
         const accessToken = await this.ensureAccessToken(conn);
-        const res = await fetch(
-            `https://gmail.googleapis.com/gmail/v1/users/me/history?startHistoryId=${conn.gmailHistoryId}&historyTypes=messageAdded`,
-            { headers: { Authorization: `Bearer ${accessToken}` } },
-        );
-        if (!res.ok) return [];
-        const data = (await res.json()) as {
-            history?: Array<{ messages?: Array<{ id: string }> }>;
-            historyId?: string;
-        };
 
-        if (data.historyId) {
-            await this.repo.updateGmailHistoryId(conn.id, data.historyId);
-        }
+        const messageIds = new Set<string>();
+        let pageToken: string | undefined;
+        let latestHistoryId: string | undefined;
 
-        const messageIds = (data.history ?? [])
-            .flatMap(h => h.messages ?? [])
-            .map(m => m.id)
-            .filter((id, idx, arr) => arr.indexOf(id) === idx);
+        do {
+            const url = new URL('https://gmail.googleapis.com/gmail/v1/users/me/history');
+            url.searchParams.set('startHistoryId', conn.gmailHistoryId);
+            url.searchParams.set('historyTypes', 'messageAdded');
+            if (pageToken) url.searchParams.set('pageToken', pageToken);
+
+            const res = await fetch(url.toString(), {
+                headers: { Authorization: `Bearer ${accessToken}` },
+            });
+            if (!res.ok) break;
+            const data = (await res.json()) as {
+                history?: Array<{ messages?: Array<{ id: string }> }>;
+                historyId?: string;
+                nextPageToken?: string;
+            };
+
+            for (const h of data.history ?? []) {
+                for (const m of h.messages ?? []) messageIds.add(m.id);
+            }
+            if (data.historyId) latestHistoryId = data.historyId;
+            pageToken = data.nextPageToken;
+        } while (pageToken);
 
         const results: GmailEmailContent[] = [];
         for (const id of messageIds) {
             const content = await this.fetchEmailContent(accessToken, id);
             if (content) results.push(content);
         }
+
+        if (latestHistoryId) {
+            await this.repo.updateGmailHistoryId(conn.id, latestHistoryId);
+        }
+
         return results;
     }
 

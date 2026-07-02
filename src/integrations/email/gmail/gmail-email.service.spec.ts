@@ -48,3 +48,72 @@ describe('GmailEmailService.setupWatch', () => {
         vi.unstubAllGlobals();
     });
 });
+
+describe('GmailEmailService.fetchNewMessages', () => {
+    beforeEach(() => vi.clearAllMocks());
+
+    it('percorre todas as páginas de histórico e só persiste o historyId da última página', async () => {
+        const connWithHistory: EmailIntegrationConnection = {
+            ...baseConn,
+            gmailHistoryId: '1000',
+        };
+
+        const fetchMock = vi
+            .fn()
+            // página 1: tem nextPageToken
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({
+                    history: [{ messages: [{ id: 'msg-a' }] }],
+                    historyId: '1010',
+                    nextPageToken: 'page2',
+                }),
+            })
+            // página 2: última página, sem nextPageToken
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({
+                    history: [{ messages: [{ id: 'msg-b' }] }],
+                    historyId: '1020',
+                }),
+            })
+            // fetchEmailContent para msg-a
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({
+                    payload: {
+                        headers: [
+                            { name: 'Subject', value: 'A' },
+                            { name: 'From', value: 'A <a@x.com>' },
+                        ],
+                        body: { data: Buffer.from('corpo a').toString('base64url') },
+                    },
+                }),
+            })
+            // fetchEmailContent para msg-b
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({
+                    payload: {
+                        headers: [
+                            { name: 'Subject', value: 'B' },
+                            { name: 'From', value: 'B <b@x.com>' },
+                        ],
+                        body: { data: Buffer.from('corpo b').toString('base64url') },
+                    },
+                }),
+            });
+        vi.stubGlobal('fetch', fetchMock);
+
+        const { service, repo } = makeService();
+        const results = await service.fetchNewMessages(connWithHistory);
+
+        expect(results).toHaveLength(2);
+        expect(results.map(r => r.messageId)).toEqual(expect.arrayContaining(['msg-a', 'msg-b']));
+        // historyId persistido deve ser o da ÚLTIMA página (1020), não o da primeira (1010)
+        expect(repo.updateGmailHistoryId).toHaveBeenCalledWith(connWithHistory.id, '1020');
+        expect(repo.updateGmailHistoryId).toHaveBeenCalledTimes(1);
+
+        vi.unstubAllGlobals();
+    });
+});
