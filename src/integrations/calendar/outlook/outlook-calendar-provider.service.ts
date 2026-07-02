@@ -221,6 +221,18 @@ export class OutlookCalendarProvider implements ICalendarProvider {
         }
     }
 
+    /**
+     * Microsoft não expõe endpoint público de revogação de refresh token para
+     * apps clientes (diferente do Google). A remoção da CalendarConnection já
+     * impede a Presencia de usá-lo; revogação completa exige o usuário trocar
+     * a senha ou um admin invalidar via Microsoft Graph com permissão elevada.
+     */
+    async revokeToken(conn: CalendarConnection): Promise<void> {
+        this.logger.warn(
+            `[OutlookCalendarProvider] Conexão ${conn.id} removida; Microsoft Graph não oferece revogação de refresh token pelo app — o usuário deve revogar manualmente em account.microsoft.com se desejar.`,
+        );
+    }
+
     private async fetchTokens(params: Record<string, string>): Promise<MsTokenResponse> {
         const clientId = this.config.get<string>('OUTLOOK_CLIENT_ID');
         const clientSecret = this.config.get<string>('OUTLOOK_CLIENT_SECRET');

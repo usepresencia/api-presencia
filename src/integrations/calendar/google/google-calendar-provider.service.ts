@@ -163,4 +163,8 @@ export class GoogleCalendarProvider implements ICalendarProvider {
             expiration: info.expiration,
         });
     }
+
+    async revokeToken(conn: CalendarConnection): Promise<void> {
+        await this.oauth.revokeToken(conn.refreshToken);
+    }
 }

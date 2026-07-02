@@ -57,3 +57,18 @@ describe('OutlookCalendarProvider.startWatch', () => {
         vi.unstubAllGlobals();
     });
 });
+
+describe('OutlookCalendarProvider.revokeToken', () => {
+    beforeEach(() => vi.clearAllMocks());
+
+    it('não lança erro e documenta a limitação da Microsoft via log (sem chamada de rede)', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+
+        const { provider } = makeProvider();
+        await expect(provider.revokeToken(baseConn)).resolves.toBeUndefined();
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        vi.unstubAllGlobals();
+    });
+});

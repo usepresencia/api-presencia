@@ -46,6 +46,7 @@ export interface ICalendarProvider {
     fetchEventsInRange(conn: CalendarConnection, from: Date, to: Date): Promise<CalendarEvent[]>;
     startWatch(conn: CalendarConnection, webhookUrl: string): Promise<WatchInfo>;
     renewWatch(conn: CalendarConnection, webhookUrl: string): Promise<void>;
+    revokeToken(conn: CalendarConnection): Promise<void>;
 }
 
 export const CALENDAR_PROVIDERS = Symbol('ICalendarProvider[]');

@@ -565,9 +565,9 @@ export class ProfessionalController {
         if (!conn || conn.professionalProfileId !== req.professionalProfileId) {
             throw new NotFoundException('Conexão de calendário não encontrada');
         }
-        if (conn.provider === 'google') {
-            await this.googleOAuth.revokeToken(conn.refreshToken);
-        }
+        const provider =
+            conn.provider === 'google' ? this.googleCalendarProvider : this.outlookCalendarProvider;
+        await provider.revokeToken(conn);
         await this.calendarConnections.delete(id);
     }
 
