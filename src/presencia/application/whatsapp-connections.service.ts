@@ -19,7 +19,7 @@ export interface CreateConnectionFromEmbeddedSignupDto {
     code: string;
     waba_id: string;
     phone_number_id: string;
-    connection_type?: 'coex' | 'platform_exclusive';
+    connection_type?: 'coex' | 'embedded_signup' | 'platform_exclusive';
     display_name?: string;
 }
 

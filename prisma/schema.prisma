@@ -512,6 +512,7 @@ model AssistantProfileToneAdjustment {
 
 enum WhatsAppConnectionType {
   coex
+  embedded_signup
   platform_exclusive
 }
 
