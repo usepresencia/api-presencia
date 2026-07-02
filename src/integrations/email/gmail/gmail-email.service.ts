@@ -102,12 +102,21 @@ export class GmailEmailService {
         } while (pageToken);
 
         const results: GmailEmailContent[] = [];
+        let anyContentFetchFailed = false;
         for (const id of messageIds) {
             const content = await this.fetchEmailContent(accessToken, id);
-            if (content) results.push(content);
+            if (content) {
+                results.push(content);
+            } else {
+                anyContentFetchFailed = true;
+            }
         }
 
-        if (latestHistoryId) {
+        // Só avançamos o watermark quando TODAS as mensagens foram buscadas com sucesso.
+        // Se alguma falhou (erro transiente), mantemos o historyId para que a próxima
+        // notificação reprocesse o lote inteiro — seguro porque EmailMeetingSyncService.sync
+        // é idempotente para mensagens já sincronizadas sem mudança de horário.
+        if (latestHistoryId && !anyContentFetchFailed) {
             await this.repo.updateGmailHistoryId(conn.id, latestHistoryId);
         }
 

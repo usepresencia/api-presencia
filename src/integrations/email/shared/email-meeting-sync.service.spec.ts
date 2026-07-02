@@ -179,4 +179,46 @@ describe('EmailMeetingSyncService', () => {
         expect(upsertBlock).not.toHaveBeenCalled();
         expect(messageCreate).toHaveBeenCalled();
     });
+
+    it('usa o verbo "reagendada para" quando detecta reagendamento via bloco próprio anterior, mesmo com action="created"', async () => {
+        const upsertBlock = vi.fn().mockResolvedValue({ id: 'blk3' });
+        const listBlocksInRange = vi.fn().mockResolvedValue([
+            {
+                id: 'blk-antigo',
+                tenantId: 'tenant1',
+                professionalProfileId: 'prof1',
+                source: 'gmail-email',
+                externalEventId: extraction.meetingUrl,
+                calendarId: 'gmail-email',
+                start: new Date('2026-07-10T14:00:00-03:00'),
+                end: new Date('2026-07-10T15:00:00-03:00'),
+            },
+        ]);
+        const blockRepo = { upsertBlock, listBlocksInRange } as any;
+        const messageCreate = vi.fn().mockResolvedValue({ id: 'msg1' });
+        const messageRepo = { create: messageCreate } as any;
+        const domainEvents = { emit: vi.fn() } as any;
+        const prisma = {
+            conversation: { findFirst: vi.fn().mockResolvedValue({ id: 'conv1' }) },
+            calendarBlock: { deleteMany: vi.fn() },
+            appointment: { findMany: vi.fn().mockResolvedValue([]) },
+        } as any;
+
+        const service = new (await import('./email-meeting-sync.service')).EmailMeetingSyncService(
+            blockRepo,
+            messageRepo,
+            prisma,
+            domainEvents,
+        );
+
+        await service.sync({ ...extraction, action: 'created' }, 'prof1', 'tenant1');
+
+        expect(upsertBlock).toHaveBeenCalled();
+        expect(messageCreate).toHaveBeenCalledWith(
+            'conv1',
+            expect.objectContaining({
+                contentText: expect.stringContaining('reagendada para'),
+            }),
+        );
+    });
 });

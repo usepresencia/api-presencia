@@ -116,4 +116,47 @@ describe('GmailEmailService.fetchNewMessages', () => {
 
         vi.unstubAllGlobals();
     });
+
+    it('não avança o historyId quando alguma mensagem falha ao buscar conteúdo, para permitir nova tentativa', async () => {
+        const connWithHistory: EmailIntegrationConnection = {
+            ...baseConn,
+            gmailHistoryId: '1000',
+        };
+
+        const fetchMock = vi
+            .fn()
+            // história: uma única página, duas mensagens
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({
+                    history: [{ messages: [{ id: 'msg-ok' }, { id: 'msg-fail' }] }],
+                    historyId: '1010',
+                }),
+            })
+            // fetchEmailContent para msg-ok: sucesso
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({
+                    payload: {
+                        headers: [
+                            { name: 'Subject', value: 'OK' },
+                            { name: 'From', value: 'A <a@x.com>' },
+                        ],
+                        body: { data: Buffer.from('corpo ok').toString('base64url') },
+                    },
+                }),
+            })
+            // fetchEmailContent para msg-fail: falha transiente
+            .mockResolvedValueOnce({ ok: false, status: 500 });
+        vi.stubGlobal('fetch', fetchMock);
+
+        const { service, repo } = makeService();
+        const results = await service.fetchNewMessages(connWithHistory);
+
+        expect(results).toHaveLength(1);
+        expect(results[0].messageId).toBe('msg-ok');
+        expect(repo.updateGmailHistoryId).not.toHaveBeenCalled();
+
+        vi.unstubAllGlobals();
+    });
 });

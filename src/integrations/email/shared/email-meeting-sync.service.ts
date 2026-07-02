@@ -118,7 +118,10 @@ export class EmailMeetingSyncService {
             end,
         });
 
-        const verb = extraction.action === 'updated' ? 'reagendada para' : 'para';
+        // O verbo depende do que JÁ sabíamos sobre esta reunião (bloco próprio anterior
+        // com horário diferente), não do "action" auto-reportado pela LLM — assim o texto
+        // fica correto mesmo quando a extração classifica incorretamente created/updated.
+        const verb = ownPriorBlock ? 'reagendada para' : 'para';
         await this.notify(
             conv?.id,
             `Identifiquei uma call com ${extraction.sender.name} ${verb} ${dateLabel} às ${timeLabel} sobre ${extraction.subject}. Bloqueei o horário na agenda.`,
