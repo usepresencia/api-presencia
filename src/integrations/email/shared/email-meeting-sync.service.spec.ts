@@ -105,4 +105,78 @@ describe('EmailMeetingSyncService', () => {
             expect.objectContaining({ source: 'outlook-email', calendarId: 'outlook-email' }),
         );
     });
+
+    it('reprocessar o mesmo e-mail sem mudanças é idempotente — não reenvia notificação nem trata como conflito', async () => {
+        const upsertBlock = vi.fn().mockResolvedValue({ id: 'blk1' });
+        const listBlocksInRange = vi.fn().mockResolvedValue([
+            {
+                id: 'blk1',
+                tenantId: 'tenant1',
+                professionalProfileId: 'prof1',
+                source: 'gmail-email',
+                externalEventId: extraction.meetingUrl,
+                calendarId: 'gmail-email',
+                start: new Date(extraction.start),
+                end: new Date(extraction.end),
+            },
+        ]);
+        const blockRepo = { upsertBlock, listBlocksInRange } as any;
+        const messageCreate = vi.fn().mockResolvedValue({ id: 'msg1' });
+        const messageRepo = { create: messageCreate } as any;
+        const domainEvents = { emit: vi.fn() } as any;
+        const prisma = {
+            conversation: { findFirst: vi.fn().mockResolvedValue({ id: 'conv1' }) },
+            calendarBlock: { deleteMany: vi.fn() },
+            appointment: { findMany: vi.fn().mockResolvedValue([]) },
+        } as any;
+
+        const service = new (await import('./email-meeting-sync.service')).EmailMeetingSyncService(
+            blockRepo,
+            messageRepo,
+            prisma,
+            domainEvents,
+        );
+
+        await service.sync(extraction, 'prof1', 'tenant1');
+
+        expect(upsertBlock).not.toHaveBeenCalled();
+        expect(messageCreate).not.toHaveBeenCalled();
+    });
+
+    it('bloco de OUTRA reunião no mesmo horário ainda é tratado como conflito real', async () => {
+        const upsertBlock = vi.fn().mockResolvedValue({ id: 'blk2' });
+        const listBlocksInRange = vi.fn().mockResolvedValue([
+            {
+                id: 'blk-outro',
+                tenantId: 'tenant1',
+                professionalProfileId: 'prof1',
+                source: 'google',
+                externalEventId: 'outro-evento-diferente',
+                calendarId: 'primary',
+                start: new Date(extraction.start),
+                end: new Date(extraction.end),
+            },
+        ]);
+        const blockRepo = { upsertBlock, listBlocksInRange } as any;
+        const messageCreate = vi.fn().mockResolvedValue({ id: 'msg1' });
+        const messageRepo = { create: messageCreate } as any;
+        const domainEvents = { emit: vi.fn() } as any;
+        const prisma = {
+            conversation: { findFirst: vi.fn().mockResolvedValue({ id: 'conv1' }) },
+            calendarBlock: { deleteMany: vi.fn() },
+            appointment: { findMany: vi.fn().mockResolvedValue([]) },
+        } as any;
+
+        const service = new (await import('./email-meeting-sync.service')).EmailMeetingSyncService(
+            blockRepo,
+            messageRepo,
+            prisma,
+            domainEvents,
+        );
+
+        await service.sync(extraction, 'prof1', 'tenant1');
+
+        expect(upsertBlock).not.toHaveBeenCalled();
+        expect(messageCreate).toHaveBeenCalled();
+    });
 });

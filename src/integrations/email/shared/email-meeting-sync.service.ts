@@ -70,7 +70,7 @@ export class EmailMeetingSyncService {
             return;
         }
 
-        const [blocks, appointments] = await Promise.all([
+        const [blocksInRange, appointments] = await Promise.all([
             this.blockRepo.listBlocksInRange(tenantId, professionalProfileId, start, end),
             this.prisma.appointment.findMany({
                 where: {
@@ -83,7 +83,21 @@ export class EmailMeetingSyncService {
             }),
         ]);
 
-        const hasConflict = blocks.length > 0 || appointments.length > 0;
+        // O bloco criado por ESTA MESMA reunião numa sincronização anterior não é
+        // um conflito — é o próprio evento sendo reprocessado (idempotência).
+        const ownPriorBlock = blocksInRange.find(b => b.externalEventId === extraction.meetingUrl);
+        if (
+            ownPriorBlock &&
+            ownPriorBlock.start.getTime() === start.getTime() &&
+            ownPriorBlock.end.getTime() === end.getTime()
+        ) {
+            return;
+        }
+
+        const conflictingBlocks = blocksInRange.filter(
+            b => b.externalEventId !== extraction.meetingUrl,
+        );
+        const hasConflict = conflictingBlocks.length > 0 || appointments.length > 0;
 
         if (hasConflict) {
             await this.notify(
