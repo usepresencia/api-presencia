@@ -90,7 +90,7 @@ export class ChatController {
 
     /** Lists team members with their authorized WhatsApp phone for internal secretary. */
     @Get('internal/phones')
-    @UseGuards(TenantIsolationGuard, TenantEntitlementGuard)
+    @UseGuards(TenantIsolationGuard, TenantEntitlementGuard, ProfessionalGuard)
     async listAuthorizedPhones(
         @TenantContext() ctx: { tenantId: string },
     ): Promise<{ id: string; displayName: string; phoneE164: string | null }[]> {
@@ -104,7 +104,7 @@ export class ChatController {
 
     /** Sets (or clears) the authorized WhatsApp phone for a team member. */
     @Patch('internal/phones/:id')
-    @UseGuards(TenantIsolationGuard, TenantEntitlementGuard)
+    @UseGuards(TenantIsolationGuard, TenantEntitlementGuard, ProfessionalGuard)
     async setAuthorizedPhone(
         @TenantContext() ctx: { tenantId: string },
         @Param('id') id: string,
