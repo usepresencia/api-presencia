@@ -24,6 +24,10 @@ export class OutlookCalendarProvider implements ICalendarProvider {
     private readonly logger = new Logger(OutlookCalendarProvider.name);
     private readonly tokenUrl = 'https://login.microsoftonline.com/common/oauth2/v2.0/token';
     private readonly authUrl = 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize';
+    // Microsoft Graph limita subscriptions no recurso 'me/events' a no máximo
+    // 4230 minutos (~2,94 dias). Usamos uma margem de segurança e renovamos
+    // diariamente via CalendarSubscriptionRenewalService.
+    private static readonly OUTLOOK_EVENTS_SUBSCRIPTION_MAX_MINUTES = 4200;
 
     constructor(
         private readonly config: ConfigService,
@@ -140,7 +144,10 @@ export class OutlookCalendarProvider implements ICalendarProvider {
 
     async startWatch(conn: CalendarConnection, webhookUrl: string): Promise<WatchInfo> {
         const accessToken = await this.refreshAccessToken(conn);
-        const expiration = new Date(Date.now() + 6 * 24 * 60 * 60 * 1000);
+        const expiration = new Date(
+            Date.now() +
+                OutlookCalendarProvider.OUTLOOK_EVENTS_SUBSCRIPTION_MAX_MINUTES * 60 * 1000,
+        );
         const res = await fetch('https://graph.microsoft.com/v1.0/subscriptions', {
             method: 'POST',
             headers: {
@@ -180,7 +187,10 @@ export class OutlookCalendarProvider implements ICalendarProvider {
             return;
         }
         const accessToken = await this.refreshAccessToken(conn);
-        const newExpiration = new Date(Date.now() + 6 * 24 * 60 * 60 * 1000);
+        const newExpiration = new Date(
+            Date.now() +
+                OutlookCalendarProvider.OUTLOOK_EVENTS_SUBSCRIPTION_MAX_MINUTES * 60 * 1000,
+        );
         const res = await fetch(
             `https://graph.microsoft.com/v1.0/subscriptions/${conn.watchSubscriptionId}`,
             {
