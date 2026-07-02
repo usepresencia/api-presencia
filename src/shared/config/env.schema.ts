@@ -48,6 +48,7 @@ export const envSchema = z.object({
     OUTLOOK_CLIENT_ID: z.string().optional(),
     OUTLOOK_CLIENT_SECRET: z.string().optional(),
     OUTLOOK_EMAIL_REDIRECT_URI: z.string().optional(),
+    OUTLOOK_CALENDAR_REDIRECT_URI: z.string().optional(),
 
     FRONTEND_URL: z.string().default('http://localhost:3000'),
 
