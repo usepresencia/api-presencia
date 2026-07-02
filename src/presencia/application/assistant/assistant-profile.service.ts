@@ -75,9 +75,10 @@ export class AssistantProfileService {
         if (!systemDefault) throw new Error('No system default profile');
         const createData = toCreateData(
             tenantId,
-            `default-${tenantId}`,
+            `default-${tenantId}-${mode}`,
             sanitized as AssistantProfileDto,
             true,
+            mode,
         );
         createData.name = createData.name ?? systemDefault.name;
         createData.personaBackground =
@@ -141,7 +142,13 @@ export class AssistantProfileService {
         const sanitized = this.sanitizeProfileFields(profile);
         const count = await this.prisma.assistantProfile.count({ where: { tenantId } });
         const isDefault = count === 0;
-        const data = toCreateData(tenantId, id, sanitized as AssistantProfileDto, isDefault);
+        const data = toCreateData(
+            tenantId,
+            id,
+            sanitized as AssistantProfileDto,
+            isDefault,
+            ConversationMode.external,
+        );
         const created = await this.prisma.assistantProfile.create({ data });
         await this.createIntentModesAndToneAdjustments(
             created.id as string,

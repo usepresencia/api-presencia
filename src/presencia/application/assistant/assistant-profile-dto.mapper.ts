@@ -2,6 +2,7 @@ import type {
     AssistantProfile,
     AssistantProfileIntentMode,
     AssistantProfileToneAdjustment,
+    ConversationMode,
 } from '@prisma/client';
 import {
     ASSISTANT_TONE_VALUES,
@@ -96,6 +97,7 @@ export function toAssistantProfileListItemDto(row: AssistantProfile): AssistantP
 export interface AssistantProfileCreateData {
     id: string;
     tenantId: string;
+    mode: ConversationMode;
     name: string;
     personaBackground: string;
     speakingStyle: string;
@@ -117,11 +119,13 @@ export function toCreateData(
     id: string,
     dto: AssistantProfileDto,
     isDefault: boolean,
+    mode: ConversationMode,
 ): AssistantProfileCreateData {
     const lt = dto.linguisticTraits;
     return {
         id,
         tenantId,
+        mode,
         name: dto.name ?? 'Assistente',
         personaBackground: dto.personaBackground ?? '',
         speakingStyle: dto.speakingStyle ?? '',
