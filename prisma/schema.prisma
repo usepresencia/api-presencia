@@ -51,11 +51,12 @@ model Tenant {
   automationActivityEvents  AutomationActivityEvent[]
   contacts                  Contact[]
   contactLinks              ContactLink[]
-  googleCalendarConnections GoogleCalendarConnection[]
+  calendarConnections       CalendarConnection[]
   calendarBlocks            CalendarBlock[]
   triggerTasks              TriggerTask[]
   presenciaPolicy           TenantPresenciaPolicy?
   escalationLogs            EscalationLog[]
+  emailIntegrationConnections EmailIntegrationConnection[]
   owner                     User                       @relation("TenantOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
   policyAuditLogs           PolicyAuditLog[]
 
@@ -140,23 +141,27 @@ model ProfessionalProfile {
   reviewCount               Int                        @default(0)
   createdAt                 DateTime                   @default(now())
   updatedAt                 DateTime                   @updatedAt
+  phoneE164                 String?
   addresses                 Address[]
   appointments              Appointment[]
   favorites                 Favorite[]
   availabilities            ProfessionalAvailability[]
   automationActivityEvents  AutomationActivityEvent[]
+  conversations             Conversation[]
   tenant                    Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user                      User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
   reviews                   Review[]
   services                  Service[]
-  googleCalendarConnections GoogleCalendarConnection[]
+  calendarConnections       CalendarConnection[]
   calendarBlocks            CalendarBlock[]
+  emailIntegrationConnections EmailIntegrationConnection[]
 
   @@unique([tenantId, userId])
   @@index([tenantId])
   @@index([userId])
   @@index([tenantId, isVerified])
   @@index([tenantId, ratingAvg])
+  @@index([tenantId, phoneE164])
 }
 
 model Service {
@@ -363,6 +368,11 @@ enum MessageChannel {
   app
 }
 
+enum ConversationMode {
+  external
+  internal
+}
+
 model Contact {
   id       String @id @default(cuid())
   tenantId String
@@ -420,24 +430,28 @@ model ContactLink {
 }
 
 model Conversation {
-  id               String             @id @default(cuid())
-  tenantId         String
-  contactId        String?
-  clientIdentifier String
-  channel          MessageChannel     @default(app)
-  autoReplyEnabled Boolean            @default(true)
-  presenciaEnabled Boolean            @default(true)
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
-  tenant           Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  contact          Contact?           @relation(fields: [contactId], references: [id], onDelete: SetNull)
-  messages         Message[]
-  state            ConversationState?
-  triggerTasks     TriggerTask[]
+  id                    String               @id @default(cuid())
+  tenantId              String
+  contactId             String?
+  professionalProfileId String?
+  clientIdentifier      String
+  channel               MessageChannel       @default(app)
+  mode                  ConversationMode     @default(external)
+  autoReplyEnabled      Boolean              @default(true)
+  presenciaEnabled      Boolean              @default(true)
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  tenant                Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact               Contact?             @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  professionalProfile   ProfessionalProfile? @relation(fields: [professionalProfileId], references: [id], onDelete: SetNull)
+  messages              Message[]
+  state                 ConversationState?
+  triggerTasks          TriggerTask[]
 
   @@unique([tenantId, clientIdentifier])
   @@index([tenantId])
   @@index([tenantId, contactId])
+  @@index([tenantId, professionalProfileId])
   @@index([updatedAt])
 }
 
@@ -473,6 +487,7 @@ model AssistantProfile {
   tone                                 String? // enum do front: Elegant_Warmth | Charismatic | friendly | warm | professional | direct
   isActive                             Boolean                          @default(true)
   isDefault                            Boolean                          @default(false)
+  mode                                 ConversationMode                 @default(external)
   // Presencia fields
   specialization                       String?
   timezone                             String?
@@ -485,6 +500,7 @@ model AssistantProfile {
 
   @@index([tenantId])
   @@index([tenantId, isDefault])
+  @@index([tenantId, mode, isDefault])
 }
 
 model AssistantProfileIntentMode {
@@ -581,24 +597,31 @@ model AutomationActivityEvent {
   @@index([occurredAt])
 }
 
-model GoogleCalendarConnection {
-  id                    String              @id @default(cuid())
+model CalendarConnection {
+  id                    String   @id @default(cuid())
   tenantId              String
   professionalProfileId String
-  googleUserId          String
+  provider              String   // 'google' | 'outlook'
+
   refreshToken          String
   accessToken           String?
   accessTokenExpiresAt  DateTime?
-  calendarId            String
+  providerUserId        String?
+
+  calendarId            String?
+
   watchChannelId        String?
   watchResourceId       String?
+  watchSubscriptionId   String?
   watchExpiration       DateTime?
-  createdAt             DateTime            @default(now())
-  updatedAt             DateTime            @updatedAt
+
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
   tenant                Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   professionalProfile   ProfessionalProfile @relation(fields: [professionalProfileId], references: [id], onDelete: Cascade)
 
-  @@unique([professionalProfileId, calendarId])
+  @@unique([professionalProfileId, provider])
   @@index([tenantId, professionalProfileId])
 }
 
@@ -618,6 +641,35 @@ model CalendarBlock {
 
   @@unique([professionalProfileId, externalEventId, calendarId])
   @@index([tenantId, professionalProfileId, start, end])
+}
+
+// ─── Email Integration ───────────────────────────────────────────────────────
+
+model EmailIntegrationConnection {
+  id                    String              @id @default(cuid())
+  tenantId              String
+  professionalProfileId String
+  provider              String              // 'gmail' | 'outlook'
+
+  refreshToken          String
+  accessToken           String?
+  accessTokenExpiresAt  DateTime?
+
+  gmailPubSubTopic      String?
+  gmailEmailAddress     String?
+  gmailHistoryId        String?
+
+  graphSubscriptionId   String?
+  graphSubscriptionExp  DateTime?
+
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  tenant                Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  professionalProfile   ProfessionalProfile @relation(fields: [professionalProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([professionalProfileId, provider])
+  @@index([tenantId, professionalProfileId])
 }
 
 // ─── Phase 1: ConversationState ──────────────────────────────────────────────

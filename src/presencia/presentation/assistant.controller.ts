@@ -1,4 +1,16 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
+import {
+    Body,
+    Controller,
+    Delete,
+    Get,
+    Param,
+    Post,
+    Put,
+    Query,
+    Req,
+    UseGuards,
+} from '@nestjs/common';
+import { ConversationMode } from '@prisma/client';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
 import { TenantIsolationGuard } from '@/shared/infrastructure/auth/tenant-isolation.guard';
 import { TenantEntitlementGuard } from '@/shared/infrastructure/auth/tenant-entitlement.guard';
@@ -12,21 +24,32 @@ export class AssistantController {
     constructor(private readonly assistantProfileService: AssistantProfileService) {}
 
     @Get('profile/default')
-    async getDefaultProfile(@Req() req: { tenantId: string }) {
-        return this.assistantProfileService.getDefaultProfile(req.tenantId);
+    async getDefaultProfile(@Req() req: { tenantId: string }, @Query('mode') mode?: string) {
+        const resolvedMode =
+            mode === 'internal' ? ConversationMode.internal : ConversationMode.external;
+        return this.assistantProfileService.getDefaultProfile(req.tenantId, resolvedMode);
     }
 
     @Put('profile/default')
     async updateDefaultProfile(
         @Req() req: { tenantId: string },
         @Body() body: Partial<AssistantProfileDto>,
+        @Query('mode') mode?: string,
     ) {
-        return this.assistantProfileService.updateDefaultProfile(req.tenantId, body);
+        const resolvedMode =
+            mode === 'internal' ? ConversationMode.internal : ConversationMode.external;
+        return this.assistantProfileService.updateDefaultProfile(req.tenantId, body, resolvedMode);
     }
 
     @Get('profiles')
-    async listProfiles(@Req() req: { tenantId: string }) {
-        return this.assistantProfileService.listProfiles(req.tenantId);
+    async listProfiles(@Req() req: { tenantId: string }, @Query('mode') mode?: string) {
+        const resolvedMode =
+            mode === 'internal'
+                ? ConversationMode.internal
+                : mode === 'external'
+                  ? ConversationMode.external
+                  : undefined;
+        return this.assistantProfileService.listProfiles(req.tenantId, resolvedMode);
     }
 
     @Post('profile')

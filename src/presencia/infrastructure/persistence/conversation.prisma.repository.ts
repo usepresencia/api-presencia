@@ -9,6 +9,8 @@ type ConversationRow = {
     tenantId: string;
     clientIdentifier: string;
     contactId: string | null;
+    mode: string;
+    professionalProfileId: string | null;
     channel: string;
     autoReplyEnabled: boolean;
     presenciaEnabled: boolean;
@@ -84,6 +86,8 @@ export class ConversationPrismaRepository implements IConversationRepository {
             tenantId: c.tenantId,
             clientIdentifier: c.clientIdentifier,
             contactId: c.contactId ?? undefined,
+            mode: (c.mode ?? 'external') as Conversation['mode'],
+            professionalProfileId: c.professionalProfileId ?? undefined,
             channel: c.channel as Conversation['channel'],
             autoReplyEnabled: c.autoReplyEnabled,
             presenciaEnabled: c.presenciaEnabled,

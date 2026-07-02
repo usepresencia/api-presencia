@@ -5,18 +5,23 @@ import {
     Logger,
     NotFoundException,
     Param,
+    Patch,
     Post,
     Query,
+    Req,
     UnprocessableEntityException,
     UseGuards,
 } from '@nestjs/common';
 import { Inject } from '@nestjs/common';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
 import { TenantIsolationGuard } from '@/shared/infrastructure/auth/tenant-isolation.guard';
+import { TenantEntitlementGuard } from '@/shared/infrastructure/auth/tenant-entitlement.guard';
+import { ProfessionalGuard } from '@/shared/infrastructure/auth/professional.guard';
 import { PlatformAccessGuard } from '@/shared/infrastructure/auth/platform-access.guard';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { TenantContext } from '@/shared/infrastructure/auth/tenant-context.decorator';
 import { PresenciaService } from '../application/presencia.service';
+import { InternalConversationService } from '../application/internal-conversation.service';
 import type { IConversationRepository } from '../domain/conversation.repository.interface';
 import type { IMessageRepository } from '../domain/message.repository.interface';
 import {
@@ -52,7 +57,69 @@ export class ChatController {
         private readonly channelRegistry: ChannelProviderRegistry,
         private readonly domainEventEmitter: DomainEventEmitterService,
         private readonly prisma: PrismaService,
+        private readonly internalConversationService: InternalConversationService,
     ) {}
+
+    /** Upserts the internal conversation for the authenticated professional and returns its id and secretary name. */
+    @Get('internal')
+    @UseGuards(TenantIsolationGuard, TenantEntitlementGuard, ProfessionalGuard)
+    async getOrCreateInternalConversation(
+        @TenantContext() ctx: { tenantId: string },
+        @Req() req: { professionalProfile: { id: string; phoneE164?: string | null } },
+    ): Promise<{ conversationId: string; profileName: string }> {
+        const { professionalProfile } = req;
+        const identifier = professionalProfile.phoneE164 ?? `app:${professionalProfile.id}`;
+        const [conv, profile] = await Promise.all([
+            this.internalConversationService.upsertInternalConversation(
+                ctx.tenantId,
+                professionalProfile.id,
+                identifier,
+            ),
+            this.prisma.assistantProfile.findFirst({
+                where: {
+                    tenantId: ctx.tenantId,
+                    mode: 'internal',
+                    isDefault: true,
+                    isActive: true,
+                },
+                select: { name: true },
+            }),
+        ]);
+        return { conversationId: conv.id, profileName: profile?.name ?? 'Secretária' };
+    }
+
+    /** Lists team members with their authorized WhatsApp phone for internal secretary. */
+    @Get('internal/phones')
+    @UseGuards(TenantIsolationGuard, TenantEntitlementGuard, ProfessionalGuard)
+    async listAuthorizedPhones(
+        @TenantContext() ctx: { tenantId: string },
+    ): Promise<{ id: string; displayName: string; phoneE164: string | null }[]> {
+        const members = await this.prisma.professionalProfile.findMany({
+            where: { tenantId: ctx.tenantId },
+            select: { id: true, displayName: true, phoneE164: true },
+            orderBy: { displayName: 'asc' },
+        });
+        return members.map(m => ({ id: m.id, displayName: m.displayName, phoneE164: m.phoneE164 }));
+    }
+
+    /** Sets (or clears) the authorized WhatsApp phone for a team member. */
+    @Patch('internal/phones/:id')
+    @UseGuards(TenantIsolationGuard, TenantEntitlementGuard, ProfessionalGuard)
+    async setAuthorizedPhone(
+        @TenantContext() ctx: { tenantId: string },
+        @Param('id') id: string,
+        @Body() body: { phoneE164: string | null },
+    ): Promise<void> {
+        const existing = await this.prisma.professionalProfile.findFirst({
+            where: { id, tenantId: ctx.tenantId },
+            select: { id: true },
+        });
+        if (!existing) throw new NotFoundException('Professional not found');
+        await this.prisma.professionalProfile.update({
+            where: { id },
+            data: { phoneE164: body.phoneE164 ?? null },
+        });
+    }
 
     /** Lists conversations for the tenant with last message preview and autoReply state. */
     @Get()
@@ -61,6 +128,7 @@ export class ChatController {
         const conversations = await this.conversationRepo.findManyByTenantId(ctx.tenantId);
         const items: ConversationListItemDto[] = [];
         for (const c of conversations) {
+            if (c.mode === 'internal') continue;
             const summary = await this.messageRepo.getLastMessageSummary(c.id);
             items.push({
                 id: c.id,
@@ -90,10 +158,24 @@ export class ChatController {
         @Param('id') id: string,
     ): Promise<ConversationDetailDto> {
         const conv = await this.getConversationOrThrow(ctx.tenantId, id);
+        let displayName: string | undefined;
+        if (conv.mode === 'internal') {
+            const profile = await this.prisma.assistantProfile.findFirst({
+                where: {
+                    tenantId: ctx.tenantId,
+                    mode: 'internal',
+                    isDefault: true,
+                    isActive: true,
+                },
+                select: { name: true },
+            });
+            displayName = profile?.name ?? 'Secretária';
+        }
         return {
             id: conv.id,
             tenantId: conv.tenantId,
             clientIdentifier: conv.clientIdentifier,
+            ...(displayName && { displayName }),
             autoReplyEnabled: conv.autoReplyEnabled,
             createdAt: conv.createdAt.toISOString(),
             updatedAt: conv.updatedAt.toISOString(),

@@ -46,9 +46,16 @@ import {
     type SubmitSignalDto,
 } from '@/professional/application/signals/appointment-signal.service';
 import { GoogleOAuthService } from '@/integrations/google/google-oauth.service';
-import { GoogleCalendarService } from '@/integrations/google/google-calendar.service';
-import { GOOGLE_CALENDAR_CONNECTION_REPOSITORY } from '@/shared/infrastructure/persistence/agenda-persistence.module';
-import type { IGoogleCalendarConnectionRepository } from '@/shared/model/repositories/google-calendar.repository.interface';
+import { GoogleCalendarProvider } from '@/integrations/calendar/google/google-calendar-provider.service';
+import { OutlookCalendarProvider } from '@/integrations/calendar/outlook/outlook-calendar-provider.service';
+import {
+    CALENDAR_CONNECTION_REPOSITORY,
+    EMAIL_INTEGRATION_CONNECTION_REPOSITORY,
+} from '@/shared/infrastructure/persistence/agenda-persistence.module';
+import type { ICalendarConnectionRepository } from '@/integrations/calendar/calendar-connection.repository.interface';
+import type { IEmailIntegrationConnectionRepository } from '@/shared/model/repositories/email-integration.repository.interface';
+import { GmailEmailOAuthService } from '@/integrations/email/gmail/gmail-email-oauth.service';
+import { OutlookEmailOAuthService } from '@/integrations/email/outlook/outlook-email-oauth.service';
 import { UpdateProfessionalProfileDto } from '@/professional/presentation/dto/update-professional-profile.dto';
 import { CreateProfessionalProfileDto } from '@/professional/presentation/dto/create-professional-profile.dto';
 import { CreateServiceDto } from '@/professional/presentation/dto/create-service.dto';
@@ -76,10 +83,15 @@ export class ProfessionalController {
         private readonly contactsService: ProfessionalContactsService,
         private readonly signalService: AppointmentSignalService,
         private readonly googleOAuth: GoogleOAuthService,
-        private readonly googleCalendar: GoogleCalendarService,
-        @Inject(GOOGLE_CALENDAR_CONNECTION_REPOSITORY)
-        private readonly googleConnections: IGoogleCalendarConnectionRepository,
+        private readonly googleCalendarProvider: GoogleCalendarProvider,
+        private readonly outlookCalendarProvider: OutlookCalendarProvider,
+        @Inject(CALENDAR_CONNECTION_REPOSITORY)
+        private readonly calendarConnections: ICalendarConnectionRepository,
         private readonly config: ConfigService,
+        private readonly gmailEmailOAuth: GmailEmailOAuthService,
+        private readonly outlookEmailOAuth: OutlookEmailOAuthService,
+        @Inject(EMAIL_INTEGRATION_CONNECTION_REPOSITORY)
+        private readonly emailIntegrationRepo: IEmailIntegrationConnectionRepository,
     ) {}
 
     /** Retorna o perfil profissional do usuário autenticado no tenant. */
@@ -518,91 +530,121 @@ export class ProfessionalController {
         await this.signalService.submitSignal(req.tenantId, appointmentId, body);
     }
 
-    /** Retorna as conexões Google Calendar ativas do profissional. */
-    @Get('me/google-calendar/connections')
+    /** Retorna as conexões de calendário (Google e Outlook) ativas do profissional. */
+    @Get('me/calendar/connections')
     @UseGuards(ProfessionalGuard)
-    async getGoogleCalendarConnections(
-        @Req() req: { tenantId: string; professionalProfileId: string },
-    ) {
-        const conn = await this.googleConnections.findByProfessionalProfileId(
+    async getCalendarConnections(@Req() req: { tenantId: string; professionalProfileId: string }) {
+        const connections = await this.calendarConnections.findAllByProfessional(
             req.tenantId,
             req.professionalProfileId,
         );
-        if (!conn) return { connections: [] };
         return {
-            connections: [
-                {
-                    id: conn.id,
-                    calendarId: conn.calendarId,
-                    googleUserId: conn.googleUserId,
-                    watchActive: !!(
-                        conn.watchChannelId &&
-                        conn.watchExpiration &&
-                        conn.watchExpiration > new Date()
-                    ),
-                    watchExpiration: conn.watchExpiration?.toISOString() ?? null,
-                    createdAt: (conn as any).createdAt?.toISOString?.() ?? null,
-                },
-            ],
+            connections: connections.map(conn => ({
+                id: conn.id,
+                provider: conn.provider,
+                providerUserId: conn.providerUserId,
+                calendarId: conn.calendarId,
+                watchActive: !!(conn.watchExpiration && conn.watchExpiration > new Date()),
+                watchExpiration: conn.watchExpiration?.toISOString() ?? null,
+            })),
         };
     }
 
     /**
-     * Revoga o token OAuth e remove a conexão Google Calendar do profissional.
+     * Revoga o token OAuth (quando aplicável) e remove a conexão de calendário do profissional.
      * @throws NotFoundException se a conexão não pertencer ao profissional.
      */
-    @Delete('me/google-calendar/connections/:id')
+    @Delete('me/calendar/connections/:id')
     @HttpCode(HttpStatus.NO_CONTENT)
     @UseGuards(ProfessionalGuard)
-    async deleteGoogleCalendarConnection(
+    async deleteCalendarConnection(
         @Req() req: { tenantId: string; professionalProfileId: string },
         @Param('id') id: string,
     ): Promise<void> {
-        const conn = await this.googleConnections.findById(id);
+        const conn = await this.calendarConnections.findById(id);
         if (!conn || conn.professionalProfileId !== req.professionalProfileId) {
-            throw new NotFoundException('Conexão Google Calendar não encontrada');
+            throw new NotFoundException('Conexão de calendário não encontrada');
         }
-        await this.googleOAuth.revokeToken(conn.refreshToken);
-        await this.googleConnections.delete(id);
+        const provider =
+            conn.provider === 'google' ? this.googleCalendarProvider : this.outlookCalendarProvider;
+        await provider.revokeToken(conn);
+        await this.calendarConnections.delete(id);
     }
 
-    /** Gera e retorna a URL de autorização OAuth do Google Calendar para o profissional. */
-    @Get('me/google-calendar/auth-url')
+    /** Gera e retorna a URL de autorização OAuth do calendário (Google ou Outlook) para o profissional. */
+    @Get('me/calendar/auth-url')
     @UseGuards(ProfessionalGuard)
-    getGoogleCalendarAuthUrl(
+    getCalendarAuthUrl(
         @Req() req: { tenantId: string; professionalProfileId: string },
-        @CurrentUser() user: { userId: string },
+        @Query('provider') provider: 'google' | 'outlook',
     ) {
         const state = Buffer.from(
             JSON.stringify({
                 tenantId: req.tenantId,
-                userId: user.userId,
                 professionalProfileId: req.professionalProfileId,
             }),
             'utf8',
         ).toString('base64url');
-        const url = this.googleOAuth.getAuthUrl(state);
+        const url =
+            provider === 'google'
+                ? this.googleCalendarProvider.getAuthUrl(state)
+                : this.outlookCalendarProvider.getAuthUrl(state);
         return { url };
     }
 
-    /**
-     * Inicia o watch de eventos do Google Calendar para o profissional.
-     * @throws NotFoundException se o profissional não tiver conexão Google Calendar ativa.
-     */
-    @Post('me/google-calendar/watch')
+    /** Gera e retorna a URL de autorização OAuth de email (Gmail ou Outlook) para o profissional. */
+    @Get('me/email-integration/auth-url')
     @UseGuards(ProfessionalGuard)
-    async startGoogleCalendarWatch(
+    async getEmailIntegrationAuthUrl(
         @Req() req: { tenantId: string; professionalProfileId: string },
-    ) {
-        const connection = await this.googleConnections.findByProfessionalProfileId(
+        @Query('provider') provider: 'gmail' | 'outlook',
+    ): Promise<{ url: string }> {
+        const state = Buffer.from(
+            JSON.stringify({
+                tenantId: req.tenantId,
+                professionalProfileId: req.professionalProfileId,
+            }),
+        ).toString('base64url');
+
+        const url =
+            provider === 'gmail'
+                ? this.gmailEmailOAuth.getAuthUrl(state)
+                : this.outlookEmailOAuth.getAuthUrl(state);
+
+        return { url };
+    }
+
+    /** Lista as conexões de email do profissional autenticado. */
+    @Get('me/email-integration/connections')
+    @UseGuards(ProfessionalGuard)
+    async getEmailIntegrationConnections(
+        @Req() req: { tenantId: string; professionalProfileId: string },
+    ): Promise<Array<{ id: string; provider: string }>> {
+        const connections = await this.emailIntegrationRepo.findAllByProfessional(
             req.tenantId,
             req.professionalProfileId,
         );
-        if (!connection) {
-            throw new NotFoundException('Conexão com Google Calendar não encontrada');
+        return connections.map(c => ({ id: c.id, provider: c.provider }));
+    }
+
+    /**
+     * Revoga o token OAuth e remove a conexão de email do profissional.
+     * @throws NotFoundException se a conexão não pertencer ao profissional.
+     */
+    @Delete('me/email-integration/connections/:id')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    @UseGuards(ProfessionalGuard)
+    async deleteEmailIntegrationConnection(
+        @Req() req: { tenantId: string; professionalProfileId: string },
+        @Param('id') id: string,
+    ): Promise<void> {
+        const conn = await this.emailIntegrationRepo.findById(id);
+        if (!conn || conn.professionalProfileId !== req.professionalProfileId) {
+            throw new NotFoundException('Conexão não encontrada');
         }
-        const callbackUrl = `${this.config.get<string>('GOOGLE_WEBHOOK_BASE_URL')}/webhook/google/calendar`;
-        await this.googleCalendar.startWatch(connection, callbackUrl);
-        return { watchChannelId: connection.watchChannelId };
+        if (conn.provider === 'gmail') {
+            await this.gmailEmailOAuth.revokeToken(conn.refreshToken);
+        }
+        await this.emailIntegrationRepo.delete(id);
     }
 }

@@ -27,6 +27,7 @@ import { splitIntoMessageParts } from '../application/message-splitter.util';
 import { normalizePhoneNumber } from '@/shared/utils/phone-normalizer.util';
 import { WhatsAppChannelProvider } from '../infrastructure/channels/whatsapp/whatsapp-channel.provider';
 import { RedisService } from '@/shared/infrastructure/cache/redis.service';
+import { InternalConversationService } from '../application/internal-conversation.service';
 
 const CHANNEL_WHATSAPP = 'whatsapp' as const;
 
@@ -48,6 +49,7 @@ export class WhatsappWebhookController {
         private readonly conversationRepo: IConversationRepository,
         @Inject('IMessageRepository')
         private readonly messageRepo: IMessageRepository,
+        private readonly internalConversationService: InternalConversationService,
     ) {}
 
     // Cadência humana simulada: T_total = T_reacao + (N_caracteres / V_digitacao)
@@ -143,6 +145,86 @@ export class WhatsappWebhookController {
             const digits = phoneE164.replace(/\D/g, '');
 
             const now = new Date();
+
+            // Verificar se o remetente é um profissional registrado → rotear para modo interno
+            const professional = await this.internalConversationService.findProfessionalByPhone(
+                tenantId,
+                phoneE164,
+            );
+            if (professional) {
+                const internalConv =
+                    await this.internalConversationService.upsertInternalConversation(
+                        tenantId,
+                        professional.id,
+                        phoneE164,
+                    );
+                await this.messageRepo.create(internalConv.id, {
+                    sender: 'professional',
+                    channel,
+                    contentText,
+                    metadata: metadata ?? undefined,
+                });
+
+                // Processamos em background (sem debounce/typing simulado — não é
+                // necessário para o canal interno do profissional) para não bloquear
+                // a resposta HTTP 200 ao webhook da Meta.
+                const whatsappProviderForInternal = provider as WhatsAppChannelProvider;
+                setTimeout(() => {
+                    void (async () => {
+                        try {
+                            const responseText = await this.presenciaService.processMessage({
+                                tenantId,
+                                conversationId: internalConv.id,
+                                clientIdentifier: `internal:${phoneE164}`,
+                                channel,
+                                contentText,
+                            });
+                            if (!responseText) return;
+
+                            const parts = splitIntoMessageParts(responseText);
+                            const effectiveParts = parts.length > 0 ? parts : [responseText];
+
+                            for (const part of effectiveParts) {
+                                const presenciaMsg = await this.messageRepo.create(
+                                    internalConv.id,
+                                    {
+                                        sender: 'presencia',
+                                        channel,
+                                        contentText: part,
+                                    },
+                                );
+                                this.wsGateway.emitNewMessage(
+                                    tenantId,
+                                    toNewMessagePayload(internalConv.id, presenciaMsg),
+                                );
+                                this.domainEventEmitter.emit({
+                                    type: 'MESSAGE_OUTBOUND_AI',
+                                    tenantId,
+                                    conversationId: internalConv.id,
+                                    occurredAt: new Date(),
+                                    payload: { intent: 'unknown', contentLength: part.length },
+                                    source: 'PRESENCIA',
+                                });
+                                await whatsappProviderForInternal.sendMessage({
+                                    tenantId,
+                                    clientIdentifier: phoneE164,
+                                    content: part,
+                                });
+                            }
+                        } catch (asyncError) {
+                            this.logger.error(
+                                `[INTERNAL_WEBHOOK_ASYNC_ERROR]: Failed to process internal secretary reply: ${
+                                    asyncError instanceof Error
+                                        ? asyncError.message
+                                        : String(asyncError)
+                                }`,
+                                asyncError instanceof Error ? asyncError.stack : undefined,
+                            );
+                        }
+                    })();
+                }, 0);
+                return;
+            }
 
             // Buscar contato por número normalizado
             let existingContact = await this.prisma.contact.findUnique({

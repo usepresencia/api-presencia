@@ -43,6 +43,7 @@ export class ConversationDetailDto {
     id: string;
     tenantId: string;
     clientIdentifier: string;
+    displayName?: string;
     autoReplyEnabled: boolean;
     createdAt: string;
     updatedAt: string;

@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConversationMode } from '@prisma/client';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { DEFAULT_PERSONALITY } from '../../config/default-personality.constant';
 import type {
@@ -31,9 +32,12 @@ const PROFILE_INCLUDE = { intentModes: true, toneAdjustments: true } as const;
 export class AssistantProfileService {
     constructor(private readonly prisma: PrismaService) {}
 
-    async getDefaultProfile(tenantId: string): Promise<AssistantProfileDto> {
+    async getDefaultProfile(
+        tenantId: string,
+        mode: ConversationMode = ConversationMode.external,
+    ): Promise<AssistantProfileDto> {
         const row = await this.prisma.assistantProfile.findFirst({
-            where: { tenantId, isDefault: true, isActive: true },
+            where: { tenantId, mode, isDefault: true, isActive: true },
             include: PROFILE_INCLUDE,
         });
         if (row) return toAssistantProfileDto(row as AssistantProfileWithRelations);
@@ -43,12 +47,13 @@ export class AssistantProfileService {
     async updateDefaultProfile(
         tenantId: string,
         partial: Partial<AssistantProfileDto>,
+        mode: ConversationMode = ConversationMode.external,
     ): Promise<AssistantProfileDto> {
         // Sanitize free-text fields before any persistence
         const sanitized = this.sanitizeProfileFields(partial);
 
         const row = await this.prisma.assistantProfile.findFirst({
-            where: { tenantId, isDefault: true },
+            where: { tenantId, mode, isDefault: true },
             include: PROFILE_INCLUDE,
         });
         const updateData = toUpdateData(sanitized as Partial<AssistantProfileDto>);
@@ -70,9 +75,10 @@ export class AssistantProfileService {
         if (!systemDefault) throw new Error('No system default profile');
         const createData = toCreateData(
             tenantId,
-            `default-${tenantId}`,
+            `default-${tenantId}-${mode}`,
             sanitized as AssistantProfileDto,
             true,
+            mode,
         );
         createData.name = createData.name ?? systemDefault.name;
         createData.personaBackground =
@@ -108,9 +114,12 @@ export class AssistantProfileService {
         return toAssistantProfileDto(withRelations as AssistantProfileWithRelations);
     }
 
-    async listProfiles(tenantId: string): Promise<AssistantProfileListItemDto[]> {
+    async listProfiles(
+        tenantId: string,
+        mode?: ConversationMode,
+    ): Promise<AssistantProfileListItemDto[]> {
         const rows = await this.prisma.assistantProfile.findMany({
-            where: { tenantId },
+            where: { tenantId, ...(mode !== undefined ? { mode } : {}) },
             orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
         });
         return rows.map(toAssistantProfileListItemDto);
@@ -133,7 +142,13 @@ export class AssistantProfileService {
         const sanitized = this.sanitizeProfileFields(profile);
         const count = await this.prisma.assistantProfile.count({ where: { tenantId } });
         const isDefault = count === 0;
-        const data = toCreateData(tenantId, id, sanitized as AssistantProfileDto, isDefault);
+        const data = toCreateData(
+            tenantId,
+            id,
+            sanitized as AssistantProfileDto,
+            isDefault,
+            ConversationMode.external,
+        );
         const created = await this.prisma.assistantProfile.create({ data });
         await this.createIntentModesAndToneAdjustments(
             created.id as string,

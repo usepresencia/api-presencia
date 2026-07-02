@@ -14,7 +14,8 @@ import { GetPresenciaLevelService } from './entitlement/get-presencia-level.serv
 import { PersonalityResolverService } from './personality/personality-resolver.service';
 import { IntentDetectorService } from './intent/intent-detector.service';
 import { type ToolsContext } from './tools/tools-registry.service';
-import { PRESENCIA_TOOL_DEFINITIONS } from './tools/tools.definitions';
+import { PresenciaContextFactory } from './strategy/presencia-context.factory';
+import { ConversationMode } from '@prisma/client';
 import { DomainEventEmitterService } from './events/domain-event-emitter.service';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { deriveBehaviorPolicy } from '../domain/behavior.types';
@@ -84,6 +85,7 @@ export class PresenciaService {
         private readonly redis: RedisService,
         private readonly postLlmGuard: PostLLMGuard,
         private readonly factualGrounding: FactualGroundingService,
+        private readonly contextFactory: PresenciaContextFactory,
     ) {}
 
     async processMessage(params: {
@@ -221,7 +223,6 @@ export class PresenciaService {
                 return refusal;
             }
             const level = await this.getPresenciaLevel.getPresenciaLevel(tenantId);
-            const profile = await this.personalityResolver.getActiveProfile(tenantId);
             const tenantContext = await this.tenantContextService.getTenantContext(tenantId);
 
             const convState = await this.conversationStateRepo.findByConversationId(conversationId);
@@ -255,6 +256,15 @@ export class PresenciaService {
 
             const conversation = await this.conversationRepo.findById(conversationId);
             const contactId = conversation?.contactId ?? undefined;
+            const mode: ConversationMode =
+                (conversation?.mode as ConversationMode) ?? ConversationMode.external;
+            const professionalProfileId: string | undefined =
+                conversation?.professionalProfileId ?? undefined;
+            const strategy = this.contextFactory.create(mode);
+
+            // Resolve personality profile for the current conversation mode
+            // (external = Presencia, internal = Minha Secretária).
+            const profile = await this.personalityResolver.getActiveProfile(tenantId, mode);
 
             // Check for escalation trigger: repeated off-topic (unknownStreak threshold)
             const updatedConvState =
@@ -342,6 +352,14 @@ export class PresenciaService {
                 flowStatus,
                 flowContextPreviousFlow,
             });
+            if (mode === ConversationMode.internal) {
+                const strategySegments = strategy.buildSystemSegments({
+                    tenantId,
+                    conversationId,
+                    professionalProfileId,
+                });
+                systemSegments.unshift(...strategySegments);
+            }
             const temperature = profile.toneAdjustmentsByIntent[intent]?.temperature ?? 0.7;
 
             // Converter histórico para formato de chat usando HistoryService
@@ -355,6 +373,8 @@ export class PresenciaService {
                 tenantId,
                 contactId,
                 conversationId,
+                professionalProfileId,
+                mode,
             };
 
             let currentMessages: ChatMessage[] = [...chatMessages];
@@ -366,8 +386,9 @@ export class PresenciaService {
             // Usado pelo PostLLMGuard e FactualGroundingService para grounding factual.
             const turnToolResults: string[] = [];
 
+            const toolDefs = strategy.getToolDefinitions();
             this.logger.debug(
-                `[AI_PROVIDER_CALL]: Calling AI provider with ${chatMessages.length} messages and ${PRESENCIA_TOOL_DEFINITIONS.length} tools available`,
+                `[AI_PROVIDER_CALL]: Calling AI provider with ${chatMessages.length} messages and ${toolDefs.length} tools available`,
             );
 
             // Sprint 2 #2.10 — acumula tracking em memória; flush único pós-loop.
@@ -386,7 +407,7 @@ export class PresenciaService {
                     iterations++;
                     const response = await this.aiProvider.chat({
                         messages: currentMessages,
-                        tools: PRESENCIA_TOOL_DEFINITIONS,
+                        tools: toolDefs,
                         systemPrompt: systemSegments,
                         temperature,
                     });

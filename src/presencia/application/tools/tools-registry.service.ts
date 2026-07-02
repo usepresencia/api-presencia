@@ -6,12 +6,19 @@ import { ToolExecutionErrorConverterService } from '../helpers/tool-execution-er
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { BasicsToolsProvider } from '../../infrastructure/tools/basics-tools.provider';
 import { AdvancedToolsProvider } from '../../infrastructure/tools/advanced-tools.provider';
+import { InternalToolsProvider } from '../../infrastructure/tools/internal-tools.provider';
+import { ConversationMode } from '@prisma/client';
+import { EmailQueryService } from '@/integrations/email/shared/email-query.service';
 
 export interface ToolsContext {
     tenantId: string;
     contactId?: string;
     /** Required when called from PresenciaService; used for FLOW_COMPLETED and clearing pendingFlow. */
     conversationId?: string;
+    /** Set when the call originates from an internal (professional-facing) session. */
+    professionalProfileId?: string;
+    /** Conversation mode — used to route shared tool names to the correct handler. */
+    mode?: ConversationMode;
 }
 
 @Injectable()
@@ -19,9 +26,11 @@ export class ToolsRegistryService {
     constructor(
         private readonly basicsTools: BasicsToolsProvider,
         private readonly advancedTools: AdvancedToolsProvider,
+        private readonly internalTools: InternalToolsProvider,
         private readonly prisma: PrismaService,
         private readonly llmSecurityMetrics: LlmSecurityMetricsService,
         private readonly errorConverter: ToolExecutionErrorConverterService,
+        private readonly emailQuery: EmailQueryService,
     ) {}
 
     /**
@@ -94,10 +103,22 @@ export class ToolsRegistryService {
                     content = await this.basicsTools.confirmAppointment(args, context);
                     break;
                 case 'cancel_appointment':
-                    content = await this.basicsTools.cancelAppointment(args, context);
+                    if (context.mode === ConversationMode.internal) {
+                        content = JSON.stringify(
+                            await this.internalTools.cancelAppointment(context.tenantId, args),
+                        );
+                    } else {
+                        content = await this.basicsTools.cancelAppointment(args, context);
+                    }
                     break;
                 case 'reschedule_appointment':
-                    content = await this.basicsTools.rescheduleAppointment(args, context);
+                    if (context.mode === ConversationMode.internal) {
+                        content = JSON.stringify(
+                            await this.internalTools.rescheduleAppointment(context.tenantId, args),
+                        );
+                    } else {
+                        content = await this.basicsTools.rescheduleAppointment(args, context);
+                    }
                     break;
                 case 'get_next_appointment':
                     content = await this.basicsTools.getNextAppointment(
@@ -160,6 +181,80 @@ export class ToolsRegistryService {
                         await this.advancedTools.getServiceDetails(args?.serviceId as string),
                     );
                     break;
+                // Internal (professional-facing) Tools
+                case 'get_my_schedule':
+                    content = JSON.stringify(
+                        await this.internalTools.getMySchedule(
+                            context.tenantId,
+                            context.professionalProfileId ?? '',
+                            args,
+                        ),
+                    );
+                    break;
+                case 'create_appointment_internal':
+                    content = JSON.stringify(
+                        await this.internalTools.createAppointmentInternal(
+                            context.tenantId,
+                            context.professionalProfileId ?? '',
+                            args,
+                        ),
+                    );
+                    break;
+                case 'search_contacts':
+                    content = JSON.stringify(
+                        await this.internalTools.searchContacts(context.tenantId, args),
+                    );
+                    break;
+                case 'get_contact_next_appointment':
+                    content = JSON.stringify(
+                        await this.internalTools.getContactNextAppointment(context.tenantId, args),
+                    );
+                    break;
+                case 'get_contact_history':
+                    content = JSON.stringify(
+                        await this.internalTools.getContactHistory(context.tenantId, args),
+                    );
+                    break;
+                case 'list_team_members':
+                    content = JSON.stringify(
+                        await this.internalTools.listTeamMembers(context.tenantId),
+                    );
+                    break;
+                case 'get_tenant_summary':
+                    content = JSON.stringify(
+                        await this.internalTools.getTenantSummary(context.tenantId),
+                    );
+                    break;
+                case 'check_emails_for_meetings': {
+                    const profId = context.professionalProfileId;
+                    if (!profId) {
+                        content = JSON.stringify({
+                            error: 'professionalProfileId ausente no contexto',
+                        });
+                        break;
+                    }
+                    const emailResult = await this.emailQuery.query(profId, context.tenantId, {
+                        date_range: args?.date_range as
+                            | 'today'
+                            | 'this_week'
+                            | 'next_7_days'
+                            | undefined,
+                        from_filter: args?.from_filter as string | undefined,
+                    });
+                    if (emailResult.noConnection) {
+                        content = JSON.stringify({
+                            message:
+                                'Nenhuma conta de e-mail conectada. Acesse Configurações para conectar o Gmail ou Outlook.',
+                        });
+                    } else if (emailResult.results.length === 0) {
+                        content = JSON.stringify({
+                            message: 'Nenhuma call encontrada para os filtros informados.',
+                        });
+                    } else {
+                        content = JSON.stringify({ meetings: emailResult.results });
+                    }
+                    break;
+                }
                 default:
                     content = JSON.stringify({ error: `Unknown tool: ${name}` });
             }

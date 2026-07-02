@@ -67,10 +67,6 @@ import { PresenciaWebSocketGateway } from './presentation/websocket.gateway';
 import { AssistantProfileService } from './application/assistant/assistant-profile.service';
 import { WhatsAppConnectionsService } from './application/whatsapp-connections.service';
 import { FacebookComplianceService } from './application/facebook-compliance.service';
-import { GoogleCalendarWebhookController } from '@/integrations/google/google-calendar-webhook.controller';
-import { GoogleOAuthService } from '@/integrations/google/google-oauth.service';
-import { GoogleCalendarService } from '@/integrations/google/google-calendar.service';
-import { GoogleCalendarSyncListener } from '@/integrations/google/google-calendar-sync.listener';
 import { AppointmentNotificationService } from '@/shared/application/notifications/appointment-notification.service';
 import { PresenciaPoliciesService } from './application/presencia-policies.service';
 import { PresenciaEscalationDetectorService } from './application/presencia-escalation.detector.service';
@@ -80,6 +76,12 @@ import { EscalationAdminController } from './presentation/escalation-admin.contr
 import { PolicyAdminController } from './presentation/policy-admin.controller';
 import { BasicsToolsProvider } from './infrastructure/tools/basics-tools.provider';
 import { AdvancedToolsProvider } from './infrastructure/tools/advanced-tools.provider';
+import { InternalToolsProvider } from './infrastructure/tools/internal-tools.provider';
+import { InternalConversationService } from './application/internal-conversation.service';
+import { PresenciaContextFactory } from './application/strategy/presencia-context.factory';
+import { ExternalPresenciaStrategy } from './application/strategy/external-presencia.strategy';
+import { InternalPresenciaStrategy } from './application/strategy/internal-presencia.strategy';
+import { PRESENCIA_TOOL_DEFINITIONS } from './application/tools/tools.definitions';
 import { FallbackStrategiesService } from './application/fallback-strategies.service';
 import { PresenciaToolsExecutorService } from './application/presencia-tools-executor.service';
 import { ConversationStateManagerService } from './application/conversation-state-manager.service';
@@ -123,7 +125,6 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         WhatsappConnectionsController,
         WhatsAppTemplatesController,
         MetricsController,
-        GoogleCalendarWebhookController,
         EscalationAdminController,
         PolicyAdminController,
     ],
@@ -227,9 +228,6 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         TemplateResolverService,
         NotificationDeliveryService,
         MetricsService,
-        GoogleOAuthService,
-        GoogleCalendarService,
-        GoogleCalendarSyncListener,
         TenantIsolationGuard,
         TenantEntitlementGuard,
         ProfessionalGuard,
@@ -246,6 +244,20 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         EscalationAdminService,
         BasicsToolsProvider,
         AdvancedToolsProvider,
+        InternalToolsProvider,
+        InternalConversationService,
+        {
+            provide: 'PRESENCIA_TOOL_DEFINITIONS',
+            useValue: PRESENCIA_TOOL_DEFINITIONS,
+        },
+        ExternalPresenciaStrategy,
+        InternalPresenciaStrategy,
+        {
+            provide: PresenciaContextFactory,
+            useFactory: (ext: ExternalPresenciaStrategy, int: InternalPresenciaStrategy) =>
+                new PresenciaContextFactory([ext, int]),
+            inject: [ExternalPresenciaStrategy, InternalPresenciaStrategy],
+        },
         FallbackStrategiesService,
         PresenciaToolsExecutorService,
         ConversationStateManagerService,
@@ -262,6 +274,7 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         PresenciaWebSocketGateway,
         DomainEventEmitterService,
         EnsureDefaultAssistantProfileService,
+        'IMessageRepository',
     ],
 })
 export class PresenciaModule implements OnModuleInit {
