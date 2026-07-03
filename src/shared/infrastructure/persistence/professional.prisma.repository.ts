@@ -39,7 +39,7 @@ export class ProfessionalPrismaRepository implements IProfessionalRepository {
         isInPerson?: boolean;
         take?: number;
     }): Promise<ProfessionalProfileEntity[]> {
-        const where: Record<string, unknown> = {};
+        const where: Record<string, unknown> = { isPlatformSupport: false };
         if (filters?.tenantId) where.tenantId = filters.tenantId;
         if (filters?.roleTitle) where.roleTitle = filters.roleTitle;
         if (filters?.displayName)

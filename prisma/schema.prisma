@@ -132,6 +132,7 @@ model ProfessionalProfile {
   isHomeService             Boolean                    @default(false)
   isInPerson                Boolean                    @default(true)
   isVerified                Boolean                    @default(false)
+  isPlatformSupport         Boolean                    @default(false)
   allowOverrun              Boolean                    @default(false)
   badgeText                 String?
   shareProfileUrl           String?
