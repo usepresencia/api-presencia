@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.11](https://github.com/useagendaflow/api-presencia/compare/v0.0.10...v0.0.11) (2026-07-03)
+
+### Bug Fixes
+
+- **auth:** create support profile for platform users in client tenants ([ed5d884](https://github.com/useagendaflow/api-presencia/commit/ed5d8848365c8cbf0609bbff5b65c1b50fe4c17a))
+
 ### [0.0.10](https://github.com/useagendaflow/api-presencia/compare/v0.0.9...v0.0.10) (2026-07-02)
 
 ### Bug Fixes
