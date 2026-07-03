@@ -198,7 +198,7 @@ export class FallbackStrategiesService {
         let alternatives: Array<{ professionalName: string; availability: string }> = [];
         try {
             const profs = await this.prisma.professionalProfile.findMany({
-                where: { tenantId: context.tenantId },
+                where: { tenantId: context.tenantId, isPlatformSupport: false },
                 take: 3,
             });
             alternatives = profs.map(p => ({

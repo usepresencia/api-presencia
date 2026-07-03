@@ -21,8 +21,7 @@ export class ProfessionalGuard implements CanActivate {
             throw new ForbiddenException('Contexto de tenant e usuário obrigatórios');
         }
 
-        // Mesmo para usuários de plataforma, precisamos encontrar o perfil se eles estiverem acessando rotas '/me'
-        const profile = await this.prisma.professionalProfile.findUnique({
+        let profile = await this.prisma.professionalProfile.findUnique({
             where: {
                 tenantId_userId: {
                     tenantId,
@@ -30,6 +29,23 @@ export class ProfessionalGuard implements CanActivate {
                 },
             },
         });
+
+        // Usuários de plataforma podem entrar em qualquer tenant de cliente (ver TenantIsolationGuard)
+        // mas não têm um ProfessionalProfile real lá. Cria um perfil de suporte sob demanda para que
+        // rotas '/me' funcionem, marcado com isPlatformSupport para nunca aparecer em listagens
+        // voltadas ao cliente final (agendamento, sugestões do WhatsApp).
+        if (!profile && user.isPlatformUser) {
+            profile = await this.prisma.professionalProfile.upsert({
+                where: { tenantId_userId: { tenantId, userId: user.userId } },
+                create: {
+                    tenantId,
+                    userId: user.userId,
+                    displayName: user.name,
+                    isPlatformSupport: true,
+                },
+                update: {},
+            });
+        }
 
         if (!profile) {
             throw new ForbiddenException('Perfil de profissional não encontrado neste tenant');
