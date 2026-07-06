@@ -26,6 +26,9 @@ import { PrismaService } from '@/shared/infrastructure/persistence/prisma.servic
 import { splitIntoMessageParts } from '../application/message-splitter.util';
 import { normalizePhoneNumber } from '@/shared/utils/phone-normalizer.util';
 import { WhatsAppChannelProvider } from '../infrastructure/channels/whatsapp/whatsapp-channel.provider';
+import { extractStateEventWabaIds } from '../infrastructure/channels/whatsapp/whatsapp.utils';
+import { WhatsAppActivationService } from '../application/whatsapp-activation.service';
+import type { IWhatsAppConnectionRepository } from '../domain/whatsapp-connection.repository.interface';
 import { RedisService } from '@/shared/infrastructure/cache/redis.service';
 
 const CHANNEL_WHATSAPP = 'whatsapp' as const;
@@ -48,6 +51,9 @@ export class WhatsappWebhookController {
         private readonly conversationRepo: IConversationRepository,
         @Inject('IMessageRepository')
         private readonly messageRepo: IMessageRepository,
+        private readonly activationService: WhatsAppActivationService,
+        @Inject('IWhatsAppConnectionRepository')
+        private readonly whatsappConnectionRepo: IWhatsAppConnectionRepository,
     ) {}
 
     // Cadência humana simulada: T_total = T_reacao + (N_caracteres / V_digitacao)
@@ -114,6 +120,13 @@ export class WhatsappWebhookController {
     @UseGuards(MetaSignatureGuard)
     async handleWebhook(@Body() body: unknown): Promise<void> {
         try {
+            // Eventos de estado da Meta (pagamento, verificação, display name):
+            // re-roda o health em background e segue o fluxo normal de mensagens.
+            const stateWabaIds = extractStateEventWabaIds(body);
+            if (stateWabaIds.length > 0) {
+                void this.refreshConnectionsHealth(stateWabaIds);
+            }
+
             const provider = this.channelRegistry.get(CHANNEL_WHATSAPP);
             if (!provider) {
                 return;
@@ -440,6 +453,24 @@ export class WhatsappWebhookController {
             );
             // Return silently (HTTP 200) to prevent Meta from re-sending the webhook
             return;
+        }
+    }
+
+    /** Localiza as conexões dos WABAs afetados e re-roda o health sem bloquear o webhook. */
+    private async refreshConnectionsHealth(wabaIds: string[]): Promise<void> {
+        for (const wabaId of wabaIds) {
+            try {
+                const connections = await this.whatsappConnectionRepo.findManyByWabaId(wabaId);
+                for (const connection of connections) {
+                    await this.activationService.refreshHealth(connection);
+                }
+            } catch (err) {
+                this.logger.error(
+                    `[WEBHOOK_STATE_EVENT]: Falha ao atualizar health do WABA ${wabaId}: ${
+                        err instanceof Error ? err.message : String(err)
+                    }`,
+                );
+            }
         }
     }
 }
