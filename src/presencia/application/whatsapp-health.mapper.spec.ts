@@ -1,0 +1,78 @@
+import { describe, it, expect } from 'vitest';
+import { mapWhatsAppHealth } from './whatsapp-health.mapper';
+import {
+    blockedExclusiveHealthFixture,
+    healthyHealthFixture,
+    coexistenceHealthFixture,
+} from './__fixtures__/whatsapp-health.fixtures';
+
+describe('mapWhatsAppHealth', () => {
+    describe('payload BLOCKED real (exclusivo pendente)', () => {
+        const health = mapWhatsAppHealth(blockedExclusiveHealthFixture);
+
+        it('detecta needsRegister pelo code 141000', () => {
+            expect(health.needsRegister).toBe(true);
+        });
+
+        it('deriva mode cloud_api', () => {
+            expect(health.mode).toBe('cloud_api');
+        });
+
+        it('não pode receber nem enviar', () => {
+            expect(health.canReceive).toBe(false);
+            expect(health.canSendBusinessInitiated).toBe(false);
+        });
+
+        it('extrai todos os blockers com entity, message e solution da Meta', () => {
+            const codes = health.blockers.map(b => b.code).sort();
+            expect(codes).toEqual([0, 141000, 141006, 141010]);
+            const paymentBlocker = health.blockers.find(b => b.code === 141006);
+            expect(paymentBlocker?.entity).toBe('WABA');
+            expect(paymentBlocker?.message).toContain('payment method');
+            expect(paymentBlocker?.solution).toContain('billing');
+            expect(paymentBlocker?.actionUrl).toMatch(/^https:\/\//);
+        });
+
+        it('inclui additional_info (display name) como blocker informativo', () => {
+            const info = health.blockers.find(b => b.code === 0);
+            expect(info?.entity).toBe('PHONE_NUMBER');
+            expect(info?.message).toContain('display name');
+        });
+    });
+
+    describe('payload limpo (connected)', () => {
+        const health = mapWhatsAppHealth(healthyHealthFixture);
+
+        it('sem blockers, funcional, sem register', () => {
+            expect(health.blockers).toEqual([]);
+            expect(health.needsRegister).toBe(false);
+            expect(health.canReceive).toBe(true);
+            expect(health.canSendBusinessInitiated).toBe(true);
+            expect(health.mode).toBe('coexistence');
+        });
+    });
+
+    describe('payload de coexistência (sem 141000, funcional)', () => {
+        const health = mapWhatsAppHealth(coexistenceHealthFixture);
+
+        it('não pede register e detecta coexistence', () => {
+            expect(health.needsRegister).toBe(false);
+            expect(health.mode).toBe('coexistence');
+            expect(health.canReceive).toBe(true);
+            expect(health.canSendBusinessInitiated).toBe(true);
+        });
+    });
+
+    describe('health indisponível (null)', () => {
+        it('devolve estado conservador sem blockers', () => {
+            const health = mapWhatsAppHealth(null);
+            expect(health).toEqual({
+                canReceive: false,
+                canSendBusinessInitiated: false,
+                mode: 'unknown',
+                needsRegister: false,
+                blockers: [],
+            });
+        });
+    });
+});
