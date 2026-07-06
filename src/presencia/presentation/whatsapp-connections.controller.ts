@@ -100,6 +100,13 @@ export class WhatsappConnectionsController {
         return this.mapConnectionResponse(connection);
     }
 
+    /** Re-consulta o health_status na Meta e atualiza o cache de blockers. */
+    @Post(':id/refresh')
+    async refresh(@TenantContext() ctx: { tenantId: string }, @Param('id') id: string) {
+        const connection = await this.connectionsService.refresh(ctx.tenantId, id);
+        return this.mapConnectionResponse(connection);
+    }
+
     @Patch(':id')
     async update(
         @TenantContext() ctx: { tenantId: string },
