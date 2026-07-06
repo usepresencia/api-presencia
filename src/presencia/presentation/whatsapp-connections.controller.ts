@@ -125,11 +125,16 @@ export class WhatsappConnectionsController {
         return {
             id: connection.id,
             connectionType: connection.connectionType,
+            detectedMode: connection.detectedMode,
             phoneNumberMasked: connection.phoneNumberMasked,
             displayName: connection.displayName,
             isDefault: connection.isDefault,
             status: connection.status,
             wabaId: connection.whatsAppBusinessAccountId,
+            canReceive: connection.canReceive,
+            canSendBusinessInitiated: connection.canSendBusinessInitiated,
+            blockers: connection.healthBlockers ?? [],
+            lastHealthCheckAt: connection.lastHealthCheckAt,
         };
     }
 }
