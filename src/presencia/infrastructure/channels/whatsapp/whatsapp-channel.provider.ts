@@ -89,6 +89,8 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
     }
 
     /** @param params - tenantId, clientIdentifier, content; sends via WhatsApp Cloud API v25.0. */
+    // TODO(evolution): quando houver segundo provedor, resolver o transporte por
+    // connection.provider via factory em vez de chamar a Graph API diretamente.
     async sendMessage(params: SendMessageParams): Promise<void> {
         const connection = await this.connectionRepo.findDefaultByTenantId(params.tenantId);
         if (!connection) {
