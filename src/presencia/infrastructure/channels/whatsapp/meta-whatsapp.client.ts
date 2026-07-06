@@ -1,0 +1,159 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { generateAppsecretProof } from './whatsapp.utils';
+import type {
+    RawHealthStatus,
+    RawPhoneMetadata,
+    RegisterResult,
+} from '../../domain/whatsapp-health.types';
+
+const META_GRAPH_VERSION = 'v25.0';
+const GRAPH_BASE = `https://graph.facebook.com/${META_GRAPH_VERSION}`;
+
+/**
+ * Wrapper fino sobre a Graph API do WhatsApp. Concentra todas as chamadas HTTP
+ * do fluxo de conexão. Não conhece Prisma nem regra de negócio.
+ * @module presencia/infrastructure/channels/whatsapp
+ * @author Presencia <@presencia.com.br>
+ */
+@Injectable()
+export class MetaWhatsAppClient {
+    private readonly logger = new Logger(MetaWhatsAppClient.name);
+
+    constructor(private readonly config: ConfigService) {}
+
+    /** Troca o code do Embedded Signup pelo token do negócio. Null em falha. */
+    async exchangeCodeForToken(
+        code: string,
+        appId: string,
+        appSecret: string,
+    ): Promise<string | null> {
+        const redirectUri = this.config.get<string>('META_REDIRECT_URI') ?? '';
+        const params = new URLSearchParams({
+            client_id: appId,
+            client_secret: appSecret,
+            code,
+            redirect_uri: redirectUri,
+        });
+        try {
+            const res = await fetch(`${GRAPH_BASE}/oauth/access_token?${params.toString()}`);
+            if (!res.ok) {
+                const body = await res.text().catch(() => '');
+                this.logger.error(
+                    `[MetaWhatsAppClient] Falha ao trocar code por token: ${res.status} ${body}`,
+                );
+                return null;
+            }
+            const json = (await res.json()) as { access_token?: string };
+            return json.access_token ?? null;
+        } catch (err) {
+            this.logger.error(`[MetaWhatsAppClient] Erro de rede na troca de code: ${String(err)}`);
+            return null;
+        }
+    }
+
+    /** Assina o app no WABA para receber webhooks. */
+    async subscribeAppToWaba(
+        wabaId: string,
+        accessToken: string,
+        appSecret: string,
+    ): Promise<boolean> {
+        const proof = generateAppsecretProof(accessToken, appSecret);
+        try {
+            const res = await fetch(`${GRAPH_BASE}/${wabaId}/subscribed_apps`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: new URLSearchParams({
+                    access_token: accessToken,
+                    appsecret_proof: proof,
+                }),
+            });
+            if (!res.ok) {
+                const body = await res.text().catch(() => '');
+                this.logger.error(
+                    `[MetaWhatsAppClient] Falha no subscribed_apps de ${wabaId}: ${res.status} ${body}`,
+                );
+            }
+            return res.ok;
+        } catch (err) {
+            this.logger.error(`[MetaWhatsAppClient] Erro de rede no subscribe: ${String(err)}`);
+            return false;
+        }
+    }
+
+    /** health_status do número. Null em falha (rede/token); quem chama decide o fallback. */
+    async getPhoneHealth(
+        phoneNumberId: string,
+        accessToken: string,
+    ): Promise<RawHealthStatus | null> {
+        try {
+            const params = new URLSearchParams({
+                fields: 'health_status',
+                access_token: accessToken,
+            });
+            const res = await fetch(`${GRAPH_BASE}/${phoneNumberId}?${params.toString()}`);
+            if (!res.ok) {
+                const body = await res.text().catch(() => '');
+                this.logger.error(
+                    `[MetaWhatsAppClient] Falha no health_status de ${phoneNumberId}: ${res.status} ${body}`,
+                );
+                return null;
+            }
+            const json = (await res.json()) as { health_status?: RawHealthStatus };
+            return json.health_status ?? null;
+        } catch (err) {
+            this.logger.error(`[MetaWhatsAppClient] Erro de rede no health: ${String(err)}`);
+            return null;
+        }
+    }
+
+    /** Metadados do número (display_phone_number, platform_type, status). Null em falha. */
+    async getPhoneMetadata(
+        phoneNumberId: string,
+        accessToken: string,
+    ): Promise<RawPhoneMetadata | null> {
+        try {
+            const params = new URLSearchParams({
+                fields: 'display_phone_number,verified_name,platform_type,status',
+                access_token: accessToken,
+            });
+            const res = await fetch(`${GRAPH_BASE}/${phoneNumberId}?${params.toString()}`);
+            if (!res.ok) return null;
+            return (await res.json()) as RawPhoneMetadata;
+        } catch {
+            return null;
+        }
+    }
+
+    /** Registra o número na Cloud API (POST /register). Sem retry: quem chama decide. */
+    async registerPhone(
+        phoneNumberId: string,
+        pin: string,
+        accessToken: string,
+    ): Promise<RegisterResult> {
+        try {
+            const res = await fetch(`${GRAPH_BASE}/${phoneNumberId}/register`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${accessToken}`,
+                },
+                body: JSON.stringify({ messaging_product: 'whatsapp', pin }),
+            });
+            if (res.ok) return { ok: true };
+            const json = (await res.json().catch(() => ({}))) as {
+                error?: { code?: number; message?: string };
+            };
+            this.logger.error(
+                `[MetaWhatsAppClient] Falha no register de ${phoneNumberId}: ${res.status} ${JSON.stringify(json)}`,
+            );
+            return {
+                ok: false,
+                errorCode: json.error?.code ?? null,
+                errorMessage: json.error?.message ?? `HTTP ${res.status}`,
+            };
+        } catch (err) {
+            return { ok: false, errorCode: null, errorMessage: String(err) };
+        }
+    }
+}
