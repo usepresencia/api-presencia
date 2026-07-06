@@ -1,4 +1,10 @@
-import type { WhatsAppConnectionType, WhatsAppConnectionStatus } from '@prisma/client';
+import type {
+    WhatsAppConnectionType,
+    WhatsAppConnectionStatus,
+    WhatsAppConnectionMode,
+    WhatsAppProvider,
+} from '@prisma/client';
+import type { WhatsAppBlocker } from './whatsapp-health.types';
 
 export interface WhatsAppConnectionEntity {
     id: string;
@@ -14,6 +20,15 @@ export interface WhatsAppConnectionEntity {
     displayName: string | null;
     isDefault: boolean;
     status: WhatsAppConnectionStatus;
+    /** TODO(evolution): rotear envio/ativação por este campo quando houver segundo provedor. */
+    provider: WhatsAppProvider;
+    detectedMode: WhatsAppConnectionMode;
+    /** PIN de duas etapas cifrado (AES-256-GCM). Nunca em texto puro. */
+    twoStepPin: string | null;
+    healthBlockers: WhatsAppBlocker[] | null;
+    canReceive: boolean;
+    canSendBusinessInitiated: boolean;
+    lastHealthCheckAt: Date | null;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -43,4 +58,14 @@ export interface UpdateWhatsAppConnectionTokenData {
 
 export interface UpdateWhatsAppConnectionStatusData {
     status: WhatsAppConnectionStatus;
+}
+
+export interface UpdateWhatsAppConnectionHealthData {
+    detectedMode?: WhatsAppConnectionMode;
+    twoStepPin?: string | null;
+    healthBlockers?: WhatsAppBlocker[] | null;
+    canReceive?: boolean;
+    canSendBusinessInitiated?: boolean;
+    lastHealthCheckAt?: Date | null;
+    phoneNumberMasked?: string | null;
 }

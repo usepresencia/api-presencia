@@ -7,8 +7,10 @@ import type {
     UpdateWhatsAppConnectionData,
     UpdateWhatsAppConnectionTokenData,
     UpdateWhatsAppConnectionStatusData,
+    UpdateWhatsAppConnectionHealthData,
 } from '../../domain/whatsapp-connection.types';
-import { WhatsAppConnectionStatus } from '@prisma/client';
+import type { WhatsAppBlocker } from '../../domain/whatsapp-health.types';
+import { Prisma, WhatsAppConnectionStatus } from '@prisma/client';
 
 type WhatsAppConnectionRow = {
     id: string;
@@ -23,6 +25,13 @@ type WhatsAppConnectionRow = {
     displayName: string | null;
     isDefault: boolean;
     status: string;
+    provider: string;
+    detectedMode: string;
+    twoStepPin: string | null;
+    healthBlockers: unknown;
+    canReceive: boolean;
+    canSendBusinessInitiated: boolean;
+    lastHealthCheckAt: Date | null;
     createdAt: Date;
     updatedAt: Date;
 };
@@ -159,6 +168,78 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
         });
     }
 
+    /** Cria ou atualiza pela unique (tenantId, phoneNumberId). Reconexão não duplica. */
+    async upsertByTenantAndPhone(
+        data: CreateWhatsAppConnectionData,
+    ): Promise<WhatsAppConnectionEntity> {
+        const row = await this.prisma.whatsAppConnection.upsert({
+            where: {
+                tenantId_phoneNumberId: {
+                    tenantId: data.tenantId,
+                    phoneNumberId: data.phoneNumberId,
+                },
+            },
+            create: {
+                tenantId: data.tenantId,
+                phoneNumberId: data.phoneNumberId,
+                whatsAppBusinessAccountId: data.whatsAppBusinessAccountId,
+                accessToken: data.accessToken,
+                facebookUserId: data.facebookUserId ?? null,
+                connectionType: data.connectionType ?? 'coex',
+                phoneNumberMasked: data.phoneNumberMasked ?? null,
+                displayName: data.displayName ?? null,
+                isDefault: data.isDefault ?? false,
+                status: data.status,
+            },
+            update: {
+                whatsAppBusinessAccountId: data.whatsAppBusinessAccountId,
+                accessToken: data.accessToken,
+                ...(data.facebookUserId !== undefined && { facebookUserId: data.facebookUserId }),
+                ...(data.connectionType !== undefined && { connectionType: data.connectionType }),
+                ...(data.displayName !== undefined && { displayName: data.displayName }),
+                status: data.status,
+                updatedAt: new Date(),
+            },
+        });
+        return this.toEntity(row as WhatsAppConnectionRow);
+    }
+
+    /** Persiste o resultado de um health check / ativação. */
+    async updateHealth(id: string, data: UpdateWhatsAppConnectionHealthData): Promise<void> {
+        await this.prisma.whatsAppConnection.update({
+            where: { id },
+            data: {
+                ...(data.detectedMode !== undefined && { detectedMode: data.detectedMode }),
+                ...(data.twoStepPin !== undefined && { twoStepPin: data.twoStepPin }),
+                ...(data.healthBlockers !== undefined && {
+                    healthBlockers:
+                        data.healthBlockers === null
+                            ? Prisma.DbNull
+                            : (data.healthBlockers as unknown as Prisma.InputJsonValue),
+                }),
+                ...(data.canReceive !== undefined && { canReceive: data.canReceive }),
+                ...(data.canSendBusinessInitiated !== undefined && {
+                    canSendBusinessInitiated: data.canSendBusinessInitiated,
+                }),
+                ...(data.lastHealthCheckAt !== undefined && {
+                    lastHealthCheckAt: data.lastHealthCheckAt,
+                }),
+                ...(data.phoneNumberMasked !== undefined && {
+                    phoneNumberMasked: data.phoneNumberMasked,
+                }),
+                updatedAt: new Date(),
+            },
+        });
+    }
+
+    /** Todas as conexões de um WABA (para webhooks de estado da Meta). */
+    async findManyByWabaId(wabaId: string): Promise<WhatsAppConnectionEntity[]> {
+        const rows = await this.prisma.whatsAppConnection.findMany({
+            where: { whatsAppBusinessAccountId: wabaId },
+        });
+        return rows.map(r => this.toEntity(r as WhatsAppConnectionRow));
+    }
+
     private toEntity(row: WhatsAppConnectionRow): WhatsAppConnectionEntity {
         return {
             id: row.id,
@@ -173,6 +254,13 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
             displayName: row.displayName,
             isDefault: row.isDefault,
             status: row.status as WhatsAppConnectionEntity['status'],
+            provider: row.provider as WhatsAppConnectionEntity['provider'],
+            detectedMode: row.detectedMode as WhatsAppConnectionEntity['detectedMode'],
+            twoStepPin: row.twoStepPin,
+            healthBlockers: (row.healthBlockers as WhatsAppBlocker[] | null) ?? null,
+            canReceive: row.canReceive,
+            canSendBusinessInitiated: row.canSendBusinessInitiated,
+            lastHealthCheckAt: row.lastHealthCheckAt,
             createdAt: row.createdAt,
             updatedAt: row.updatedAt,
         };
