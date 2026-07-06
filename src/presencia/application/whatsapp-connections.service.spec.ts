@@ -1,0 +1,137 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { ConfigService } from '@nestjs/config';
+import { BadRequestException } from '@nestjs/common';
+import { WhatsAppConnectionsService } from './whatsapp-connections.service';
+import type { WhatsAppActivationService } from './whatsapp-activation.service';
+import type { MetaWhatsAppClient } from '../infrastructure/channels/whatsapp/meta-whatsapp.client';
+import type { IWhatsAppConnectionRepository } from '../domain/whatsapp-connection.repository.interface';
+import type { WhatsAppConnectionEntity } from '../domain/whatsapp-connection.types';
+
+const baseConnection = {
+    id: 'conn_1',
+    tenantId: 'tenant_1',
+    phoneNumberId: 'phone_1',
+    whatsAppBusinessAccountId: 'waba_1',
+    accessToken: null,
+    accessTokenExpiresAt: null,
+    facebookUserId: null,
+    connectionType: 'coex',
+    phoneNumberMasked: null,
+    displayName: null,
+    isDefault: true,
+    status: 'pending_verification',
+    provider: 'meta_cloud',
+    detectedMode: 'unknown',
+    twoStepPin: null,
+    healthBlockers: null,
+    canReceive: false,
+    canSendBusinessInitiated: false,
+    lastHealthCheckAt: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+} as WhatsAppConnectionEntity;
+
+describe('WhatsAppConnectionsService', () => {
+    let service: WhatsAppConnectionsService;
+    let repo: Record<string, ReturnType<typeof vi.fn>>;
+    let metaClient: { exchangeCodeForToken: ReturnType<typeof vi.fn> };
+    let activation: { activate: ReturnType<typeof vi.fn>; refreshHealth: ReturnType<typeof vi.fn> };
+
+    beforeEach(() => {
+        repo = {
+            findManyByTenantId: vi.fn().mockResolvedValue([]),
+            upsertByTenantAndPhone: vi.fn().mockResolvedValue(baseConnection),
+            updateToken: vi.fn().mockResolvedValue(undefined),
+            findById: vi.fn().mockResolvedValue(baseConnection),
+            findByTenantAndId: vi.fn().mockResolvedValue(baseConnection),
+            delete: vi.fn().mockResolvedValue(undefined),
+        };
+        metaClient = { exchangeCodeForToken: vi.fn().mockResolvedValue('tok_biz') };
+        activation = {
+            activate: vi.fn().mockResolvedValue({ ...baseConnection, status: 'connected' }),
+            refreshHealth: vi.fn().mockResolvedValue({ ...baseConnection, status: 'connected' }),
+        };
+        const config = {
+            get: (key: string) =>
+                ({
+                    META_APP_ID: 'app_id',
+                    META_APP_SECRET: 'secret',
+                    META_SYSTEM_USER_TOKEN: 'sys_tok',
+                })[key],
+        } as unknown as ConfigService;
+        service = new WhatsAppConnectionsService(
+            config,
+            repo as unknown as IWhatsAppConnectionRepository,
+            metaClient as unknown as MetaWhatsAppClient,
+            activation as unknown as WhatsAppActivationService,
+        );
+        // fetchFacebookUserId usa fetch direto; stub para não bater na rede
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: 'fb_1' }))),
+        );
+    });
+
+    it('createCoexConnection troca o code, persiste token e delega ao activation service', async () => {
+        const result = await service.createCoexConnection('tenant_1', {
+            code: 'code_x',
+            waba_id: 'waba_1',
+            phone_number_id: 'phone_1',
+        });
+
+        expect(repo.upsertByTenantAndPhone).toHaveBeenCalled();
+        expect(metaClient.exchangeCodeForToken).toHaveBeenCalledWith('code_x', 'app_id', 'secret');
+        expect(repo.updateToken).toHaveBeenCalledWith('conn_1', {
+            accessToken: 'tok_biz',
+            facebookUserId: 'fb_1',
+        });
+        expect(activation.activate).toHaveBeenCalledWith(
+            expect.objectContaining({ id: 'conn_1' }),
+            'tok_biz',
+        );
+        expect(result.status).toBe('connected');
+    });
+
+    it('createCoexConnection apaga a conexão se a troca de code falhar', async () => {
+        metaClient.exchangeCodeForToken.mockResolvedValue(null);
+
+        await expect(
+            service.createCoexConnection('tenant_1', {
+                code: 'bad',
+                waba_id: 'waba_1',
+                phone_number_id: 'phone_1',
+            }),
+        ).rejects.toThrow(BadRequestException);
+        expect(repo.delete).toHaveBeenCalledWith('conn_1');
+        expect(activation.activate).not.toHaveBeenCalled();
+    });
+
+    it('createPlatformExclusiveConnection delega ao activation service com o token de sistema', async () => {
+        await service.createPlatformExclusiveConnection('tenant_1', {
+            waba_id: 'waba_1',
+            phone_number_id: 'phone_1',
+        });
+
+        expect(activation.activate).toHaveBeenCalledWith(
+            expect.objectContaining({ id: 'conn_1' }),
+            'sys_tok',
+        );
+    });
+
+    it('list inclui os campos de health', async () => {
+        repo.findManyByTenantId.mockResolvedValue([
+            {
+                ...baseConnection,
+                detectedMode: 'cloud_api',
+                canReceive: true,
+                healthBlockers: [{ code: 141006, entity: 'WABA', message: 'x', solution: 'y' }],
+            },
+        ]);
+
+        const [item] = await service.list('tenant_1');
+
+        expect(item.detectedMode).toBe('cloud_api');
+        expect(item.canReceive).toBe(true);
+        expect(item.blockers).toHaveLength(1);
+    });
+});
