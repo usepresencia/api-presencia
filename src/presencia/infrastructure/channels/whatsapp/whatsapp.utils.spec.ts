@@ -1,4 +1,4 @@
-import { generateAppsecretProof } from './whatsapp.utils';
+import { generateAppsecretProof, extractStateEventWabaIds } from './whatsapp.utils';
 
 describe('whatsapp.utils', () => {
     describe('generateAppsecretProof', () => {
@@ -34,6 +34,54 @@ describe('whatsapp.utils', () => {
             const hash = generateAppsecretProof('', '');
             expect(typeof hash).toBe('string');
             expect(hash.length).toBe(64);
+        });
+    });
+
+    describe('extractStateEventWabaIds', () => {
+        it('extrai o WABA id de eventos account_update', () => {
+            const body = {
+                object: 'whatsapp_business_account',
+                entry: [
+                    {
+                        id: 'waba_1',
+                        changes: [{ field: 'account_update', value: { event: 'DISABLED_UPDATE' } }],
+                    },
+                ],
+            };
+            expect(extractStateEventWabaIds(body)).toEqual(['waba_1']);
+        });
+
+        it('reconhece os quatro campos de estado', () => {
+            for (const field of [
+                'account_update',
+                'phone_number_quality_update',
+                'account_review_update',
+                'phone_number_name_update',
+            ]) {
+                const body = { entry: [{ id: 'waba_x', changes: [{ field }] }] };
+                expect(extractStateEventWabaIds(body)).toEqual(['waba_x']);
+            }
+        });
+
+        it('ignora webhooks de mensagens e payloads malformados', () => {
+            expect(
+                extractStateEventWabaIds({
+                    entry: [{ id: 'waba_1', changes: [{ field: 'messages' }] }],
+                }),
+            ).toEqual([]);
+            expect(extractStateEventWabaIds(null)).toEqual([]);
+            expect(extractStateEventWabaIds({})).toEqual([]);
+            expect(extractStateEventWabaIds({ entry: [{}] })).toEqual([]);
+        });
+
+        it('deduplica WABA ids repetidos', () => {
+            const body = {
+                entry: [
+                    { id: 'waba_1', changes: [{ field: 'account_update' }] },
+                    { id: 'waba_1', changes: [{ field: 'phone_number_name_update' }] },
+                ],
+            };
+            expect(extractStateEventWabaIds(body)).toEqual(['waba_1']);
         });
     });
 });
