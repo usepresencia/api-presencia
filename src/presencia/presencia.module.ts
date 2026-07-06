@@ -66,6 +66,9 @@ import { WhatsAppTemplatesController } from './presentation/whatsapp-templates.c
 import { PresenciaWebSocketGateway } from './presentation/websocket.gateway';
 import { AssistantProfileService } from './application/assistant/assistant-profile.service';
 import { WhatsAppConnectionsService } from './application/whatsapp-connections.service';
+import { MetaWhatsAppClient } from './infrastructure/channels/whatsapp/meta-whatsapp.client';
+import { WhatsAppActivationService } from './application/whatsapp-activation.service';
+import { EncryptionService } from '@/shared/infrastructure/crypto/encryption.service';
 import { FacebookComplianceService } from './application/facebook-compliance.service';
 import { GoogleCalendarWebhookController } from '@/integrations/google/google-calendar-webhook.controller';
 import { GoogleOAuthService } from '@/integrations/google/google-oauth.service';
@@ -205,6 +208,9 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
             useExisting: CONVERSATION_STATE_REPOSITORY,
         },
         WhatsAppConnectionsService,
+        EncryptionService,
+        MetaWhatsAppClient,
+        WhatsAppActivationService,
         FacebookComplianceService,
         ChannelProviderRegistry,
         WhatsAppChannelProvider,
