@@ -59,6 +59,13 @@ export const envSchema = z.object({
     // O serviço de pagamento deve enviar este valor no header X-Internal-Secret.
     CLAIM_SESSION_SECRET: z.string().optional(),
 
+    // Chave de criptografia de credenciais em repouso (AES-256-GCM).
+    // 32 bytes em hexadecimal (64 caracteres). Gere com: openssl rand -hex 32
+    ENCRYPTION_KEY: z
+        .string()
+        .regex(/^[0-9a-fA-F]{64}$/, 'ENCRYPTION_KEY deve ter 64 caracteres hexadecimais (32 bytes)')
+        .optional(),
+
     // Origens permitidas para CORS (separadas por vírgula).
     CORS_ALLOWED_ORIGINS: z.string().optional(),
 });
