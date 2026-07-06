@@ -118,9 +118,16 @@ export class MetaWhatsAppClient {
                 access_token: accessToken,
             });
             const res = await fetch(`${GRAPH_BASE}/${phoneNumberId}?${params.toString()}`);
-            if (!res.ok) return null;
+            if (!res.ok) {
+                const body = await res.text().catch(() => '');
+                this.logger.error(
+                    `[MetaWhatsAppClient] Falha nos metadados de ${phoneNumberId}: ${res.status} ${body}`,
+                );
+                return null;
+            }
             return (await res.json()) as RawPhoneMetadata;
-        } catch {
+        } catch (err) {
+            this.logger.error(`[MetaWhatsAppClient] Erro de rede nos metadados: ${String(err)}`);
             return null;
         }
     }
