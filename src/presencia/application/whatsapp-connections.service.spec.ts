@@ -42,6 +42,7 @@ describe('WhatsAppConnectionsService', () => {
             findManyByTenantId: vi.fn().mockResolvedValue([]),
             upsertByTenantAndPhone: vi.fn().mockResolvedValue(baseConnection),
             updateToken: vi.fn().mockResolvedValue(undefined),
+            updateStatus: vi.fn().mockResolvedValue(undefined),
             findById: vi.fn().mockResolvedValue(baseConnection),
             findByTenantAndId: vi.fn().mockResolvedValue(baseConnection),
             delete: vi.fn().mockResolvedValue(undefined),
@@ -92,7 +93,7 @@ describe('WhatsAppConnectionsService', () => {
         expect(result.status).toBe('connected');
     });
 
-    it('createCoexConnection apaga a conexão se a troca de code falhar', async () => {
+    it('createCoexConnection apaga a conexão se a troca de code falhar e não havia conexão prévia', async () => {
         metaClient.exchangeCodeForToken.mockResolvedValue(null);
 
         await expect(
@@ -103,6 +104,45 @@ describe('WhatsAppConnectionsService', () => {
             }),
         ).rejects.toThrow(BadRequestException);
         expect(repo.delete).toHaveBeenCalledWith('conn_1');
+        expect(activation.activate).not.toHaveBeenCalled();
+    });
+
+    it('createCoexConnection restaura a conexão anterior (não apaga) se a reconexão falhar na troca de code', async () => {
+        repo.findManyByTenantId.mockResolvedValue([
+            {
+                ...baseConnection,
+                phoneNumberId: 'phone_1',
+                whatsAppBusinessAccountId: 'waba_antigo',
+                accessToken: 'tok_antigo',
+                facebookUserId: 'fb_antigo',
+                connectionType: 'coex',
+                displayName: 'Nome Antigo',
+                status: 'connected',
+            },
+        ]);
+        metaClient.exchangeCodeForToken.mockResolvedValue(null);
+
+        await expect(
+            service.createCoexConnection('tenant_1', {
+                code: 'bad',
+                waba_id: 'waba_1',
+                phone_number_id: 'phone_1',
+            }),
+        ).rejects.toThrow(BadRequestException);
+
+        expect(repo.delete).not.toHaveBeenCalled();
+        // O segundo upsert restaura o snapshot completo anterior (waba, token, tipo, nome, status).
+        expect(repo.upsertByTenantAndPhone).toHaveBeenCalledTimes(2);
+        expect(repo.upsertByTenantAndPhone).toHaveBeenLastCalledWith({
+            tenantId: 'tenant_1',
+            phoneNumberId: 'phone_1',
+            whatsAppBusinessAccountId: 'waba_antigo',
+            accessToken: 'tok_antigo',
+            facebookUserId: 'fb_antigo',
+            connectionType: 'coex',
+            displayName: 'Nome Antigo',
+            status: 'connected',
+        });
         expect(activation.activate).not.toHaveBeenCalled();
     });
 

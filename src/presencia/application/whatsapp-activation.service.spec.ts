@@ -110,6 +110,39 @@ describe('WhatsAppActivationService', () => {
         expect(repo.updateStatus).toHaveBeenCalledWith('conn_1', { status: 'connected' });
     });
 
+    it('reaproveita o PIN já armazenado (cifrado) em vez de gerar um novo', async () => {
+        metaClient.getPhoneHealth
+            .mockResolvedValueOnce(blockedExclusiveHealthFixture)
+            .mockResolvedValueOnce(healthyHealthFixture);
+        metaClient.registerPhone.mockResolvedValue({ ok: true });
+        encryption.decrypt.mockReturnValue('123456');
+
+        await service.activate(makeConnection({ twoStepPin: 'enc(123456)' }), 'tok_1');
+
+        expect(encryption.decrypt).toHaveBeenCalledWith('enc(123456)');
+        expect(metaClient.registerPhone).toHaveBeenCalledWith('phone_1', '123456', 'tok_1');
+        expect(encryption.encrypt).not.toHaveBeenCalled();
+        const pinUpdate = repo.updateHealth.mock.calls.find(c => c[1].twoStepPin !== undefined);
+        expect(pinUpdate).toBeUndefined();
+    });
+
+    it('PIN armazenado corrompido (decrypt lança): cai no fluxo de gerar PIN novo', async () => {
+        metaClient.getPhoneHealth
+            .mockResolvedValueOnce(blockedExclusiveHealthFixture)
+            .mockResolvedValueOnce(healthyHealthFixture);
+        metaClient.registerPhone.mockResolvedValue({ ok: true });
+        encryption.decrypt.mockImplementation(() => {
+            throw new Error('Payload cifrado inválido');
+        });
+
+        await service.activate(makeConnection({ twoStepPin: 'corrupted' }), 'tok_1');
+
+        expect(metaClient.registerPhone).toHaveBeenCalledTimes(1);
+        const pin = metaClient.registerPhone.mock.calls[0][1] as string;
+        expect(pin).toMatch(/^\d{6}$/);
+        expect(encryption.encrypt).toHaveBeenCalledWith(pin);
+    });
+
     it('caminho coexistência: sem 141000 NÃO chama registerPhone', async () => {
         metaClient.getPhoneHealth.mockResolvedValue(coexistenceHealthFixture);
 
@@ -140,6 +173,29 @@ describe('WhatsAppActivationService', () => {
         expect(pinBlocker.message).toContain('PIN');
     });
 
+    it('ENCRYPTION_KEY ausente/inválida (encrypt lança): não propaga, marca error com blocker acionável', async () => {
+        metaClient.getPhoneHealth.mockResolvedValue(blockedExclusiveHealthFixture);
+        encryption.encrypt.mockImplementation(() => {
+            throw new Error('ENCRYPTION_KEY ausente ou inválida');
+        });
+
+        const result = await service.activate(makeConnection(), 'tok_1');
+
+        expect(metaClient.registerPhone).not.toHaveBeenCalled();
+        expect(repo.updateStatus).toHaveBeenCalledWith('conn_1', { status: 'error' });
+        const finalUpdate = repo.updateHealth.mock.calls.at(-1)?.[1];
+        // Copy voltada ao usuário: o detalhe técnico (ENCRYPTION_KEY) fica só no log.
+        expect(finalUpdate.healthBlockers).toContainEqual(
+            expect.objectContaining({
+                entity: 'PHONE_NUMBER',
+                message: 'Não foi possível preparar o registro do número na Cloud API.',
+                solution:
+                    'Falha interna do sistema. Contate o suporte e reconecte o número em seguida.',
+            }),
+        );
+        expect(result).toBeDefined();
+    });
+
     it('falha de health: conexão persiste com lastHealthCheckAt nulo e status connected', async () => {
         metaClient.getPhoneHealth.mockResolvedValue(null);
 
@@ -163,6 +219,16 @@ describe('WhatsAppActivationService', () => {
             b.message.includes('webhook'),
         );
         expect(webhookBlocker).toBeDefined();
+    });
+
+    it('activate: se findById não encontra a conexão, devolve a conexão em memória (sem cast/exceção)', async () => {
+        metaClient.getPhoneHealth.mockResolvedValue(coexistenceHealthFixture);
+        repo.findById.mockResolvedValue(undefined);
+        const conn = makeConnection();
+
+        const result = await service.activate(conn, 'tok_1');
+
+        expect(result).toBe(conn);
     });
 
     describe('refreshHealth', () => {
@@ -197,6 +263,16 @@ describe('WhatsAppActivationService', () => {
             await service.refreshHealth(makeConnection());
 
             expect(repo.updateHealth).not.toHaveBeenCalled();
+        });
+
+        it('se findById não encontra a conexão, devolve a conexão em memória (sem cast/exceção)', async () => {
+            metaClient.getPhoneHealth.mockResolvedValue(healthyHealthFixture);
+            repo.findById.mockResolvedValue(undefined);
+            const conn = makeConnection({ status: 'connected', detectedMode: 'cloud_api' });
+
+            const result = await service.refreshHealth(conn);
+
+            expect(result).toBe(conn);
         });
     });
 });

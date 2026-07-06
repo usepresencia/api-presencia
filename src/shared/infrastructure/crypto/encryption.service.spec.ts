@@ -53,4 +53,18 @@ describe('EncryptionService', () => {
         tampered[0] ^= 0xff;
         expect(() => service.decrypt(`${iv}:${tag}:${tampered.toString('base64')}`)).toThrow();
     });
+
+    it('decrypt lança erro claro se o IV não tem 12 bytes', () => {
+        const service = makeService(VALID_KEY);
+        const [, tag, ct] = service.encrypt('123456').split(':');
+        const shortIv = Buffer.alloc(4).toString('base64');
+        expect(() => service.decrypt(`${shortIv}:${tag}:${ct}`)).toThrow(/inválido/);
+    });
+
+    it('decrypt lança erro claro se o authTag não tem 16 bytes', () => {
+        const service = makeService(VALID_KEY);
+        const [iv, , ct] = service.encrypt('123456').split(':');
+        const shortTag = Buffer.alloc(8).toString('base64');
+        expect(() => service.decrypt(`${iv}:${shortTag}:${ct}`)).toThrow(/inválido/);
+    });
 });

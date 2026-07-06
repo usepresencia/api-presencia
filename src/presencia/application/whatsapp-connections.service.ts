@@ -94,6 +94,7 @@ export class WhatsAppConnectionsService {
 
         const existing = await this.connectionRepo.findManyByTenantId(tenantId);
         const isFirst = existing.length === 0;
+        const previous = existing.find(c => c.phoneNumberId === dto.phone_number_id) ?? null;
 
         // Reconexão do mesmo número faz upsert pela unique (tenantId, phoneNumberId).
         const connection = await this.connectionRepo.upsertByTenantAndPhone({
@@ -111,7 +112,24 @@ export class WhatsAppConnectionsService {
 
         const accessToken = await this.metaClient.exchangeCodeForToken(dto.code, appId, appSecret);
         if (!accessToken) {
-            await this.connectionRepo.delete(connection.id);
+            if (previous === null) {
+                // Linha recém-criada nesta chamada: não há estado anterior para preservar.
+                await this.connectionRepo.delete(connection.id);
+            } else {
+                // Reconexão de um número já existente: restaura o snapshot completo anterior
+                // em vez de apagar. O caminho de update do upsert preserva isDefault,
+                // phoneNumberMasked e twoStepPin, que não foram tocados aqui.
+                await this.connectionRepo.upsertByTenantAndPhone({
+                    tenantId,
+                    phoneNumberId: previous.phoneNumberId,
+                    whatsAppBusinessAccountId: previous.whatsAppBusinessAccountId,
+                    accessToken: previous.accessToken,
+                    facebookUserId: previous.facebookUserId,
+                    connectionType: previous.connectionType,
+                    displayName: previous.displayName,
+                    status: previous.status,
+                });
+            }
             throw new BadRequestException('Falha ao autenticar com Meta. Tente reconectar.');
         }
 

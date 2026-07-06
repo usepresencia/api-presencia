@@ -56,25 +56,58 @@ export class WhatsAppActivationService {
         let registerFailed = false;
 
         if (health.needsRegister) {
-            const pin = randomInt(0, 1_000_000).toString().padStart(6, '0');
-            await this.connectionRepo.updateHealth(connection.id, {
-                twoStepPin: this.encryption.encrypt(pin),
-            });
-            const result = await this.metaClient.registerPhone(
-                connection.phoneNumberId,
-                pin,
-                accessToken,
-            );
-            if (result.ok) {
-                registered = true;
-                raw = await this.metaClient.getPhoneHealth(connection.phoneNumberId, accessToken);
-                health = mapWhatsAppHealth(raw);
-            } else {
-                // Sem retry: repetir register com PIN divergente pode bloquear o número na Meta.
-                registerFailed = true;
-                extraBlockers.push(
-                    this.buildRegisterBlocker(result.errorCode, result.errorMessage),
+            try {
+                let pin: string | null = null;
+                if (connection.twoStepPin) {
+                    try {
+                        pin = this.encryption.decrypt(connection.twoStepPin);
+                    } catch (err) {
+                        // Payload corrompido ou chave trocada: segue para gerar um PIN novo.
+                        this.logger.warn(
+                            `[WhatsAppActivationService] PIN armazenado da conexão ${connection.id} não pôde ser decifrado, gerando um novo: ${(err as Error).message}`,
+                        );
+                    }
+                }
+                if (!pin) {
+                    pin = randomInt(0, 1_000_000).toString().padStart(6, '0');
+                    await this.connectionRepo.updateHealth(connection.id, {
+                        twoStepPin: this.encryption.encrypt(pin),
+                    });
+                }
+                const result = await this.metaClient.registerPhone(
+                    connection.phoneNumberId,
+                    pin,
+                    accessToken,
                 );
+                if (result.ok) {
+                    registered = true;
+                    raw = await this.metaClient.getPhoneHealth(
+                        connection.phoneNumberId,
+                        accessToken,
+                    );
+                    health = mapWhatsAppHealth(raw);
+                } else {
+                    // Sem retry: repetir register com PIN divergente pode bloquear o número na Meta.
+                    registerFailed = true;
+                    extraBlockers.push(
+                        this.buildRegisterBlocker(result.errorCode, result.errorMessage),
+                    );
+                }
+            } catch (err) {
+                // Falha ao preparar o PIN (ex.: ENCRYPTION_KEY ausente/inválida) não pode
+                // derrubar o connect: degrada para status/blocker com copy de usuário.
+                // O detalhe técnico fica só no log, pois a ação é de operação, não do tenant.
+                this.logger.error(
+                    `[WhatsAppActivationService] Falha ao preparar registro da conexão ${connection.id} (verifique ENCRYPTION_KEY): ${(err as Error).message}`,
+                );
+                registerFailed = true;
+                extraBlockers.push({
+                    code: 0,
+                    entity: 'PHONE_NUMBER',
+                    message: 'Não foi possível preparar o registro do número na Cloud API.',
+                    solution:
+                        'Falha interna do sistema. Contate o suporte e reconecte o número em seguida.',
+                });
             }
         }
 
@@ -105,7 +138,7 @@ export class WhatsAppActivationService {
         const status = this.resolveStatus({ subscribed, registerFailed, raw, health });
         await this.connectionRepo.updateStatus(connection.id, { status });
 
-        return (await this.connectionRepo.findById(connection.id)) as WhatsAppConnectionEntity;
+        return (await this.connectionRepo.findById(connection.id)) ?? connection;
     }
 
     /**
@@ -139,7 +172,7 @@ export class WhatsAppActivationService {
                 status: WhatsAppConnectionStatus.connected,
             });
         }
-        return (await this.connectionRepo.findById(connection.id)) as WhatsAppConnectionEntity;
+        return (await this.connectionRepo.findById(connection.id)) ?? connection;
     }
 
     /** Token do negócio (BYOA) ou token de sistema da plataforma. */
