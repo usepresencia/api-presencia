@@ -168,7 +168,13 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
         });
     }
 
-    /** Cria ou atualiza pela unique (tenantId, phoneNumberId). Reconexão não duplica. */
+    /**
+     * Cria ou atualiza pela unique (tenantId, phoneNumberId). Reconexão não duplica.
+     * O caminho de update preserva `phoneNumberMasked` e `isDefault` de propósito:
+     * os callers do connect passam esses campos zerados, e sobrescrever apagaria o
+     * valor já conhecido. Depois do connect, quem escreve `phoneNumberMasked` é o
+     * `updateHealth` (metadata da Meta).
+     */
     async upsertByTenantAndPhone(
         data: CreateWhatsAppConnectionData,
     ): Promise<WhatsAppConnectionEntity> {
