@@ -5,6 +5,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
 const KEY_HEX_REGEX = /^[0-9a-fA-F]{64}$/;
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12;
+const AUTH_TAG_LENGTH = 16;
 
 /**
  * Cifra e decifra credenciais em repouso com AES-256-GCM.
@@ -31,6 +32,16 @@ export class EncryptionService {
             throw new Error('Payload cifrado inválido: esperado formato iv:authTag:ciphertext');
         }
         const [iv, authTag, ciphertext] = parts.map(p => Buffer.from(p, 'base64'));
+        if (iv.length !== IV_LENGTH) {
+            throw new Error(
+                `Payload cifrado inválido: IV com tamanho incorreto (esperado ${IV_LENGTH} bytes)`,
+            );
+        }
+        if (authTag.length !== AUTH_TAG_LENGTH) {
+            throw new Error(
+                `Payload cifrado inválido: authTag com tamanho incorreto (esperado ${AUTH_TAG_LENGTH} bytes)`,
+            );
+        }
         const decipher = createDecipheriv(ALGORITHM, this.getKey(), iv);
         decipher.setAuthTag(authTag);
         return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
