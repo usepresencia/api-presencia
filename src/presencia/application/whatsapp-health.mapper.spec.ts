@@ -38,6 +38,17 @@ describe('mapWhatsAppHealth', () => {
             expect(info?.entity).toBe('PHONE_NUMBER');
             expect(info?.message).toContain('display name');
         });
+
+        it('sobrescreve message/solution do blocker 141000 com copy pt-BR acionável', () => {
+            const registerBlocker = health.blockers.find(b => b.code === 141000);
+            expect(registerBlocker?.message).toBe(
+                'O número ainda não está registrado na Cloud API do WhatsApp.',
+            );
+            expect(registerBlocker?.solution).toBe(
+                'Reconecte o número no Presencia para concluir o registro automaticamente.',
+            );
+            expect(registerBlocker?.actionUrl).toMatch(/^https:\/\//);
+        });
     });
 
     describe('payload limpo (connected)', () => {

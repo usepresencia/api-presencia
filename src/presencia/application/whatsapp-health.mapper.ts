@@ -15,6 +15,15 @@ const ACTION_URLS: Record<number, string> = {
 };
 
 /**
+ * Copy pt-BR acionável para o blocker 141000: o texto da Meta é técnico e em
+ * inglês, mas este código tem resolução automática dentro do Presencia
+ * (o próprio activate/register), então vale a pena orientar o passo certo.
+ */
+const NOT_REGISTERED_MESSAGE_PT_BR = 'O número ainda não está registrado na Cloud API do WhatsApp.';
+const NOT_REGISTERED_SOLUTION_PT_BR =
+    'Reconecte o número no Presencia para concluir o registro automaticamente.';
+
+/**
  * Traduz o health_status da Meta na estrutura que dirige a ativação.
  * Função pura: sem I/O, testável com fixtures.
  *
@@ -39,11 +48,16 @@ export function mapWhatsAppHealth(raw: RawHealthStatus | null): WhatsAppHealth {
     const blockers: WhatsAppBlocker[] = [];
     for (const entity of raw.entities ?? []) {
         for (const err of entity.errors ?? []) {
+            const isNotRegistered = err.error_code === ERROR_CODE_NOT_REGISTERED;
             blockers.push({
                 code: err.error_code,
                 entity: entity.entity_type,
-                message: err.error_description ?? '',
-                solution: err.possible_solution ?? '',
+                message: isNotRegistered
+                    ? NOT_REGISTERED_MESSAGE_PT_BR
+                    : (err.error_description ?? ''),
+                solution: isNotRegistered
+                    ? NOT_REGISTERED_SOLUTION_PT_BR
+                    : (err.possible_solution ?? ''),
                 ...(ACTION_URLS[err.error_code] && { actionUrl: ACTION_URLS[err.error_code] }),
             });
         }
