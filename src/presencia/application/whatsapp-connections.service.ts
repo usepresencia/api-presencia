@@ -227,6 +227,15 @@ export class WhatsAppConnectionsService {
         }
     }
 
+    /** Re-consulta o health na Meta e atualiza o cache (chamado ao abrir a tela). */
+    async refresh(tenantId: string, id: string): Promise<WhatsAppConnectionEntity> {
+        const conn = await this.connectionRepo.findByTenantAndId(tenantId, id);
+        if (!conn) {
+            throw new NotFoundException('WhatsApp connection not found');
+        }
+        return this.activationService.refreshHealth(conn);
+    }
+
     private async fetchFacebookUserId(accessToken: string): Promise<string | null> {
         const url = `https://graph.facebook.com/${META_GRAPH_VERSION}/me?fields=id&access_token=${accessToken}`;
         const res = await fetch(url, { method: 'GET' });
