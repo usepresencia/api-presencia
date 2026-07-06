@@ -5,7 +5,7 @@ import type {
     RawHealthStatus,
     RawPhoneMetadata,
     RegisterResult,
-} from '../../domain/whatsapp-health.types';
+} from '../../../domain/whatsapp-health.types';
 
 const META_GRAPH_VERSION = 'v25.0';
 const GRAPH_BASE = `https://graph.facebook.com/${META_GRAPH_VERSION}`;
