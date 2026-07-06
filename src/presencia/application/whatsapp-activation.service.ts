@@ -95,17 +95,18 @@ export class WhatsAppActivationService {
                 }
             } catch (err) {
                 // Falha ao preparar o PIN (ex.: ENCRYPTION_KEY ausente/inválida) não pode
-                // derrubar o connect: degrada para status/blocker acionável.
+                // derrubar o connect: degrada para status/blocker com copy de usuário.
+                // O detalhe técnico fica só no log, pois a ação é de operação, não do tenant.
                 this.logger.error(
-                    `[WhatsAppActivationService] Falha ao preparar registro da conexão ${connection.id}: ${(err as Error).message}`,
+                    `[WhatsAppActivationService] Falha ao preparar registro da conexão ${connection.id} (verifique ENCRYPTION_KEY): ${(err as Error).message}`,
                 );
                 registerFailed = true;
                 extraBlockers.push({
                     code: 0,
                     entity: 'PHONE_NUMBER',
-                    message: 'Falha interna ao preparar o registro do número na Cloud API.',
+                    message: 'Não foi possível preparar o registro do número na Cloud API.',
                     solution:
-                        'Verifique a configuração de criptografia do servidor (ENCRYPTION_KEY) e reconecte o número.',
+                        'Falha interna do sistema. Contate o suporte e reconecte o número em seguida.',
                 });
             }
         }

@@ -184,16 +184,15 @@ describe('WhatsAppActivationService', () => {
         expect(metaClient.registerPhone).not.toHaveBeenCalled();
         expect(repo.updateStatus).toHaveBeenCalledWith('conn_1', { status: 'error' });
         const finalUpdate = repo.updateHealth.mock.calls.at(-1)?.[1];
-        const blocker = finalUpdate.healthBlockers.find(
-            (b: { message: string }) => b.entity === 'PHONE_NUMBER',
-        );
+        // Copy voltada ao usuário: o detalhe técnico (ENCRYPTION_KEY) fica só no log.
         expect(finalUpdate.healthBlockers).toContainEqual(
             expect.objectContaining({
                 entity: 'PHONE_NUMBER',
-                solution: expect.stringContaining('ENCRYPTION_KEY'),
+                message: 'Não foi possível preparar o registro do número na Cloud API.',
+                solution:
+                    'Falha interna do sistema. Contate o suporte e reconecte o número em seguida.',
             }),
         );
-        expect(blocker).toBeDefined();
         expect(result).toBeDefined();
     });
 

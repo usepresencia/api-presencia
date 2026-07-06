@@ -116,12 +116,17 @@ export class WhatsAppConnectionsService {
                 // Linha recém-criada nesta chamada: não há estado anterior para preservar.
                 await this.connectionRepo.delete(connection.id);
             } else {
-                // Reconexão de um número já existente: restaura o estado anterior em vez de apagar.
-                await this.connectionRepo.updateToken(connection.id, {
+                // Reconexão de um número já existente: restaura o snapshot completo anterior
+                // em vez de apagar. O caminho de update do upsert preserva isDefault,
+                // phoneNumberMasked e twoStepPin, que não foram tocados aqui.
+                await this.connectionRepo.upsertByTenantAndPhone({
+                    tenantId,
+                    phoneNumberId: previous.phoneNumberId,
+                    whatsAppBusinessAccountId: previous.whatsAppBusinessAccountId,
                     accessToken: previous.accessToken,
                     facebookUserId: previous.facebookUserId,
-                });
-                await this.connectionRepo.updateStatus(connection.id, {
+                    connectionType: previous.connectionType,
+                    displayName: previous.displayName,
                     status: previous.status,
                 });
             }

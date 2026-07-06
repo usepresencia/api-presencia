@@ -112,8 +112,11 @@ describe('WhatsAppConnectionsService', () => {
             {
                 ...baseConnection,
                 phoneNumberId: 'phone_1',
+                whatsAppBusinessAccountId: 'waba_antigo',
                 accessToken: 'tok_antigo',
                 facebookUserId: 'fb_antigo',
+                connectionType: 'coex',
+                displayName: 'Nome Antigo',
                 status: 'connected',
             },
         ]);
@@ -128,11 +131,18 @@ describe('WhatsAppConnectionsService', () => {
         ).rejects.toThrow(BadRequestException);
 
         expect(repo.delete).not.toHaveBeenCalled();
-        expect(repo.updateToken).toHaveBeenCalledWith('conn_1', {
+        // O segundo upsert restaura o snapshot completo anterior (waba, token, tipo, nome, status).
+        expect(repo.upsertByTenantAndPhone).toHaveBeenCalledTimes(2);
+        expect(repo.upsertByTenantAndPhone).toHaveBeenLastCalledWith({
+            tenantId: 'tenant_1',
+            phoneNumberId: 'phone_1',
+            whatsAppBusinessAccountId: 'waba_antigo',
             accessToken: 'tok_antigo',
             facebookUserId: 'fb_antigo',
+            connectionType: 'coex',
+            displayName: 'Nome Antigo',
+            status: 'connected',
         });
-        expect(repo.updateStatus).toHaveBeenCalledWith('conn_1', { status: 'connected' });
         expect(activation.activate).not.toHaveBeenCalled();
     });
 
