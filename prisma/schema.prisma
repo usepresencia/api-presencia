@@ -524,6 +524,20 @@ enum WhatsAppConnectionStatus {
   error
 }
 
+/// Modo de conexão detectado a partir do health_status da Meta (não do rótulo da UI).
+enum WhatsAppConnectionMode {
+  coexistence
+  cloud_api
+  unknown
+}
+
+/// Provedor de transporte da conexão WhatsApp.
+/// TODO(evolution): ao implementar o provedor Evolution API, adicionar o valor
+/// `evolution` e rotear envio/ativação por este campo (strategy + factory).
+enum WhatsAppProvider {
+  meta_cloud
+}
+
 model WhatsAppConnection {
   id                        String                   @id @default(cuid())
   tenantId                  String
@@ -539,6 +553,17 @@ model WhatsAppConnection {
   displayName               String?
   isDefault                 Boolean                  @default(false)
   status                    WhatsAppConnectionStatus @default(pending_verification)
+  /// Discriminador do transporte (Cloud API oficial hoje; Evolution API futuramente).
+  provider                  WhatsAppProvider         @default(meta_cloud)
+  /// Modo detectado pelo health_status da Meta. O connection_type da UI é apenas dica.
+  detectedMode              WhatsAppConnectionMode   @default(unknown)
+  /// PIN de duas etapas gerado no register, cifrado com AES-256-GCM (iv:authTag:ciphertext).
+  twoStepPin                String?
+  /// Array de WhatsAppBlocker retornado pelo health_status (o que ainda falta resolver na Meta).
+  healthBlockers            Json?
+  canReceive                Boolean                  @default(false)
+  canSendBusinessInitiated  Boolean                  @default(false)
+  lastHealthCheckAt         DateTime?
   createdAt                 DateTime                 @default(now())
   updatedAt                 DateTime                 @updatedAt
   tenant                    Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)

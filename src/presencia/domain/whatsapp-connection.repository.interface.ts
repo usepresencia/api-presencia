@@ -4,6 +4,7 @@ import type {
     UpdateWhatsAppConnectionData,
     UpdateWhatsAppConnectionTokenData,
     UpdateWhatsAppConnectionStatusData,
+    UpdateWhatsAppConnectionHealthData,
 } from './whatsapp-connection.types';
 
 export interface IWhatsAppConnectionRepository {
@@ -30,4 +31,13 @@ export interface IWhatsAppConnectionRepository {
     setDefault(tenantId: string, connectionId: string): Promise<void>;
 
     delete(id: string): Promise<void>;
+
+    /** Cria ou atualiza pela unique (tenantId, phoneNumberId). Reconexão do mesmo número não duplica. */
+    upsertByTenantAndPhone(data: CreateWhatsAppConnectionData): Promise<WhatsAppConnectionEntity>;
+
+    /** Persiste o resultado de um health check / ativação. */
+    updateHealth(id: string, data: UpdateWhatsAppConnectionHealthData): Promise<void>;
+
+    /** Todas as conexões de um WABA (para webhooks de estado da Meta). */
+    findManyByWabaId(wabaId: string): Promise<WhatsAppConnectionEntity[]>;
 }
