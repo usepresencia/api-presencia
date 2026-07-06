@@ -134,4 +134,23 @@ describe('WhatsAppConnectionsService', () => {
         expect(item.canReceive).toBe(true);
         expect(item.blockers).toHaveLength(1);
     });
+
+    describe('refresh', () => {
+        it('delega ao activation service e devolve a conexão atualizada', async () => {
+            const result = await service.refresh('tenant_1', 'conn_1');
+
+            expect(repo.findByTenantAndId).toHaveBeenCalledWith('tenant_1', 'conn_1');
+            expect(activation.refreshHealth).toHaveBeenCalledWith(
+                expect.objectContaining({ id: 'conn_1' }),
+            );
+            expect(result.status).toBe('connected');
+        });
+
+        it('lança NotFoundException se a conexão não é do tenant', async () => {
+            repo.findByTenantAndId.mockResolvedValue(null);
+            await expect(service.refresh('tenant_1', 'other')).rejects.toThrow(
+                'WhatsApp connection not found',
+            );
+        });
+    });
 });
