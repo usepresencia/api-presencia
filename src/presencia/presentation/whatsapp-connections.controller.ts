@@ -100,6 +100,13 @@ export class WhatsappConnectionsController {
         return this.mapConnectionResponse(connection);
     }
 
+    /** Re-consulta o health_status na Meta e atualiza o cache de blockers. */
+    @Post(':id/refresh')
+    async refresh(@TenantContext() ctx: { tenantId: string }, @Param('id') id: string) {
+        const connection = await this.connectionsService.refresh(ctx.tenantId, id);
+        return this.mapConnectionResponse(connection);
+    }
+
     @Patch(':id')
     async update(
         @TenantContext() ctx: { tenantId: string },
@@ -125,11 +132,16 @@ export class WhatsappConnectionsController {
         return {
             id: connection.id,
             connectionType: connection.connectionType,
+            detectedMode: connection.detectedMode,
             phoneNumberMasked: connection.phoneNumberMasked,
             displayName: connection.displayName,
             isDefault: connection.isDefault,
             status: connection.status,
             wabaId: connection.whatsAppBusinessAccountId,
+            canReceive: connection.canReceive,
+            canSendBusinessInitiated: connection.canSendBusinessInitiated,
+            blockers: connection.healthBlockers ?? [],
+            lastHealthCheckAt: connection.lastHealthCheckAt,
         };
     }
 }

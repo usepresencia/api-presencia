@@ -7,13 +7,14 @@ import {
     Inject,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { generateAppsecretProof } from '../infrastructure/channels/whatsapp/whatsapp.utils';
+import { MetaWhatsAppClient } from '../infrastructure/channels/whatsapp/meta-whatsapp.client';
+import { WhatsAppActivationService } from './whatsapp-activation.service';
 import type { IWhatsAppConnectionRepository } from '../domain/whatsapp-connection.repository.interface';
 import type { WhatsAppConnectionEntity } from '../domain/whatsapp-connection.types';
+import type { WhatsAppBlocker } from '../domain/whatsapp-health.types';
 import { WhatsAppConnectionStatus, WhatsAppConnectionType } from '@prisma/client';
 
 const META_GRAPH_VERSION = 'v25.0';
-const META_OAUTH_URL = `https://graph.facebook.com/${META_GRAPH_VERSION}/oauth/access_token`;
 
 export interface CreateConnectionFromEmbeddedSignupDto {
     code: string;
@@ -42,11 +43,16 @@ export interface VerifyPlatformOTPDto {
 export interface WhatsAppConnectionListItem {
     id: string;
     connectionType: string;
+    detectedMode: string;
     phoneNumberMasked: string | null;
     displayName: string | null;
     isDefault: boolean;
     status: string;
     wabaId: string;
+    canReceive: boolean;
+    canSendBusinessInitiated: boolean;
+    blockers: WhatsAppBlocker[];
+    lastHealthCheckAt: Date | null;
 }
 
 export interface UpdateConnectionDto {
@@ -62,15 +68,16 @@ export class WhatsAppConnectionsService {
         private readonly config: ConfigService,
         @Inject('IWhatsAppConnectionRepository')
         private readonly connectionRepo: IWhatsAppConnectionRepository,
+        private readonly metaClient: MetaWhatsAppClient,
+        private readonly activationService: WhatsAppActivationService,
     ) {}
 
     /**
      * Fluxo Meta Embedded Signup (v25.0) para COEX:
-     * 1. Criar conexão com status pending_verification
+     * 1. Criar/atualizar conexão com status pending_verification
      * 2. Trocar code por access_token via Graph API
      * 3. Persistir token na conexão
-     * 4. Inscrever app no WABA para receber eventos webhook
-     * 5. Atualizar status para connected
+     * 4. Delegar ativação (subscribe → health → register) ao WhatsAppActivationService
      */
     async createCoexConnection(
         tenantId: string,
@@ -87,8 +94,10 @@ export class WhatsAppConnectionsService {
 
         const existing = await this.connectionRepo.findManyByTenantId(tenantId);
         const isFirst = existing.length === 0;
+        const previous = existing.find(c => c.phoneNumberId === dto.phone_number_id) ?? null;
 
-        const connection = await this.connectionRepo.create({
+        // Reconexão do mesmo número faz upsert pela unique (tenantId, phoneNumberId).
+        const connection = await this.connectionRepo.upsertByTenantAndPhone({
             tenantId,
             phoneNumberId: dto.phone_number_id,
             whatsAppBusinessAccountId: dto.waba_id,
@@ -101,25 +110,33 @@ export class WhatsAppConnectionsService {
             status: WhatsAppConnectionStatus.pending_verification,
         });
 
-        const accessToken = await this.exchangeCodeForToken(dto.code, appId, appSecret);
+        const accessToken = await this.metaClient.exchangeCodeForToken(dto.code, appId, appSecret);
         if (!accessToken) {
-            await this.connectionRepo.delete(connection.id);
+            if (previous === null) {
+                // Linha recém-criada nesta chamada: não há estado anterior para preservar.
+                await this.connectionRepo.delete(connection.id);
+            } else {
+                // Reconexão de um número já existente: restaura o snapshot completo anterior
+                // em vez de apagar. O caminho de update do upsert preserva isDefault,
+                // phoneNumberMasked e twoStepPin, que não foram tocados aqui.
+                await this.connectionRepo.upsertByTenantAndPhone({
+                    tenantId,
+                    phoneNumberId: previous.phoneNumberId,
+                    whatsAppBusinessAccountId: previous.whatsAppBusinessAccountId,
+                    accessToken: previous.accessToken,
+                    facebookUserId: previous.facebookUserId,
+                    connectionType: previous.connectionType,
+                    displayName: previous.displayName,
+                    status: previous.status,
+                });
+            }
             throw new BadRequestException('Falha ao autenticar com Meta. Tente reconectar.');
         }
 
         const facebookUserId = await this.fetchFacebookUserId(accessToken);
-
         await this.connectionRepo.updateToken(connection.id, { accessToken, facebookUserId });
 
-        const subscribed = await this.subscribeToWaba(dto.waba_id, accessToken, appSecret);
-        if (subscribed) {
-            await this.connectionRepo.updateStatus(connection.id, {
-                status: WhatsAppConnectionStatus.connected,
-            });
-        }
-
-        const updated = await this.connectionRepo.findById(connection.id);
-        return updated as WhatsAppConnectionEntity;
+        return this.activationService.activate(connection, accessToken);
     }
 
     /**
@@ -131,7 +148,6 @@ export class WhatsAppConnectionsService {
         tenantId: string,
         dto: CreatePlatformExclusiveConnectionDto,
     ): Promise<WhatsAppConnectionEntity> {
-        const appSecret = this.config.get<string>('META_APP_SECRET');
         const systemToken = this.config.get<string>('META_SYSTEM_USER_TOKEN');
         if (!systemToken) {
             throw new InternalServerErrorException('META_SYSTEM_USER_TOKEN não configurado');
@@ -140,7 +156,7 @@ export class WhatsAppConnectionsService {
         const existing = await this.connectionRepo.findManyByTenantId(tenantId);
         const isFirst = existing.length === 0;
 
-        const connection = await this.connectionRepo.create({
+        const connection = await this.connectionRepo.upsertByTenantAndPhone({
             tenantId,
             phoneNumberId: dto.phone_number_id,
             whatsAppBusinessAccountId: dto.waba_id,
@@ -152,21 +168,7 @@ export class WhatsAppConnectionsService {
             status: WhatsAppConnectionStatus.pending_verification,
         });
 
-        if (appSecret) {
-            const subscribed = await this.subscribeToWaba(dto.waba_id, systemToken, appSecret);
-            if (!subscribed) {
-                this.logger.warn(
-                    `[WhatsAppConnectionsService] Falha ao inscrever WABA ${dto.waba_id} — conexão criada mas pode não receber webhooks`,
-                );
-            }
-        }
-
-        await this.connectionRepo.updateStatus(connection.id, {
-            status: WhatsAppConnectionStatus.connected,
-        });
-
-        const updated = await this.connectionRepo.findById(connection.id);
-        return updated as WhatsAppConnectionEntity;
+        return this.activationService.activate(connection, systemToken);
     }
 
     /**
@@ -198,11 +200,16 @@ export class WhatsAppConnectionsService {
         return connections.map(c => ({
             id: c.id,
             connectionType: c.connectionType,
+            detectedMode: c.detectedMode,
             phoneNumberMasked: c.phoneNumberMasked,
             displayName: c.displayName,
             isDefault: c.isDefault,
             status: c.status,
             wabaId: c.whatsAppBusinessAccountId,
+            canReceive: c.canReceive,
+            canSendBusinessInitiated: c.canSendBusinessInitiated,
+            blockers: c.healthBlockers ?? [],
+            lastHealthCheckAt: c.lastHealthCheckAt,
         }));
     }
 
@@ -238,44 +245,13 @@ export class WhatsAppConnectionsService {
         }
     }
 
-    private async exchangeCodeForToken(
-        code: string,
-        clientId: string,
-        clientSecret: string,
-    ): Promise<string | null> {
-        const redirectUri = this.config.get<string>('META_REDIRECT_URI') ?? '';
-        const params = new URLSearchParams({
-            client_id: clientId,
-            client_secret: clientSecret,
-            code,
-            redirect_uri: redirectUri,
-        });
-        const url = `${META_OAUTH_URL}?${params.toString()}`;
-        const res = await fetch(url, { method: 'GET' });
-        if (!res.ok) {
-            const body = await res.text().catch(() => '');
-            this.logger.error(
-                `[WhatsAppConnectionsService] Falha ao trocar code por token: ${res.status} ${body}`,
-            );
-            return null;
+    /** Re-consulta o health na Meta e atualiza o cache (chamado ao abrir a tela). */
+    async refresh(tenantId: string, id: string): Promise<WhatsAppConnectionEntity> {
+        const conn = await this.connectionRepo.findByTenantAndId(tenantId, id);
+        if (!conn) {
+            throw new NotFoundException('WhatsApp connection not found');
         }
-        const json = (await res.json()) as { access_token?: string };
-        return json.access_token ?? null;
-    }
-
-    private async subscribeToWaba(
-        wabaId: string,
-        accessToken: string,
-        appSecret: string,
-    ): Promise<boolean> {
-        const proof = generateAppsecretProof(accessToken, appSecret);
-        const url = `https://graph.facebook.com/${META_GRAPH_VERSION}/${wabaId}/subscribed_apps`;
-        const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: new URLSearchParams({ access_token: accessToken, appsecret_proof: proof }),
-        });
-        return res.ok;
+        return this.activationService.refreshHealth(conn);
     }
 
     private async fetchFacebookUserId(accessToken: string): Promise<string | null> {

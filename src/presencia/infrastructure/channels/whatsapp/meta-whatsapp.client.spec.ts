@@ -1,0 +1,121 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { ConfigService } from '@nestjs/config';
+import { MetaWhatsAppClient } from './meta-whatsapp.client';
+
+function jsonResponse(status: number, body: unknown): Response {
+    return new Response(JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+    });
+}
+
+describe('MetaWhatsAppClient', () => {
+    let client: MetaWhatsAppClient;
+    const fetchMock = vi.fn();
+
+    beforeEach(() => {
+        vi.stubGlobal('fetch', fetchMock);
+        fetchMock.mockReset();
+        const config = {
+            get: (key: string) =>
+                key === 'META_REDIRECT_URI' ? 'https://app.example/redirect' : undefined,
+        } as unknown as ConfigService;
+        client = new MetaWhatsAppClient(config);
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    describe('exchangeCodeForToken', () => {
+        it('devolve o access_token em caso de sucesso', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(200, { access_token: 'tok_123' }));
+            const token = await client.exchangeCodeForToken('code_x', 'app_id', 'app_secret');
+            expect(token).toBe('tok_123');
+            const url = String(fetchMock.mock.calls[0][0]);
+            expect(url).toContain('/oauth/access_token');
+            expect(url).toContain('code=code_x');
+        });
+
+        it('devolve null em erro HTTP', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(400, { error: { message: 'bad code' } }));
+            const token = await client.exchangeCodeForToken('code_x', 'app_id', 'app_secret');
+            expect(token).toBeNull();
+        });
+    });
+
+    describe('subscribeAppToWaba', () => {
+        it('POST em /{wabaId}/subscribed_apps com appsecret_proof', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(200, { success: true }));
+            const ok = await client.subscribeAppToWaba('waba_1', 'tok', 'secret');
+            expect(ok).toBe(true);
+            const [url, init] = fetchMock.mock.calls[0];
+            expect(String(url)).toContain('/waba_1/subscribed_apps');
+            expect(String((init as RequestInit).body)).toContain('appsecret_proof=');
+        });
+
+        it('devolve false em erro HTTP', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(403, {}));
+            expect(await client.subscribeAppToWaba('waba_1', 'tok', 'secret')).toBe(false);
+        });
+    });
+
+    describe('getPhoneHealth', () => {
+        it('devolve o campo health_status do payload', async () => {
+            fetchMock.mockResolvedValueOnce(
+                jsonResponse(200, {
+                    health_status: { can_send_message: 'BLOCKED', entities: [] },
+                    id: 'phone_1',
+                }),
+            );
+            const health = await client.getPhoneHealth('phone_1', 'tok');
+            expect(health).toEqual({ can_send_message: 'BLOCKED', entities: [] });
+            expect(String(fetchMock.mock.calls[0][0])).toContain('fields=health_status');
+        });
+
+        it('devolve null em erro HTTP ou de rede', async () => {
+            fetchMock.mockRejectedValueOnce(new Error('network down'));
+            expect(await client.getPhoneHealth('phone_1', 'tok')).toBeNull();
+        });
+    });
+
+    describe('getPhoneMetadata', () => {
+        it('devolve display_phone_number e platform_type', async () => {
+            fetchMock.mockResolvedValueOnce(
+                jsonResponse(200, {
+                    display_phone_number: '+55 45 9153-2894',
+                    platform_type: 'NOT_APPLICABLE',
+                    status: 'PENDING',
+                }),
+            );
+            const meta = await client.getPhoneMetadata('phone_1', 'tok');
+            expect(meta?.display_phone_number).toBe('+55 45 9153-2894');
+        });
+    });
+
+    describe('registerPhone', () => {
+        it('POST /{phoneId}/register com messaging_product e pin', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(200, { success: true }));
+            const result = await client.registerPhone('phone_1', '123456', 'tok');
+            expect(result).toEqual({ ok: true });
+            const [url, init] = fetchMock.mock.calls[0];
+            expect(String(url)).toContain('/phone_1/register');
+            const body = JSON.parse(String((init as RequestInit).body));
+            expect(body).toMatchObject({ messaging_product: 'whatsapp', pin: '123456' });
+        });
+
+        it('devolve errorCode e errorMessage da Meta em falha', async () => {
+            fetchMock.mockResolvedValueOnce(
+                jsonResponse(400, {
+                    error: { code: 133005, message: 'Two step verification PIN mismatch' },
+                }),
+            );
+            const result = await client.registerPhone('phone_1', '123456', 'tok');
+            expect(result).toEqual({
+                ok: false,
+                errorCode: 133005,
+                errorMessage: 'Two step verification PIN mismatch',
+            });
+        });
+    });
+});
