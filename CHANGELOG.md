@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.13](https://github.com/useagendaflow/api-presencia/compare/v0.0.12...v0.0.13) (2026-07-07)
+
+### Features
+
+- add EncryptionService (AES-256-GCM) and ENCRYPTION_KEY env ([#74](https://github.com/useagendaflow/api-presencia/issues/74)) ([367ced9](https://github.com/useagendaflow/api-presencia/commit/367ced9f1e2f59859023876e294c01339640376c))
+- add POST /whatsapp/connections/:id/refresh endpoint ([#81](https://github.com/useagendaflow/api-presencia/issues/81)) ([9742d90](https://github.com/useagendaflow/api-presencia/commit/9742d90011afc70d3c8ae4bcae67998b4ab03d56))
+- add WhatsAppActivationService orchestrating register and health ([#78](https://github.com/useagendaflow/api-presencia/issues/78)) ([5134a0f](https://github.com/useagendaflow/api-presencia/commit/5134a0fca0eedeb3d96449ceaed6971509f561f0))
+- add WhatsAppHealthMapper with real health_status fixtures ([#76](https://github.com/useagendaflow/api-presencia/issues/76)) ([8e9cc81](https://github.com/useagendaflow/api-presencia/commit/8e9cc814f4237b88bc28f5c08f8a580a6c1c4781))
+- refresh WhatsApp health on Meta account state webhooks ([#82](https://github.com/useagendaflow/api-presencia/issues/82)) ([fc99e3b](https://github.com/useagendaflow/api-presencia/commit/fc99e3b014f658ec26a1b4b961a25da7f3af46c9))
+- **whatsapp-activation:** adiciona MetaWhatsAppClient, wrapper da Graph API ([#77](https://github.com/useagendaflow/api-presencia/issues/77)) ([8675cc6](https://github.com/useagendaflow/api-presencia/commit/8675cc643d15b63d08189423da1573b5b0d3e23b))
+- **whatsapp-activation:** colunas de health, discriminador provider e métodos de repositório ([#75](https://github.com/useagendaflow/api-presencia/issues/75)) ([c3045e4](https://github.com/useagendaflow/api-presencia/commit/c3045e41b0628a625704dae6e2c80fb4c290239b))
+- wire activation service into WhatsApp connect flows ([#80](https://github.com/useagendaflow/api-presencia/issues/80)) ([d728e8f](https://github.com/useagendaflow/api-presencia/commit/d728e8fc2ecc08539de50d0e48ff45d1eb1ea4c5))
+
+### Bug Fixes
+
+- **chat:** valida janela de 24h e aceita template no envio manual ([#88](https://github.com/useagendaflow/api-presencia/issues/88)) ([c55d25b](https://github.com/useagendaflow/api-presencia/commit/c55d25b069a2950d9df746a8d27a7640fd8e9447))
+- corrige caminho do import de whatsapp-health.types no MetaWhatsAppClient ([#79](https://github.com/useagendaflow/api-presencia/issues/79)) ([3ccc24e](https://github.com/useagendaflow/api-presencia/commit/3ccc24e44ca2f23b492faedb96f634ff644acb3f))
+- **whatsapp-activation:** correções da revisão final de branch ([#83](https://github.com/useagendaflow/api-presencia/issues/83)) ([8356981](https://github.com/useagendaflow/api-presencia/commit/83569819f9603afb6bb8946c4d330b85392309c6))
+
 ### [0.0.12](https://github.com/useagendaflow/api-presencia/compare/v0.0.11...v0.0.12) (2026-07-06)
 
 ### [0.0.11](https://github.com/useagendaflow/api-presencia/compare/v0.0.10...v0.0.11) (2026-07-03)
