@@ -19,6 +19,7 @@ import { TenantContext } from '@/shared/infrastructure/auth/tenant-context.decor
 import { PresenciaService } from '../application/presencia.service';
 import type { IConversationRepository } from '../domain/conversation.repository.interface';
 import type { IMessageRepository } from '../domain/message.repository.interface';
+import type { IWhatsAppConnectionRepository } from '../domain/whatsapp-connection.repository.interface';
 import {
     PostConversationMessageDto,
     PostConversationIdMessageDto,
@@ -29,7 +30,7 @@ import {
     type ToggleAutoReplyResponseDto,
 } from './dto/conversation.dto';
 import { MessageChannel } from '../domain/conversation.types';
-import type { Conversation } from '../domain/conversation.types';
+import type { Conversation, MessageInput } from '../domain/conversation.types';
 import { PresenciaWebSocketGateway, toNewMessagePayload } from './websocket.gateway';
 import { ChannelProviderRegistry } from '../application/channel-provider.registry';
 import { DomainEventEmitterService } from '../application/events/domain-event-emitter.service';
@@ -52,6 +53,8 @@ export class ChatController {
         private readonly channelRegistry: ChannelProviderRegistry,
         private readonly domainEventEmitter: DomainEventEmitterService,
         private readonly prisma: PrismaService,
+        @Inject('IWhatsAppConnectionRepository')
+        private readonly whatsappConnectionRepo: IWhatsAppConnectionRepository,
     ) {}
 
     /** Lists conversations for the tenant with last message preview and autoReply state. */
@@ -82,6 +85,27 @@ export class ChatController {
         return conv;
     }
 
+    /**
+     * Janela de 24h da Cloud API oficial: expira 24h após a última mensagem
+     * recebida de fato pelo webhook (contact.lastInboundAt). Nulo quando a
+     * regra não se aplica (canal não whatsapp ou provedor não oficial).
+     */
+    private async resolveWindowExpiresAt(
+        tenantId: string,
+        conv: Conversation,
+    ): Promise<Date | null> {
+        if (conv.channel !== CHANNEL_WHATSAPP) return null;
+        const connection = await this.whatsappConnectionRepo.findDefaultByTenantId(tenantId);
+        if (!connection || connection.provider !== 'meta_cloud') return null;
+        if (!conv.contactId) return new Date(0);
+        const contact = await this.prisma.contact.findUnique({
+            where: { id: conv.contactId },
+            select: { lastInboundAt: true },
+        });
+        if (!contact?.lastInboundAt) return new Date(0);
+        return new Date(contact.lastInboundAt.getTime() + 24 * 60 * 60 * 1000);
+    }
+
     /** Returns a single conversation by id; 404 if not found or not in tenant. */
     @Get(':id')
     @UseGuards(TenantIsolationGuard)
@@ -90,6 +114,7 @@ export class ChatController {
         @Param('id') id: string,
     ): Promise<ConversationDetailDto> {
         const conv = await this.getConversationOrThrow(ctx.tenantId, id);
+        const windowExpiresAt = await this.resolveWindowExpiresAt(ctx.tenantId, conv);
         return {
             id: conv.id,
             tenantId: conv.tenantId,
@@ -97,6 +122,7 @@ export class ChatController {
             autoReplyEnabled: conv.autoReplyEnabled,
             createdAt: conv.createdAt.toISOString(),
             updatedAt: conv.updatedAt.toISOString(),
+            windowExpiresAt: windowExpiresAt ? windowExpiresAt.toISOString() : null,
         };
     }
 
@@ -223,35 +249,58 @@ export class ChatController {
             const channel = conv.channel;
             const fromProfessional = dto.fromProfessional === true;
             const sender = fromProfessional ? 'professional' : 'client';
-            const userMsg = await this.messageRepo.create(id, {
+            const messageInput: MessageInput = {
                 sender,
                 channel,
                 contentText: dto.contentText,
                 contentImageUrl: dto.contentImageUrl,
                 contentAudioUrl: dto.contentAudioUrl,
-            });
-            if (!fromProfessional) {
-                this.domainEventEmitter.emit({
-                    type: 'MESSAGE_INBOUND',
-                    tenantId: ctx.tenantId,
-                    contactId: conv.contactId ?? undefined,
-                    conversationId: id,
-                    occurredAt: new Date(),
-                    payload: {
-                        contentLength: (dto.contentText ?? '').length,
-                        channel: conv.channel,
-                    },
-                    source: 'APP',
-                });
-            }
-            if (channel === CHANNEL_WHATSAPP) {
+            };
+
+            let userMsg;
+            if (fromProfessional && channel === CHANNEL_WHATSAPP) {
+                const windowExpiresAt = await this.resolveWindowExpiresAt(ctx.tenantId, conv);
+                if (windowExpiresAt !== null && windowExpiresAt < new Date() && !dto.templateName) {
+                    throw new UnprocessableEntityException(
+                        'A janela de 24h desta conversa expirou. Envie um template aprovado para reabrir o atendimento.',
+                    );
+                }
                 const provider = this.channelRegistry.get(CHANNEL_WHATSAPP);
                 if (provider) {
                     await provider.sendMessage({
                         tenantId: ctx.tenantId,
                         clientIdentifier: conv.clientIdentifier,
                         content: dto.contentText,
+                        templateName: dto.templateName,
+                        templateLanguage: dto.templateLanguage,
                     });
+                }
+                userMsg = await this.messageRepo.create(id, messageInput);
+            } else {
+                userMsg = await this.messageRepo.create(id, messageInput);
+                if (!fromProfessional) {
+                    this.domainEventEmitter.emit({
+                        type: 'MESSAGE_INBOUND',
+                        tenantId: ctx.tenantId,
+                        contactId: conv.contactId ?? undefined,
+                        conversationId: id,
+                        occurredAt: new Date(),
+                        payload: {
+                            contentLength: (dto.contentText ?? '').length,
+                            channel: conv.channel,
+                        },
+                        source: 'APP',
+                    });
+                }
+                if (channel === CHANNEL_WHATSAPP) {
+                    const provider = this.channelRegistry.get(CHANNEL_WHATSAPP);
+                    if (provider) {
+                        await provider.sendMessage({
+                            tenantId: ctx.tenantId,
+                            clientIdentifier: conv.clientIdentifier,
+                            content: dto.contentText,
+                        });
+                    }
                 }
             }
             this.wsGateway.emitNewMessage(ctx.tenantId, toNewMessagePayload(id, userMsg));
@@ -303,6 +352,9 @@ export class ChatController {
             }
             return { contentText: responseText };
         } catch (error) {
+            if (error instanceof UnprocessableEntityException) {
+                throw error;
+            }
             this.logger.error(
                 `[MESSAGE_PROCESSING_ERROR]: Failed to process conversation message: ${
                     error instanceof Error ? error.message : String(error)

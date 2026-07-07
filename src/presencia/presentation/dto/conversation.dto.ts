@@ -28,6 +28,14 @@ export class PostConversationIdMessageDto {
     @IsOptional()
     @IsBoolean()
     fromProfessional?: boolean;
+
+    @IsOptional()
+    @IsString()
+    templateName?: string;
+
+    @IsOptional()
+    @IsString()
+    templateLanguage?: string;
 }
 
 export class ConversationListItemDto {
@@ -46,6 +54,8 @@ export class ConversationDetailDto {
     autoReplyEnabled: boolean;
     createdAt: string;
     updatedAt: string;
+    /** ISO da expiração da janela de 24h da Cloud API; null quando a regra não se aplica. */
+    windowExpiresAt: string | null;
 }
 
 export class MessageDto {
