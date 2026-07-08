@@ -149,7 +149,12 @@ export class MetaWhatsAppClient {
             });
             if (res.ok) return { ok: true };
             const json = (await res.json().catch(() => ({}))) as {
-                error?: { code?: number; message?: string };
+                error?: {
+                    code?: number;
+                    message?: string;
+                    error_subcode?: number;
+                    error_user_msg?: string;
+                };
             };
             this.logger.error(
                 `[MetaWhatsAppClient] Falha no register de ${phoneNumberId}: ${res.status} ${JSON.stringify(json)}`,
@@ -158,6 +163,8 @@ export class MetaWhatsAppClient {
                 ok: false,
                 errorCode: json.error?.code ?? null,
                 errorMessage: json.error?.message ?? `HTTP ${res.status}`,
+                errorSubcode: json.error?.error_subcode,
+                errorUserMsg: json.error?.error_user_msg,
             };
         } catch (err) {
             return { ok: false, errorCode: null, errorMessage: String(err) };
