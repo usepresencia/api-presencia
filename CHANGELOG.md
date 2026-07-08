@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.14](https://github.com/useagendaflow/api-presencia/compare/v0.0.13...v0.0.14) (2026-07-08)
+
+### Bug Fixes
+
+- **presencia:** corrige erro ao salvar telefones de escalação ([7e829ea](https://github.com/useagendaflow/api-presencia/commit/7e829ea0778bb7a9979dc90a58403652f53eb566))
+
 ### [0.0.13](https://github.com/useagendaflow/api-presencia/compare/v0.0.12...v0.0.13) (2026-07-07)
 
 ### Features
