@@ -166,6 +166,8 @@ describe('PlatformController.getTenantMembers', () => {
 });
 
 describe('PlatformController.listTenants', () => {
+    afterEach(() => vi.restoreAllMocks());
+
     function buildController(overrides: {
         tenants?: unknown[];
         workspaces?: unknown[];
@@ -360,6 +362,44 @@ describe('PlatformController.listTenants', () => {
         const result = await controller.listTenants();
 
         expect(result[0].owner).toBeNull();
+    });
+
+    it('workspace pendente sem createdAt (doc legado do ProvisionClientUseCase) não derruba a listagem', async () => {
+        vi.mocked(firebaseAuth).mockReturnValue({
+            getUser: vi.fn().mockRejectedValue(new Error('user-not-found')),
+        } as never);
+
+        const { controller } = buildController({
+            tenants: [
+                {
+                    id: 't1',
+                    name: 'Ativo',
+                    slug: null,
+                    isSandbox: false,
+                    createdAt: new Date('2026-04-01T18:09:52.490Z'),
+                    firestoreWorkspaceId: 'ws1',
+                    owner: { firebaseUid: 'uid1', name: 'A', email: 'a@ex.com', phone: null },
+                    entitlement: { isActive: true, plan: 'essential' },
+                },
+            ],
+            workspaces: [
+                {
+                    id: 'ws-sem-createdAt',
+                    ownerId: 'uid-sem-createdAt',
+                    status: 'pending',
+                    planId: 'essential',
+                    onboarding: { businessName: 'Cliente Sem Data' },
+                    // createdAt ausente de propósito: simula doc gravado pelo
+                    // ProvisionClientUseCase (ui-admin), que não escreve createdAt.
+                },
+            ],
+        });
+
+        const result = await controller.listTenants();
+
+        expect(result).toHaveLength(2);
+        const pending = result.find(r => r.id === 'ws-sem-createdAt');
+        expect(pending?.createdAt).toBe(new Date(0).toISOString());
     });
 
     it('Firestore indisponível: degrada para só os tenants do Postgres', async () => {

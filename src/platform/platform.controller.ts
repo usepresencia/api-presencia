@@ -129,13 +129,14 @@ export class PlatformController {
             pending.map(
                 async (w): Promise<TenantListItemDto> => ({
                     id: w.id,
-                    name: w.onboarding?.businessName ?? 'Sem nome',
+                    name: w.onboarding?.businessName ?? 'Sem Nome',
                     slug: null,
                     isSandbox: false,
                     status: 'pending_activation',
                     owner: await this.fetchWorkspaceOwner(w.ownerId),
                     plan: w.planId as PlanCode,
-                    createdAt: w.createdAt,
+                    createdAt:
+                        typeof w.createdAt === 'string' ? w.createdAt : new Date(0).toISOString(),
                     firestoreWorkspaceId: w.id,
                 }),
             ),
