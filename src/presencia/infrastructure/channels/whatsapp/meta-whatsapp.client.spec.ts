@@ -117,5 +117,26 @@ describe('MetaWhatsAppClient', () => {
                 errorMessage: 'Two step verification PIN mismatch',
             });
         });
+
+        it('devolve errorSubcode e errorUserMsg quando a Meta os inclui na resposta', async () => {
+            fetchMock.mockResolvedValueOnce(
+                jsonResponse(400, {
+                    error: {
+                        code: 100,
+                        message: 'Invalid parameter',
+                        error_subcode: 2388001,
+                        error_user_msg: 'Esse número já está registrado em uma conta do WhatsApp.',
+                    },
+                }),
+            );
+            const result = await client.registerPhone('phone_1', '123456', 'tok');
+            expect(result).toEqual({
+                ok: false,
+                errorCode: 100,
+                errorMessage: 'Invalid parameter',
+                errorSubcode: 2388001,
+                errorUserMsg: 'Esse número já está registrado em uma conta do WhatsApp.',
+            });
+        });
     });
 });

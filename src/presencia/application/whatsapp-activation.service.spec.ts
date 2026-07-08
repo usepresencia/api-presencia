@@ -173,6 +173,27 @@ describe('WhatsAppActivationService', () => {
         expect(pinBlocker.message).toContain('PIN');
     });
 
+    it('registerPhone falha com número já registrado em outra conta (subcode 2388001): usa a mensagem da Meta como blocker', async () => {
+        metaClient.getPhoneHealth.mockResolvedValue(blockedExclusiveHealthFixture);
+        metaClient.registerPhone.mockResolvedValue({
+            ok: false,
+            errorCode: 100,
+            errorMessage: 'Invalid parameter',
+            errorSubcode: 2388001,
+            errorUserMsg: 'Esse número já está registrado em uma conta do WhatsApp.',
+        });
+
+        await service.activate(makeConnection(), 'tok_1');
+
+        expect(repo.updateStatus).toHaveBeenCalledWith('conn_1', { status: 'error' });
+        const finalUpdate = repo.updateHealth.mock.calls.at(-1)?.[1];
+        const blocker = finalUpdate.healthBlockers.find(
+            (b: { code: number }) => b.code === 2388001,
+        );
+        expect(blocker.message).toBe('Esse número já está registrado em uma conta do WhatsApp.');
+        expect(blocker.actionUrl).toMatch(/^https:\/\//);
+    });
+
     it('ENCRYPTION_KEY ausente/inválida (encrypt lança): não propaga, marca error com blocker acionável', async () => {
         metaClient.getPhoneHealth.mockResolvedValue(blockedExclusiveHealthFixture);
         encryption.encrypt.mockImplementation(() => {
