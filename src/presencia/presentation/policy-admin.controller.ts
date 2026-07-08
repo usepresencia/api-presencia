@@ -212,17 +212,21 @@ export class PolicyAdminController {
     ): Promise<UpdatePolicyResponseDto> {
         this.logger.debug(`[POLICY_UPDATE_ESCALATION]: Updating for tenant ${tenantId}`);
 
+        // escalationAdminPhones pertence a TenantPresenciaPolicy, não a TenantEscalationPolicy;
+        // precisa ser removido antes de repassar o resto do dto para tenantEscalationPolicy.update().
+        const { escalationAdminPhones, ...escalationDto } = dto;
+
         const policy = await this.policiesService.updateEscalationPolicy(
             tenantId,
-            dto,
+            escalationDto,
             user.userId,
         );
 
         // Atualizar admin phones se fornecido
-        if (dto.escalationAdminPhones) {
+        if (escalationAdminPhones) {
             await this.policiesService.updateEscalationAdminPhones(
                 tenantId,
-                dto.escalationAdminPhones,
+                escalationAdminPhones,
                 user.userId,
             );
         }
