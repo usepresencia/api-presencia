@@ -80,6 +80,41 @@ describe('PlatformController.getUserTenants', () => {
     });
 });
 
+describe('PlatformController.setTenantEntitlement', () => {
+    it('ativa um tenant existente', async () => {
+        const prisma = {
+            entitlement: {
+                findUnique: vi
+                    .fn()
+                    .mockResolvedValue({ tenantId: 't1', isActive: false, plan: 'essential' }),
+                update: vi
+                    .fn()
+                    .mockResolvedValue({ tenantId: 't1', isActive: true, plan: 'essential' }),
+            },
+        };
+        const controller = new PlatformController(prisma as never, {} as never, {} as never);
+
+        const result = await controller.setTenantEntitlement('t1', { isActive: true });
+
+        expect(prisma.entitlement.update).toHaveBeenCalledWith({
+            where: { tenantId: 't1' },
+            data: { isActive: true },
+        });
+        expect(result).toEqual({ id: 't1', isActive: true });
+    });
+
+    it('lança NotFoundException se o tenant não tem entitlement', async () => {
+        const prisma = {
+            entitlement: { findUnique: vi.fn().mockResolvedValue(null) },
+        };
+        const controller = new PlatformController(prisma as never, {} as never, {} as never);
+
+        await expect(
+            controller.setTenantEntitlement('inexistente', { isActive: true }),
+        ).rejects.toThrow(NotFoundException);
+    });
+});
+
 describe('PlatformController.listTenants', () => {
     function buildController(overrides: {
         tenants?: unknown[];

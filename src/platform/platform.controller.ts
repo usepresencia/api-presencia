@@ -7,6 +7,7 @@ import {
     Controller,
     Get,
     Post,
+    Patch,
     Delete,
     Param,
     Body,
@@ -17,7 +18,7 @@ import {
     HttpStatus,
     Logger,
 } from '@nestjs/common';
-import { IsIn, IsNotEmpty, IsString } from 'class-validator';
+import { IsBoolean, IsIn, IsNotEmpty, IsString } from 'class-validator';
 import { PlatformRole, PlanCode } from '@prisma/client';
 import type { UserRecord } from 'firebase-admin/auth';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
@@ -49,6 +50,11 @@ class GrantPlatformRoleDto {
     @IsNotEmpty()
     @IsIn(Object.values(PlatformRole))
     role!: PlatformRole;
+}
+
+class SetTenantEntitlementDto {
+    @IsBoolean()
+    isActive!: boolean;
 }
 
 @Controller('platform')
@@ -166,6 +172,25 @@ export class PlatformController {
             isSandbox: m.tenant.isSandbox,
             joinedAt: m.joinedAt,
         }));
+    }
+
+    @Patch('tenants/:id/entitlement')
+    @UseGuards(PlatformAdminGuard)
+    async setTenantEntitlement(
+        @Param('id') id: string,
+        @Body() body: SetTenantEntitlementDto,
+    ): Promise<{ id: string; isActive: boolean }> {
+        const entitlement = await this.prisma.entitlement.findUnique({ where: { tenantId: id } });
+        if (!entitlement) {
+            throw new NotFoundException(`Tenant ${id} não possui entitlement`);
+        }
+
+        const updated = await this.prisma.entitlement.update({
+            where: { tenantId: id },
+            data: { isActive: body.isActive },
+        });
+
+        return { id: updated.tenantId, isActive: updated.isActive };
     }
 
     /**
