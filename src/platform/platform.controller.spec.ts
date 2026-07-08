@@ -115,6 +115,56 @@ describe('PlatformController.setTenantEntitlement', () => {
     });
 });
 
+describe('PlatformController.getTenantMembers', () => {
+    it('retorna membros ativos, excluindo SUPPORT', async () => {
+        const joinedAt = new Date('2026-02-01T10:00:00Z');
+        const prisma = {
+            tenant: { findUnique: vi.fn().mockResolvedValue({ id: 't1' }) },
+            membership: {
+                findMany: vi.fn().mockResolvedValue([
+                    {
+                        role: 'ADMIN',
+                        joinedAt,
+                        user: {
+                            id: 'u1',
+                            name: 'Ana',
+                            email: 'ana@ex.com',
+                            phone: '+5511999999999',
+                        },
+                    },
+                ]),
+            },
+        };
+        const controller = new PlatformController(prisma as never, {} as never, {} as never);
+
+        const result = await controller.getTenantMembers('t1');
+
+        expect(prisma.membership.findMany).toHaveBeenCalledWith({
+            where: { tenantId: 't1', isActive: true, role: { not: 'SUPPORT' } },
+            include: { user: true },
+        });
+        expect(result).toEqual([
+            {
+                userId: 'u1',
+                name: 'Ana',
+                email: 'ana@ex.com',
+                phone: '+5511999999999',
+                role: 'ADMIN',
+                joinedAt: joinedAt.toISOString(),
+            },
+        ]);
+    });
+
+    it('lança NotFoundException se o tenant não existe', async () => {
+        const prisma = {
+            tenant: { findUnique: vi.fn().mockResolvedValue(null) },
+        };
+        const controller = new PlatformController(prisma as never, {} as never, {} as never);
+
+        await expect(controller.getTenantMembers('inexistente')).rejects.toThrow(NotFoundException);
+    });
+});
+
 describe('PlatformController.listTenants', () => {
     function buildController(overrides: {
         tenants?: unknown[];

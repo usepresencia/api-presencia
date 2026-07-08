@@ -19,7 +19,7 @@ import {
     Logger,
 } from '@nestjs/common';
 import { IsBoolean, IsIn, IsNotEmpty, IsString } from 'class-validator';
-import { PlatformRole, PlanCode } from '@prisma/client';
+import { PlatformRole, PlanCode, MembershipRole } from '@prisma/client';
 import type { UserRecord } from 'firebase-admin/auth';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
 import { PlatformAccessGuard } from '@/shared/infrastructure/auth/platform-access.guard';
@@ -43,6 +43,15 @@ export interface TenantListItemDto {
     plan: PlanCode | null;
     createdAt: string;
     firestoreWorkspaceId: string | null;
+}
+
+export interface TenantMemberDto {
+    userId: string;
+    name: string;
+    email: string;
+    phone: string | null;
+    role: Exclude<MembershipRole, 'SUPPORT'>;
+    joinedAt: string | null;
 }
 
 class GrantPlatformRoleDto {
@@ -191,6 +200,28 @@ export class PlatformController {
         });
 
         return { id: updated.tenantId, isActive: updated.isActive };
+    }
+
+    @Get('tenants/:id/members')
+    async getTenantMembers(@Param('id') id: string): Promise<TenantMemberDto[]> {
+        const tenant = await this.prisma.tenant.findUnique({ where: { id } });
+        if (!tenant) {
+            throw new NotFoundException(`Tenant ${id} não encontrado`);
+        }
+
+        const memberships = await this.prisma.membership.findMany({
+            where: { tenantId: id, isActive: true, role: { not: 'SUPPORT' } },
+            include: { user: true },
+        });
+
+        return memberships.map(m => ({
+            userId: m.user.id,
+            name: m.user.name,
+            email: m.user.email,
+            phone: m.user.phone,
+            role: m.role as Exclude<MembershipRole, 'SUPPORT'>,
+            joinedAt: m.joinedAt ? m.joinedAt.toISOString() : null,
+        }));
     }
 
     /**
