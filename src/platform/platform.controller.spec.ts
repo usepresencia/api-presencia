@@ -1,5 +1,10 @@
-import { NotFoundException } from '@nestjs/common';
+import { Logger, NotFoundException } from '@nestjs/common';
+import { firebaseAuth } from '@/shared/infrastructure/auth/firebase.config';
 import { PlatformController } from './platform.controller';
+
+vi.mock('@/shared/infrastructure/auth/firebase.config', () => ({
+    firebaseAuth: vi.fn(),
+}));
 
 describe('PlatformController.getUserTenants', () => {
     it('retorna memberships ativas no formato ClientTenant', async () => {
@@ -18,7 +23,7 @@ describe('PlatformController.getUserTenants', () => {
                 ]),
             },
         };
-        const controller = new PlatformController(prisma as never, {} as never);
+        const controller = new PlatformController(prisma as never, {} as never, {} as never);
 
         const result = await controller.getUserTenants('fb-1');
 
@@ -57,7 +62,7 @@ describe('PlatformController.getUserTenants', () => {
                 ]),
             },
         };
-        const controller = new PlatformController(prisma as never, {} as never);
+        const controller = new PlatformController(prisma as never, {} as never, {} as never);
 
         const result = await controller.getUserTenants('fb-1');
 
@@ -69,8 +74,354 @@ describe('PlatformController.getUserTenants', () => {
         const prisma = {
             user: { findUnique: vi.fn().mockResolvedValue(null) },
         };
-        const controller = new PlatformController(prisma as never, {} as never);
+        const controller = new PlatformController(prisma as never, {} as never, {} as never);
 
         await expect(controller.getUserTenants('desconhecido')).rejects.toThrow(NotFoundException);
+    });
+});
+
+describe('PlatformController.setTenantEntitlement', () => {
+    it('ativa um tenant existente', async () => {
+        const prisma = {
+            entitlement: {
+                findUnique: vi
+                    .fn()
+                    .mockResolvedValue({ tenantId: 't1', isActive: false, plan: 'essential' }),
+                update: vi
+                    .fn()
+                    .mockResolvedValue({ tenantId: 't1', isActive: true, plan: 'essential' }),
+            },
+        };
+        const controller = new PlatformController(prisma as never, {} as never, {} as never);
+
+        const result = await controller.setTenantEntitlement('t1', { isActive: true });
+
+        expect(prisma.entitlement.update).toHaveBeenCalledWith({
+            where: { tenantId: 't1' },
+            data: { isActive: true },
+        });
+        expect(result).toEqual({ id: 't1', isActive: true });
+    });
+
+    it('lança NotFoundException se o tenant não tem entitlement', async () => {
+        const prisma = {
+            entitlement: { findUnique: vi.fn().mockResolvedValue(null) },
+        };
+        const controller = new PlatformController(prisma as never, {} as never, {} as never);
+
+        await expect(
+            controller.setTenantEntitlement('inexistente', { isActive: true }),
+        ).rejects.toThrow(NotFoundException);
+    });
+});
+
+describe('PlatformController.getTenantMembers', () => {
+    it('retorna membros ativos, excluindo SUPPORT', async () => {
+        const joinedAt = new Date('2026-02-01T10:00:00Z');
+        const prisma = {
+            tenant: { findUnique: vi.fn().mockResolvedValue({ id: 't1' }) },
+            membership: {
+                findMany: vi.fn().mockResolvedValue([
+                    {
+                        role: 'ADMIN',
+                        joinedAt,
+                        user: {
+                            id: 'u1',
+                            name: 'Ana',
+                            email: 'ana@ex.com',
+                            phone: '+5511999999999',
+                        },
+                    },
+                ]),
+            },
+        };
+        const controller = new PlatformController(prisma as never, {} as never, {} as never);
+
+        const result = await controller.getTenantMembers('t1');
+
+        expect(prisma.membership.findMany).toHaveBeenCalledWith({
+            where: { tenantId: 't1', isActive: true, role: { not: 'SUPPORT' } },
+            include: { user: true },
+        });
+        expect(result).toEqual([
+            {
+                userId: 'u1',
+                name: 'Ana',
+                email: 'ana@ex.com',
+                phone: '+5511999999999',
+                role: 'ADMIN',
+                joinedAt: joinedAt.toISOString(),
+            },
+        ]);
+    });
+
+    it('lança NotFoundException se o tenant não existe', async () => {
+        const prisma = {
+            tenant: { findUnique: vi.fn().mockResolvedValue(null) },
+        };
+        const controller = new PlatformController(prisma as never, {} as never, {} as never);
+
+        await expect(controller.getTenantMembers('inexistente')).rejects.toThrow(NotFoundException);
+    });
+});
+
+describe('PlatformController.listTenants', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    function buildController(overrides: {
+        tenants?: unknown[];
+        workspaces?: unknown[];
+        firestoreThrows?: boolean;
+    }) {
+        const prisma = {
+            tenant: {
+                findMany: vi.fn().mockResolvedValue(overrides.tenants ?? []),
+            },
+        };
+        const firestore = {
+            listWorkspaces: overrides.firestoreThrows
+                ? vi.fn().mockRejectedValue(new Error('firestore down'))
+                : vi.fn().mockResolvedValue(overrides.workspaces ?? []),
+        };
+        const controller = new PlatformController(prisma as never, {} as never, firestore as never);
+        // Silence expected error logs during the "Firestore indisponível" test.
+        vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+        return { controller, prisma, firestore };
+    }
+
+    it('mapeia tenant ativo (entitlement.isActive true)', async () => {
+        const { controller } = buildController({
+            tenants: [
+                {
+                    id: 't1',
+                    name: 'Comercio Teste',
+                    slug: null,
+                    isSandbox: false,
+                    createdAt: new Date('2026-04-01T18:09:52.490Z'),
+                    firestoreWorkspaceId: 'ws1',
+                    owner: {
+                        firebaseUid: 'uid1',
+                        name: 'Fulano',
+                        email: 'fulano@ex.com',
+                        phone: '+5511999999999',
+                    },
+                    entitlement: { isActive: true, plan: 'essential' },
+                },
+            ],
+        });
+
+        const result = await controller.listTenants();
+
+        expect(result).toEqual([
+            {
+                id: 't1',
+                name: 'Comercio Teste',
+                slug: null,
+                isSandbox: false,
+                status: 'active',
+                owner: {
+                    firebaseUid: 'uid1',
+                    name: 'Fulano',
+                    email: 'fulano@ex.com',
+                    phone: '+5511999999999',
+                },
+                plan: 'essential',
+                createdAt: '2026-04-01T18:09:52.490Z',
+                firestoreWorkspaceId: 'ws1',
+            },
+        ]);
+    });
+
+    it('mapeia tenant inativo (entitlement.isActive false)', async () => {
+        const { controller } = buildController({
+            tenants: [
+                {
+                    id: 't2',
+                    name: 'Sandbox',
+                    slug: 'sandbox',
+                    isSandbox: true,
+                    createdAt: new Date('2026-06-16T03:42:39.901Z'),
+                    firestoreWorkspaceId: null,
+                    owner: {
+                        firebaseUid: 'uid2',
+                        name: 'Interno',
+                        email: 'interno@presencia.com.br',
+                        phone: null,
+                    },
+                    entitlement: { isActive: false, plan: 'pro' },
+                },
+            ],
+        });
+
+        const result = await controller.listTenants();
+
+        expect(result[0].status).toBe('inactive');
+    });
+
+    it('tenant sem entitlement vira inactive com plan null', async () => {
+        const { controller } = buildController({
+            tenants: [
+                {
+                    id: 't3',
+                    name: 'Sem Entitlement',
+                    slug: null,
+                    isSandbox: false,
+                    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+                    firestoreWorkspaceId: null,
+                    owner: { firebaseUid: 'uid3', name: 'X', email: 'x@ex.com', phone: null },
+                    entitlement: null,
+                },
+            ],
+        });
+
+        const result = await controller.listTenants();
+
+        expect(result[0].status).toBe('inactive');
+        expect(result[0].plan).toBeNull();
+    });
+
+    it('inclui workspace pendente (sem Tenant.firestoreWorkspaceId correspondente)', async () => {
+        vi.mocked(firebaseAuth).mockReturnValue({
+            getUser: vi.fn().mockResolvedValue({
+                uid: 'uid-pending',
+                displayName: 'Cliente Pendente',
+                email: 'pendente@ex.com',
+                phoneNumber: '+5511988887777',
+            }),
+        } as never);
+
+        const { controller } = buildController({
+            tenants: [
+                {
+                    id: 't1',
+                    name: 'Ativo',
+                    slug: null,
+                    isSandbox: false,
+                    createdAt: new Date('2026-04-01T18:09:52.490Z'),
+                    firestoreWorkspaceId: 'ws-active',
+                    owner: { firebaseUid: 'uid1', name: 'A', email: 'a@ex.com', phone: null },
+                    entitlement: { isActive: true, plan: 'essential' },
+                },
+            ],
+            workspaces: [
+                {
+                    id: 'ws-active',
+                    ownerId: 'uid1',
+                    planId: 'essential',
+                    createdAt: '2026-04-01T18:09:52.490Z',
+                },
+                {
+                    id: 'ws-pending',
+                    ownerId: 'uid-pending',
+                    planId: 'essential',
+                    createdAt: '2026-03-31T21:47:55.847Z',
+                    onboarding: { businessName: 'Melhor Programador BR' },
+                },
+            ],
+        });
+
+        const result = await controller.listTenants();
+
+        expect(result).toHaveLength(2);
+        const pending = result.find(r => r.id === 'ws-pending');
+        expect(pending).toEqual({
+            id: 'ws-pending',
+            name: 'Melhor Programador BR',
+            slug: null,
+            isSandbox: false,
+            status: 'pending_activation',
+            owner: {
+                firebaseUid: 'uid-pending',
+                name: 'Cliente Pendente',
+                email: 'pendente@ex.com',
+                phone: '+5511988887777',
+            },
+            plan: 'essential',
+            createdAt: '2026-03-31T21:47:55.847Z',
+            firestoreWorkspaceId: 'ws-pending',
+        });
+    });
+
+    it('owner ausente no Firebase Auth: workspace pendente vem com owner null', async () => {
+        vi.mocked(firebaseAuth).mockReturnValue({
+            getUser: vi.fn().mockRejectedValue(new Error('user-not-found')),
+        } as never);
+
+        const { controller } = buildController({
+            tenants: [],
+            workspaces: [
+                {
+                    id: 'ws-orfao',
+                    ownerId: 'uid-removido',
+                    planId: 'essential',
+                    createdAt: '2026-01-01T00:00:00.000Z',
+                },
+            ],
+        });
+
+        const result = await controller.listTenants();
+
+        expect(result[0].owner).toBeNull();
+    });
+
+    it('workspace pendente sem createdAt (doc legado do ProvisionClientUseCase) não derruba a listagem', async () => {
+        vi.mocked(firebaseAuth).mockReturnValue({
+            getUser: vi.fn().mockRejectedValue(new Error('user-not-found')),
+        } as never);
+
+        const { controller } = buildController({
+            tenants: [
+                {
+                    id: 't1',
+                    name: 'Ativo',
+                    slug: null,
+                    isSandbox: false,
+                    createdAt: new Date('2026-04-01T18:09:52.490Z'),
+                    firestoreWorkspaceId: 'ws1',
+                    owner: { firebaseUid: 'uid1', name: 'A', email: 'a@ex.com', phone: null },
+                    entitlement: { isActive: true, plan: 'essential' },
+                },
+            ],
+            workspaces: [
+                {
+                    id: 'ws-sem-createdAt',
+                    ownerId: 'uid-sem-createdAt',
+                    status: 'pending',
+                    planId: 'essential',
+                    onboarding: { businessName: 'Cliente Sem Data' },
+                    // createdAt ausente de propósito: simula doc gravado pelo
+                    // ProvisionClientUseCase (ui-admin), que não escreve createdAt.
+                },
+            ],
+        });
+
+        const result = await controller.listTenants();
+
+        expect(result).toHaveLength(2);
+        const pending = result.find(r => r.id === 'ws-sem-createdAt');
+        expect(pending?.createdAt).toBe(new Date(0).toISOString());
+    });
+
+    it('Firestore indisponível: degrada para só os tenants do Postgres', async () => {
+        const { controller } = buildController({
+            tenants: [
+                {
+                    id: 't1',
+                    name: 'Ativo',
+                    slug: null,
+                    isSandbox: false,
+                    createdAt: new Date('2026-04-01T18:09:52.490Z'),
+                    firestoreWorkspaceId: 'ws1',
+                    owner: { firebaseUid: 'uid1', name: 'A', email: 'a@ex.com', phone: null },
+                    entitlement: { isActive: true, plan: 'essential' },
+                },
+            ],
+            firestoreThrows: true,
+        });
+
+        const result = await controller.listTenants();
+
+        expect(result).toHaveLength(1);
+        expect(result[0].id).toBe('t1');
     });
 });

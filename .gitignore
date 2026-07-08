@@ -67,3 +67,6 @@ scripts/
 /.claude
 # Local Prisma test DB artifact
 prisma/test.db
+
+# Git worktrees (subagent-driven-development scratch workspaces)
+/.worktrees
