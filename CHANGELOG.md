@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.15](https://github.com/useagendaflow/api-presencia/compare/v0.0.14...v0.0.15) (2026-07-09)
+
+### Features
+
+- **platform:** adiciona FirestoreService.listWorkspaces ([57709d8](https://github.com/useagendaflow/api-presencia/commit/57709d8a56682176d564a2a4d6051246a39491d8))
+- **platform:** endpoint GET /platform/tenants agrega Postgres + Firestore pendente ([e7b7345](https://github.com/useagendaflow/api-presencia/commit/e7b7345fa697ef2028e40bca2088619400b74ca7))
+- **platform:** endpoint GET /platform/tenants/:id/members ([6c9e41a](https://github.com/useagendaflow/api-presencia/commit/6c9e41aeb0941a911497c61fc32343e6efe92757))
+- **platform:** endpoint PATCH /platform/tenants/:id/entitlement ([df4bd23](https://github.com/useagendaflow/api-presencia/commit/df4bd235d6229af1d49af01b797cd17c04b57375))
+
+### Bug Fixes
+
+- **platform:** guard against missing createdAt in pending workspaces ([936977b](https://github.com/useagendaflow/api-presencia/commit/936977b1cdb126cff5596601ea46428948125ae4))
+- **whatsapp-activation:** trata subcode 2388001 (número já registrado em outra conta) ([5aa3bff](https://github.com/useagendaflow/api-presencia/commit/5aa3bff986a92d6a02429c1c80670621bd544dc4)), closes [#73](https://github.com/useagendaflow/api-presencia/issues/73) [#73](https://github.com/useagendaflow/api-presencia/issues/73)
+
 ### [0.0.14](https://github.com/useagendaflow/api-presencia/compare/v0.0.13...v0.0.14) (2026-07-08)
 
 ### Bug Fixes
