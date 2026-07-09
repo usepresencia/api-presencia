@@ -7,6 +7,7 @@ import {
     Controller,
     Get,
     Post,
+    Patch,
     Delete,
     Param,
     Body,
@@ -15,9 +16,10 @@ import {
     NotFoundException,
     HttpCode,
     HttpStatus,
+    Logger,
 } from '@nestjs/common';
-import { IsIn, IsNotEmpty, IsString } from 'class-validator';
-import { PlatformRole } from '@prisma/client';
+import { IsBoolean, IsIn, IsNotEmpty, IsString } from 'class-validator';
+import { PlatformRole, PlanCode, MembershipRole } from '@prisma/client';
 import type { UserRecord } from 'firebase-admin/auth';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
 import { PlatformAccessGuard } from '@/shared/infrastructure/auth/platform-access.guard';
@@ -26,13 +28,30 @@ import { CurrentUser } from '@/shared/infrastructure/auth/current-user.decorator
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { firebaseAuth } from '@/shared/infrastructure/auth/firebase.config';
 import { MembershipsService } from '@/shared/application/tenants/memberships.service';
+import {
+    FirestoreService,
+    type FirestoreWorkspace,
+} from '@/shared/infrastructure/firestore/firestore.service';
 
 export interface TenantListItemDto {
     id: string;
     name: string;
     slug: string | null;
-    isActive: boolean;
     isSandbox: boolean;
+    status: 'active' | 'inactive' | 'pending_activation';
+    owner: { firebaseUid: string; name: string; email: string; phone: string | null } | null;
+    plan: PlanCode | null;
+    createdAt: string;
+    firestoreWorkspaceId: string | null;
+}
+
+export interface TenantMemberDto {
+    userId: string;
+    name: string;
+    email: string;
+    phone: string | null;
+    role: Exclude<MembershipRole, 'SUPPORT'>;
+    joinedAt: string | null;
 }
 
 class GrantPlatformRoleDto {
@@ -42,27 +61,100 @@ class GrantPlatformRoleDto {
     role!: PlatformRole;
 }
 
+class SetTenantEntitlementDto {
+    @IsBoolean()
+    isActive!: boolean;
+}
+
 @Controller('platform')
 @UseGuards(FirebaseAuthGuard, PlatformAccessGuard)
 export class PlatformController {
+    private readonly logger = new Logger(PlatformController.name);
+
     constructor(
         private readonly prisma: PrismaService,
         private readonly memberships: MembershipsService,
+        private readonly firestore: FirestoreService,
     ) {}
 
     @Get('tenants')
     async listTenants(): Promise<TenantListItemDto[]> {
         const tenants = await this.prisma.tenant.findMany({
-            orderBy: { name: 'asc' },
-            select: { id: true, name: true, slug: true, isSandbox: true },
+            orderBy: { createdAt: 'desc' },
+            include: { owner: true, entitlement: true },
         });
-        return tenants.map(t => ({
+
+        const activeItems: TenantListItemDto[] = tenants.map(t => ({
             id: t.id,
             name: t.name || (t.isSandbox ? 'Sandbox' : 'Sem Nome'),
             slug: t.slug || (t.isSandbox ? 'sandbox' : null),
-            isActive: true,
             isSandbox: t.isSandbox,
+            status: t.entitlement ? (t.entitlement.isActive ? 'active' : 'inactive') : 'inactive',
+            owner: {
+                firebaseUid: t.owner.firebaseUid,
+                name: t.owner.name,
+                email: t.owner.email,
+                phone: t.owner.phone,
+            },
+            plan: t.entitlement?.plan ?? null,
+            createdAt: t.createdAt.toISOString(),
+            firestoreWorkspaceId: t.firestoreWorkspaceId,
         }));
+
+        const knownWorkspaceIds = new Set(
+            tenants.map(t => t.firestoreWorkspaceId).filter((id): id is string => id !== null),
+        );
+
+        const pendingItems = await this.listPendingWorkspaces(knownWorkspaceIds);
+
+        return [...activeItems, ...pendingItems].sort((a, b) =>
+            b.createdAt.localeCompare(a.createdAt),
+        );
+    }
+
+    private async listPendingWorkspaces(
+        knownWorkspaceIds: Set<string>,
+    ): Promise<TenantListItemDto[]> {
+        let workspaces: Array<{ id: string } & FirestoreWorkspace>;
+        try {
+            workspaces = await this.firestore.listWorkspaces();
+        } catch (err) {
+            this.logger.error(`Falha ao listar workspaces do Firestore: ${String(err)}`);
+            return [];
+        }
+
+        const pending = workspaces.filter(w => !knownWorkspaceIds.has(w.id));
+
+        return Promise.all(
+            pending.map(
+                async (w): Promise<TenantListItemDto> => ({
+                    id: w.id,
+                    name: w.onboarding?.businessName ?? 'Sem Nome',
+                    slug: null,
+                    isSandbox: false,
+                    status: 'pending_activation',
+                    owner: await this.fetchWorkspaceOwner(w.ownerId),
+                    plan: w.planId as PlanCode,
+                    createdAt:
+                        typeof w.createdAt === 'string' ? w.createdAt : new Date(0).toISOString(),
+                    firestoreWorkspaceId: w.id,
+                }),
+            ),
+        );
+    }
+
+    private async fetchWorkspaceOwner(uid: string): Promise<TenantListItemDto['owner']> {
+        try {
+            const user = await firebaseAuth().getUser(uid);
+            return {
+                firebaseUid: uid,
+                name: user.displayName ?? user.email ?? uid,
+                email: user.email ?? '',
+                phone: user.phoneNumber ?? null,
+            };
+        } catch {
+            return null;
+        }
     }
 
     /**
@@ -89,6 +181,47 @@ export class PlatformController {
             isActive: m.isActive,
             isSandbox: m.tenant.isSandbox,
             joinedAt: m.joinedAt,
+        }));
+    }
+
+    @Patch('tenants/:id/entitlement')
+    @UseGuards(PlatformAdminGuard)
+    async setTenantEntitlement(
+        @Param('id') id: string,
+        @Body() body: SetTenantEntitlementDto,
+    ): Promise<{ id: string; isActive: boolean }> {
+        const entitlement = await this.prisma.entitlement.findUnique({ where: { tenantId: id } });
+        if (!entitlement) {
+            throw new NotFoundException(`Tenant ${id} não possui entitlement`);
+        }
+
+        const updated = await this.prisma.entitlement.update({
+            where: { tenantId: id },
+            data: { isActive: body.isActive },
+        });
+
+        return { id: updated.tenantId, isActive: updated.isActive };
+    }
+
+    @Get('tenants/:id/members')
+    async getTenantMembers(@Param('id') id: string): Promise<TenantMemberDto[]> {
+        const tenant = await this.prisma.tenant.findUnique({ where: { id } });
+        if (!tenant) {
+            throw new NotFoundException(`Tenant ${id} não encontrado`);
+        }
+
+        const memberships = await this.prisma.membership.findMany({
+            where: { tenantId: id, isActive: true, role: { not: 'SUPPORT' } },
+            include: { user: true },
+        });
+
+        return memberships.map(m => ({
+            userId: m.user.id,
+            name: m.user.name,
+            email: m.user.email,
+            phone: m.user.phone,
+            role: m.role as Exclude<MembershipRole, 'SUPPORT'>,
+            joinedAt: m.joinedAt ? m.joinedAt.toISOString() : null,
         }));
     }
 

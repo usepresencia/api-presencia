@@ -55,4 +55,12 @@ export interface RawPhoneMetadata {
 
 export type RegisterResult =
     | { ok: true }
-    | { ok: false; errorCode: number | null; errorMessage: string };
+    | {
+          ok: false;
+          errorCode: number | null;
+          errorMessage: string;
+          /** error_subcode da Meta, quando presente (discrimina falhas dentro do mesmo code). */
+          errorSubcode?: number;
+          /** error_user_msg da Meta: mensagem já localizada e acionável, quando presente. */
+          errorUserMsg?: string;
+      };

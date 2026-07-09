@@ -7,10 +7,13 @@ import { EncryptionService } from '@/shared/infrastructure/crypto/encryption.ser
 import { mapWhatsAppHealth } from './whatsapp-health.mapper';
 import type { IWhatsAppConnectionRepository } from '../domain/whatsapp-connection.repository.interface';
 import type { WhatsAppConnectionEntity } from '../domain/whatsapp-connection.types';
-import type { WhatsAppBlocker } from '../domain/whatsapp-health.types';
+import type { RegisterResult, WhatsAppBlocker } from '../domain/whatsapp-health.types';
 
 /** Meta: PIN de duas etapas divergente do já configurado no número. */
 const ERROR_CODE_PIN_MISMATCH = 133005;
+
+/** Meta: número já registrado em outra conta do WhatsApp (app ou outro WABA). */
+const ERROR_SUBCODE_NUMBER_REGISTERED_ELSEWHERE = 2388001;
 
 const PIN_ACTION_URL = 'https://business.facebook.com/wa/manage/phone-numbers/';
 
@@ -89,9 +92,7 @@ export class WhatsAppActivationService {
                 } else {
                     // Sem retry: repetir register com PIN divergente pode bloquear o número na Meta.
                     registerFailed = true;
-                    extraBlockers.push(
-                        this.buildRegisterBlocker(result.errorCode, result.errorMessage),
-                    );
+                    extraBlockers.push(this.buildRegisterBlocker(result));
                 }
             } catch (err) {
                 // Falha ao preparar o PIN (ex.: ENCRYPTION_KEY ausente/inválida) não pode
@@ -180,8 +181,8 @@ export class WhatsAppActivationService {
         return connection.accessToken || this.config.get<string>('META_SYSTEM_USER_TOKEN') || null;
     }
 
-    private buildRegisterBlocker(errorCode: number | null, errorMessage: string): WhatsAppBlocker {
-        if (errorCode === ERROR_CODE_PIN_MISMATCH) {
+    private buildRegisterBlocker(result: Extract<RegisterResult, { ok: false }>): WhatsAppBlocker {
+        if (result.errorCode === ERROR_CODE_PIN_MISMATCH) {
             return {
                 code: ERROR_CODE_PIN_MISMATCH,
                 entity: 'PHONE_NUMBER',
@@ -191,10 +192,22 @@ export class WhatsAppActivationService {
                 actionUrl: PIN_ACTION_URL,
             };
         }
+        if (result.errorSubcode === ERROR_SUBCODE_NUMBER_REGISTERED_ELSEWHERE) {
+            return {
+                code: ERROR_SUBCODE_NUMBER_REGISTERED_ELSEWHERE,
+                entity: 'PHONE_NUMBER',
+                message:
+                    result.errorUserMsg ??
+                    'Este número já está registrado em outra conta do WhatsApp.',
+                solution:
+                    'Desconecte o número da conta do WhatsApp existente no WhatsApp Business Manager e reconecte no Presencia.',
+                actionUrl: PIN_ACTION_URL,
+            };
+        }
         return {
-            code: errorCode ?? 0,
+            code: result.errorCode ?? 0,
             entity: 'PHONE_NUMBER',
-            message: `Falha ao registrar o número na Cloud API: ${errorMessage}`,
+            message: `Falha ao registrar o número na Cloud API: ${result.errorMessage}`,
             solution: 'Verifique o número no WhatsApp Business Manager e reconecte.',
             actionUrl: PIN_ACTION_URL,
         };

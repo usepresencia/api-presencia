@@ -25,6 +25,8 @@ export interface FirestoreWorkspace {
     ownerId: string;
     status: string;
     planId: 'essential' | 'pro' | 'studio';
+    createdAt: string;
+    sourcePaymentId?: string;
     onboarding?: {
         businessName?: string;
         niche?: string;
@@ -55,5 +57,13 @@ export class FirestoreService {
         const doc = await this.db.collection('workspaces').doc(workspaceId).get();
         if (!doc.exists) return null;
         return doc.data() as FirestoreWorkspace;
+    }
+
+    /**
+     * Lista todos os documentos de `workspaces` no Firestore.
+     */
+    async listWorkspaces(): Promise<Array<{ id: string } & FirestoreWorkspace>> {
+        const snap = await this.db.collection('workspaces').get();
+        return snap.docs.map(d => ({ id: d.id, ...(d.data() as FirestoreWorkspace) }));
     }
 }
