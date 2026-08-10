@@ -328,12 +328,15 @@ Use o nome naturalmente na conversa (sem repetir a cada mensagem).`;
         const askNameGuidance = isMidTask
             ? `O cliente já fez um pedido concreto antes de você saber o nome dele. Atenda o pedido primeiro (confirme o que ele quer, avance a pergunta necessária pro agendamento) e só junto dessa mesma resposta pergunte o nome de forma natural, sem soar como um formulário. Não abra a resposta só com a pergunta do nome.`
             : `Pergunte como pode chamá-lo de forma natural na saudação ("Como posso te chamar?") e salve usando update_contact_name() quando o cliente responder.`;
+        const oneQuestionRule = isMidTask
+            ? `REGRA: A pergunta do nome pode vir junto com a próxima pergunta necessária do agendamento nessa mesma resposta, mas nunca acumule com "como posso ajudar" nem com uma segunda pergunta não relacionada ao agendamento.`
+            : `REGRA: Faça apenas uma pergunta por vez. Se precisa do nome, pergunte só o nome, sem acumular com "como posso ajudar".`;
 
         return `# CONTEXTO DO CLIENTE
 
 Nome do cliente não confirmado. ${askNameGuidance}
 Se o cliente responder o nome junto com um pedido (ex: "Carla, quero agendar um corte"), extraia o primeiro nome, salve via update_contact_name(), e trate o restante da mensagem normalmente no mesmo turno.
-REGRA: Faça apenas uma pergunta por vez. Se precisa do nome, pergunte só o nome, sem acumular com "como posso ajudar".
+${oneQuestionRule}
 REGRA: Nunca mencione erros de sistema ao cliente. Se update_contact_name() falhar, continue a conversa normalmente usando o nome que o cliente informou.`;
     }
 

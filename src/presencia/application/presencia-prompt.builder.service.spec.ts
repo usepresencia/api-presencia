@@ -367,7 +367,9 @@ describe('PresenciaPromptBuilderService — client context', () => {
         const prompt = buildPrompt({ clientName: null });
         expect(prompt).toContain('não confirmado');
         expect(prompt).toContain('update_contact_name()');
-        expect(prompt).toContain('uma pergunta por vez');
+        // MINIMAL_INPUT usa intent: 'booking' (mid-task): a regra de "uma pergunta
+        // por vez" vira a variante que permite acumular com a pergunta do agendamento.
+        expect(prompt).toContain('nunca acumule com "como posso ajudar"');
     });
 
     it('handles name + request in same turn instruction', () => {
