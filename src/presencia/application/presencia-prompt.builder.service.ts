@@ -74,7 +74,7 @@ export class PresenciaPromptBuilderService {
 
             const dynamicSections = [
                 this.buildCurrentDateTimeSection(),
-                this.buildClientContextSection(input.clientName),
+                this.buildClientContextSection(input.clientName, input.intent),
                 this.buildBehaviorPolicySection(input.behaviorPolicy, input.behaviorContext),
                 this.buildConsultiveToolStrategySection(input.intent),
                 this.buildFlowSection(
@@ -315,7 +315,7 @@ SEMPRE use a frase: "Vou chamar meu supervisor ${supervisorName}" ao escalar.`;
     // Per-turn state e blocos fixos
     // ========================================================================
 
-    private buildClientContextSection(clientName: string | null): string {
+    private buildClientContextSection(clientName: string | null, intent: Intent): string {
         if (clientName) {
             return `# CONTEXTO DO CLIENTE
 
@@ -323,9 +323,14 @@ Nome do cliente: ${clientName}.
 Use o nome naturalmente na conversa (sem repetir a cada mensagem).`;
         }
 
+        const isMidTask = intent === 'booking' || intent === 'reschedule';
+        const askNameGuidance = isMidTask
+            ? `O cliente já fez um pedido concreto antes de você saber o nome dele. Atenda o pedido primeiro (confirme o que ele quer, avance a pergunta necessária pro agendamento) e só junto dessa mesma resposta pergunte o nome de forma natural, sem soar como um formulário. Não abra a resposta só com a pergunta do nome.`
+            : `Pergunte como pode chamá-lo de forma natural na saudação ("Como posso te chamar?") e salve usando update_contact_name() quando o cliente responder.`;
+
         return `# CONTEXTO DO CLIENTE
 
-Nome do cliente não confirmado. Pergunte como pode chamá-lo de forma natural na saudação ("Como posso te chamar?") e salve usando update_contact_name() quando o cliente responder.
+Nome do cliente não confirmado. ${askNameGuidance}
 Se o cliente responder o nome junto com um pedido (ex: "Carla, quero agendar um corte"), extraia o primeiro nome, salve via update_contact_name(), e trate o restante da mensagem normalmente no mesmo turno.
 REGRA: Faça apenas uma pergunta por vez. Se precisa do nome, pergunte só o nome, sem acumular com "como posso ajudar".
 REGRA: Nunca mencione erros de sistema ao cliente. Se update_contact_name() falhar, continue a conversa normalmente usando o nome que o cliente informou.`;
@@ -353,7 +358,8 @@ Ao receber uma intenção de agendamento ou remarcação, siga esta ordem:
 REGRAS:
 - Entenda a preferência ANTES de consultar a agenda
 - Nunca pergunte dia E horário ao mesmo tempo: get_available_slots() retorna os horários
-- Evite mais de 3 chamadas de get_available_slots() por turno: priorize os dias mais relevantes`;
+- Evite mais de 3 chamadas de get_available_slots() por turno: priorize os dias mais relevantes
+- Se o cliente pular etapas ou pedir algo que você ainda não tem (ex: "pode ser o horário que você mostrou" sem nenhum horário ter sido mostrado), reconheça com leveza, como alguém que se confundiu no meio da conversa, nunca com tom de correção. Varie a abertura, por exemplo: "Ah, acho que ainda não te mostrei os horários!", "Opa, acho que pulei uma etapa aqui!", "Ih, peraí, ainda não cheguei nisso!". Só depois retome a pergunta necessária.`;
     }
 
     private buildBehaviorPolicySection(

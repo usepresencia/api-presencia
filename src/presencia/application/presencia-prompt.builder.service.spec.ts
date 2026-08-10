@@ -369,4 +369,27 @@ describe('PresenciaPromptBuilderService — client context', () => {
         expect(prompt).toContain('Nunca mencione erros de sistema');
         expect(prompt).toContain('continue a conversa normalmente');
     });
+
+    it('acknowledges the request first when intent is booking and name is unknown', () => {
+        const prompt = buildPrompt({ clientName: null, intent: 'booking' });
+        expect(prompt).toContain('Atenda o pedido primeiro');
+        expect(prompt).not.toContain('Pergunte como pode chamá-lo de forma natural na saudação');
+    });
+
+    it('asks for name upfront during greeting when name is unknown', () => {
+        const prompt = buildPrompt({ clientName: null, intent: 'greeting' });
+        expect(prompt).toContain('Pergunte como pode chamá-lo de forma natural na saudação');
+        expect(prompt).not.toContain('Atenda o pedido primeiro');
+    });
+});
+
+// ── Context recovery tone ────────────────────────────────────────────────────
+
+describe('PresenciaPromptBuilderService — context recovery tone', () => {
+    it('instructs varied, light acknowledgment when client skips context', () => {
+        const prompt = buildPrompt({ intent: 'booking' });
+        expect(prompt).toContain('reconheça com leveza');
+        expect(prompt).toContain('nunca com tom de correção');
+        expect(prompt).not.toContain('Opa, espera aí');
+    });
 });
