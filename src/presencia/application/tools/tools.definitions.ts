@@ -4,7 +4,7 @@ export const PRESENCIA_TOOL_DEFINITIONS: ToolDefinition[] = [
     {
         name: 'list_services',
         description:
-            'List all active services offered by the tenant. Returns name, id, duration, price, description, and professionalProfileId — use that professionalProfileId for get_available_slots and get_professional_profile, it is the only tool that exposes it.',
+            'List all active services offered by the tenant. Returns name, id, duration, price, description, and professionalProfileId. Use that professionalProfileId for get_available_slots and get_professional_profile: this is the only tool that exposes it.',
         parameters: {
             type: 'object',
             properties: {
