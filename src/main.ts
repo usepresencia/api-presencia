@@ -37,6 +37,7 @@ async function bootstrap() {
         exclude: [
             { path: 'oauth/google/calendar/callback', method: RequestMethod.GET },
             { path: 'webhook/google/calendar', method: RequestMethod.POST },
+            { path: 'webhook/whatsapp', method: RequestMethod.ALL },
         ],
     });
     app.useGlobalFilters(new GlobalExceptionFilter());
