@@ -90,6 +90,20 @@ export const IDENTITY_CHALLENGE_PATTERNS_TEST: RegExp[] = [
     /\bhumano\s+de\s+verdade\b/i,
     /(?<![a-zA-ZÀ-ÿ])[eé]\s+(?:um\s+)?humano\b/i,
     /\bare\s+you\s+(?:a\s+)?(?:robot|bot|human|ai)\b/i,
+    // "é/eh/seria uma IA": ancorado à construção de desafio de identidade e com
+    // "IA" case-sensitive (maiúsculo) para nunca casar com "ia" verbo comum
+    // (pretérito imperfeito de "ir", ex.: "eu ia sair"). O lookbehind troca o
+    // \b da borda acentuada (mesmo motivo do "robô" acima: \b nunca fecha
+    // contra "é"), então usamos (?<![a-zA-ZÀ-ÿ]) antes de é/eh/seria.
+    /(?<![a-zA-ZÀ-ÿ])(?:[Éé]|[Ee]h|[Ss]eria)\s+(?:uma?\s+)?IA\b/,
+    // "robot" (loanword em inglês) não é coberto por \brob[oô]\b acima porque
+    // o "t" logo depois de "robo" é letra e derruba o lookahead negativo.
+    /\brobot(?![a-zA-ZÀ-ÿ])/i,
+    // "bot" isolado. Um \bbot\b ingênuo casaria dentro de "botão" porque o "ã"
+    // depois de "bot" é tratado como não-palavra pelo \b nativo do JS (mesmo
+    // bug de borda acentuada); por isso usamos o lookahead negativo já usado
+    // em robô/robot acima em vez de \b na borda direita.
+    /\bbot(?![a-zA-ZÀ-ÿ])/i,
 ];
 
 export const IDENTITY_CHALLENGE_PATTERNS_GLOBAL: RegExp[] = IDENTITY_CHALLENGE_PATTERNS_TEST.map(

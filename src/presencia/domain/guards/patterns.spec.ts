@@ -18,6 +18,11 @@ describe('IDENTITY_CHALLENGE_PATTERNS_TEST', () => {
         'Você é um robô?',
         'vc é um robo mesmo',
         'Isso é humano quem está respondendo?',
+        // Casos isolados adicionados: "é uma IA" e "robot" (loanword em
+        // inglês), que os padrões antigos não cobriam (ver comentários em
+        // patterns.ts sobre o boundary acentuado e o "t" de "robot").
+        'Você é uma IA?',
+        'Isso é um robot?',
     ])('detects identity challenge in "%s"', text => {
         expect(testPatterns(text, IDENTITY_CHALLENGE_PATTERNS_TEST)).toBe(true);
     });
@@ -27,6 +32,12 @@ describe('IDENTITY_CHALLENGE_PATTERNS_TEST', () => {
         'Quanto custa o serviço de consórcio?',
         'Vou processar vocês na justiça',
         'Isso é golpe',
+        // "ia" verbo comum (pretérito imperfeito de "ir") não pode disparar o
+        // padrão de "é/eh/seria uma IA".
+        'Eu ia sair mais cedo',
+        // "botão" contém "bot", mas o "ã" logo depois não pode contar como
+        // fim de palavra pro lookahead negativo do padrão de "bot" isolado.
+        'Aperte o botão para confirmar',
     ])('does not flag unrelated message "%s"', text => {
         expect(testPatterns(text, IDENTITY_CHALLENGE_PATTERNS_TEST)).toBe(false);
     });
