@@ -147,6 +147,12 @@ describe('PresenciaPromptBuilderService — structure', () => {
         expect(prompt).toContain('Dra. Ana');
     });
 
+    it('instructs empathy before escalating and forbids repeating the same acknowledgment', () => {
+        expect(prompt).toContain('reconheça o que o cliente sentiu');
+        expect(prompt).toContain('nunca repita a mesma frase de reconhecimento duas vezes');
+        expect(prompt).not.toContain('SEMPRE use a frase');
+    });
+
     it('contains forbidden topics', () => {
         expect(prompt).toContain('política');
         expect(prompt).toContain('religião');
