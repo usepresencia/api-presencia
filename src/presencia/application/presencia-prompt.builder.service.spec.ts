@@ -153,6 +153,12 @@ describe('PresenciaPromptBuilderService — structure', () => {
         expect(prompt).not.toContain('SEMPRE use a frase');
     });
 
+    it('instructs lead qualification before pushing the product on out-of-scope requests', () => {
+        expect(prompt).toContain('# QUALIFICAÇÃO DE INTERESSE');
+        expect(prompt).toContain('lead desqualificado');
+        expect(prompt).not.toContain('prefere focar em outro objetivo');
+    });
+
     it('contains forbidden topics', () => {
         expect(prompt).toContain('política');
         expect(prompt).toContain('religião');
