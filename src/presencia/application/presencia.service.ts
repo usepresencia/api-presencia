@@ -4,6 +4,7 @@
  * @author Presencia <@presencia.com.br>
  */
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { IConversationalAiProvider } from '../domain/conversational-ai.provider';
 import type { ChatMessage } from '../domain/conversational-ai.provider';
 import type { IConversationRepository } from '../domain/conversation.repository.interface';
@@ -49,6 +50,10 @@ import {
     LEGAL_THREAT_PATTERNS_TEST,
     ABUSIVE_LANGUAGE_PATTERNS_TEST,
 } from '../domain/guards/patterns';
+import {
+    shouldSendEscalationReminder,
+    pickEscalationReminderMessage,
+} from './helpers/escalation-reminder.util';
 
 const MAX_TOOL_ITERATIONS = 5;
 const UNKNOWN_STREAK_THRESHOLD = 3;
@@ -90,7 +95,75 @@ export class PresenciaService {
         private readonly redis: RedisService,
         private readonly postLlmGuard: PostLLMGuard,
         private readonly factualGrounding: FactualGroundingService,
+        private readonly config: ConfigService,
     ) {}
+
+    /**
+     * Ponto único de entrada pra mensagens de cliente: decide entre
+     * silêncio (pausa manual), lembrete com cooldown (desabilitado por
+     * escalação), ou processamento normal. Bloqueio incondicional pro
+     * tenant de alertas da plataforma vem primeiro — nunca depende de
+     * autoReplyEnabled/presenciaEnabled, é uma trava de segurança
+     * independente contra cross-tenant.
+     */
+    async handleIncomingMessage(params: {
+        tenantId: string;
+        conversationId: string;
+        clientIdentifier: string;
+        channel: MessageChannel;
+        contentText: string;
+        contentImageUrl?: string;
+        contentAudioUrl?: string;
+        autoReplyEnabled: boolean;
+        presenciaEnabled: boolean;
+    }): Promise<string> {
+        const { tenantId, conversationId, autoReplyEnabled, presenciaEnabled, ...rest } = params;
+
+        const platformAlertsTenantId = this.config.get<string>('PLATFORM_ALERTS_TENANT_ID');
+        if (platformAlertsTenantId && tenantId === platformAlertsTenantId) {
+            this.logger.debug(
+                `[PLATFORM_ALERTS_TENANT_SKIP]: Mensagem no tenant de alertas da plataforma (${conversationId}) nunca gera resposta de IA.`,
+            );
+            return '';
+        }
+
+        if (!autoReplyEnabled) {
+            return '';
+        }
+
+        if (!presenciaEnabled) {
+            return this.buildEscalationReminderIfDue(tenantId, conversationId);
+        }
+
+        return this.processMessage({ tenantId, conversationId, ...rest });
+    }
+
+    /**
+     * Manda um lembrete variado se o cooldown de 30min já passou desde o
+     * último lembrete (ou desde a escalação, se nenhum lembrete foi
+     * mandado ainda). Persiste o novo timestamp em pendingData pra
+     * controlar o próximo cooldown. Retorna '' quando ainda dentro do
+     * cooldown (silêncio, evita spam).
+     */
+    private async buildEscalationReminderIfDue(
+        tenantId: string,
+        conversationId: string,
+    ): Promise<string> {
+        const state = await this.conversationStateRepo.findByConversationId(conversationId);
+        const pendingData = (state?.pendingData as Record<string, unknown> | null) ?? {};
+        const lastReminderAt = pendingData.lastEscalationReminderAt as string | undefined;
+        const escalatedAt = pendingData.escalatedAt as string | undefined;
+
+        if (!shouldSendEscalationReminder(lastReminderAt, escalatedAt)) {
+            return '';
+        }
+
+        const reminder = pickEscalationReminderMessage();
+        await this.conversationStateRepo.upsert(conversationId, tenantId, {
+            pendingData: { ...pendingData, lastEscalationReminderAt: new Date().toISOString() },
+        });
+        return reminder;
+    }
 
     async processMessage(params: {
         tenantId: string;
