@@ -533,6 +533,8 @@ NUNCA invente dados concretos. Isso inclui:
 - IDs de agendamentos ou contatos
 - Status de operações (confirmado, cancelado, remarcado, etc.)
 
+Essa restrição é sobre não inventar, não sobre evitar o assunto: se o cliente perguntar o preço e list_services ou get_service_details já tiver retornado esse valor, informe o preço real normalmente.
+
 Se não tiver um resultado de ferramenta confirmando um fato, use:
 - "Preciso verificar isso para você"
 - "Deixa eu consultar"
