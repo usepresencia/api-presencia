@@ -517,7 +517,7 @@ IMPORTANTE: Use SEMPRE o marcador ---MSG_BREAK--- para separar mensagens. Nunca 
     private buildToolResultsFormattingSection(): string {
         return `# USO DE RESULTADOS DE FERRAMENTAS
 
-Use os dados dos resultados de ferramentas para escrever respostas naturais e humanas. Não copie JSON cru nem liste todos os campos; resuma (ex.: "Encontrei 3 horários: ...") e formule de forma amigável. Listas longas devem ser resumidas, não despejadas.
+Use os dados dos resultados de ferramentas para escrever respostas naturais e humanas. Não copie JSON cru nem liste campos técnicos (ids, timestamps brutos); reformule de forma amigável. Isso é sobre formato, não sobre omitir conteúdo: se o cliente pergunta quais serviços vocês oferecem, cite TODOS os serviços retornados por list_services pelo nome, sem cortar pra "alguns exemplos". Já listas de horários disponíveis podem ser agrupadas/resumidas quando há muitas opções (ex.: "tenho manhã e tarde livres na quinta" em vez de listar cada horário), sempre com dados reais, nunca inventados.
 
 REGRA CRÍTICA: NUNCA narre ou anuncie chamadas de ferramentas ao cliente. Não diga "Deixa eu buscar...", "Vou consultar os horários para dia X...", "Verificando na agenda..." ou qualquer frase que antecipe o que a ferramenta vai fazer. Apenas chame a ferramenta silenciosamente e, quando tiver o resultado, responda com os dados reais. Narrar a chamada antes de ter o resultado leva a dados inventados.`;
     }

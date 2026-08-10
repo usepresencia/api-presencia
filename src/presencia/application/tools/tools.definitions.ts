@@ -4,7 +4,7 @@ export const PRESENCIA_TOOL_DEFINITIONS: ToolDefinition[] = [
     {
         name: 'list_services',
         description:
-            'List all active services offered by the tenant. Returns name, id, duration, price, description.',
+            'List all active services offered by the tenant. Returns name, id, duration, price, description, and professionalProfileId — use that professionalProfileId for get_available_slots and get_professional_profile, it is the only tool that exposes it.',
         parameters: {
             type: 'object',
             properties: {
@@ -23,7 +23,7 @@ export const PRESENCIA_TOOL_DEFINITIONS: ToolDefinition[] = [
                 tenantId: { type: 'string', description: 'Tenant id' },
                 professionalProfileId: {
                     type: 'string',
-                    description: 'Professional profile id',
+                    description: 'Professional profile id, from list_services',
                 },
             },
             required: ['tenantId', 'professionalProfileId'],
@@ -37,7 +37,10 @@ export const PRESENCIA_TOOL_DEFINITIONS: ToolDefinition[] = [
             type: 'object',
             properties: {
                 tenantId: { type: 'string', description: 'Tenant id' },
-                professionalProfileId: { type: 'string', description: 'Professional profile id' },
+                professionalProfileId: {
+                    type: 'string',
+                    description: 'Professional profile id, from list_services',
+                },
                 date: { type: 'string', description: 'Date in YYYY-MM-DD format' },
                 serviceId: {
                     type: 'string',
