@@ -56,5 +56,24 @@ export function splitIntoMessageParts(
 /** Aplica o limite máximo de partes, retornando array vazio se não houver partes válidas. */
 function applyMaxParts(parts: string[], maxParts: number): string[] {
     if (!parts.length) return [];
-    return parts.length > maxParts ? parts.slice(0, maxParts) : parts;
+    const deduped = dedupeConsecutive(parts);
+    return deduped.length > maxParts ? deduped.slice(0, maxParts) : deduped;
+}
+
+/**
+ * Remove partes consecutivas idênticas (ignorando espaços extras e
+ * maiúsculas/minúsculas). Evita que a LLM repita a mesma frase em duas
+ * mensagens seguidas (observado em respostas de escalação).
+ */
+function dedupeConsecutive(parts: string[]): string[] {
+    const result: string[] = [];
+    for (const part of parts) {
+        const normalized = part.trim().toLowerCase();
+        const prevNormalized =
+            result.length > 0 ? result[result.length - 1].trim().toLowerCase() : null;
+        if (normalized !== prevNormalized) {
+            result.push(part);
+        }
+    }
+    return result;
 }

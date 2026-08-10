@@ -97,4 +97,35 @@ describe('splitIntoMessageParts', () => {
         const parts = splitIntoMessageParts(raw);
         expect(parts).toEqual(['Primeira parte da mensagem.', 'Segunda parte da mensagem.']);
     });
+
+    // ── Deduplicação de partes consecutivas idênticas ──
+
+    it('deduplicates consecutive identical parts split by MSG_BREAK', () => {
+        const raw =
+            'Entendo sua frustração. Vou chamar meu supervisor para ajudá-lo melhor.---MSG_BREAK---Entendo sua frustração. Vou chamar meu supervisor para ajudá-lo melhor.';
+        const parts = splitIntoMessageParts(raw);
+        expect(parts).toEqual([
+            'Entendo sua frustração. Vou chamar meu supervisor para ajudá-lo melhor.',
+        ]);
+    });
+
+    it('deduplicates consecutive parts ignoring case differences', () => {
+        const raw =
+            'Oi tudo bem?---MSG_BREAK---oi TUDO bem?---MSG_BREAK---Terceira mensagem diferente.';
+        const parts = splitIntoMessageParts(raw);
+        expect(parts).toEqual(['Oi tudo bem?', 'Terceira mensagem diferente.']);
+    });
+
+    it('does not deduplicate non-consecutive identical parts', () => {
+        const raw = 'Repita---MSG_BREAK---Meio---MSG_BREAK---Repita';
+        const parts = splitIntoMessageParts(raw);
+        expect(parts).toEqual(['Repita', 'Meio', 'Repita']);
+    });
+
+    it('deduplicates consecutive identical paragraphs split by double newline', () => {
+        const raw =
+            'Essa é uma frase longa o bastante pra não ser filtrada.\n\nEssa é uma frase longa o bastante pra não ser filtrada.';
+        const parts = splitIntoMessageParts(raw);
+        expect(parts).toEqual(['Essa é uma frase longa o bastante pra não ser filtrada.']);
+    });
 });
