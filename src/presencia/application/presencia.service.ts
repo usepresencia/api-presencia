@@ -43,7 +43,12 @@ import { RedisService } from '@/shared/infrastructure/cache/redis.service';
 import { TurnAccumulator } from './turn-accumulator';
 import { PostLLMGuard } from '../domain/guards/post-llm.guard';
 import { FactualGroundingService } from './guards/factual-grounding.service';
-import { testPatterns, IDENTITY_CHALLENGE_PATTERNS_TEST } from '../domain/guards/patterns';
+import {
+    testPatterns,
+    IDENTITY_CHALLENGE_PATTERNS_TEST,
+    LEGAL_THREAT_PATTERNS_TEST,
+    ABUSIVE_LANGUAGE_PATTERNS_TEST,
+} from '../domain/guards/patterns';
 
 const MAX_TOOL_ITERATIONS = 5;
 const UNKNOWN_STREAK_THRESHOLD = 3;
@@ -262,10 +267,15 @@ export class PresenciaService {
                 await this.conversationStateRepo.findByConversationId(conversationId);
             // Pergunta de identidade ("você é robô?") nunca deve cair no fallback técnico
             // de escalação — a persona já tem instrução própria pra responder isso.
-            const isIdentityChallenge = testPatterns(
-                redactedContent,
-                IDENTITY_CHALLENGE_PATTERNS_TEST,
-            );
+            // Exceção: se a mesma mensagem também contém ameaça legal ou linguagem
+            // abusiva, o gatilho de escalação (que avalia esses dois padrões
+            // internamente) não pode ser suprimido só porque um desafio de
+            // identidade também apareceu no texto (ex.: "vocês são péssimos, vou
+            // processar vocês, você é um robô?").
+            const isIdentityChallenge =
+                testPatterns(redactedContent, IDENTITY_CHALLENGE_PATTERNS_TEST) &&
+                !testPatterns(redactedContent, LEGAL_THREAT_PATTERNS_TEST) &&
+                !testPatterns(redactedContent, ABUSIVE_LANGUAGE_PATTERNS_TEST);
             if (
                 updatedConvState &&
                 updatedConvState.unknownStreak >= UNKNOWN_STREAK_THRESHOLD &&
