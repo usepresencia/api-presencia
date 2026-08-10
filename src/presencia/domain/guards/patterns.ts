@@ -75,6 +75,27 @@ export const FRUSTRATED_PATTERNS_GLOBAL: RegExp[] = FRUSTRATED_PATTERNS_TEST.map
     re => new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'),
 );
 
+// NOTA: JS \b trata letras acentuadas (á-ÿ) como "não-palavra", então \b
+// colado a uma borda acentuada (ex.: "robô" seguido de espaço/pontuação, ou
+// "É" no início da frase) nunca fecha o boundary e o pattern nunca casa —
+// inclusive na frase-gatilho que motivou esta task ("Você é um robô, né?").
+// Por isso as duas regexes abaixo trocam o \b da borda acentuada por
+// lookaround explícito (?![a-zA-ZÀ-ÿ]) / (?<![a-zA-ZÀ-ÿ]), mantendo \b nas
+// bordas ASCII (onde ele funciona normalmente).
+export const IDENTITY_CHALLENGE_PATTERNS_TEST: RegExp[] = [
+    /\brob[oô](?![a-zA-ZÀ-ÿ])/i,
+    /\bchatbot\b/i,
+    /\binteligência\s+artificial\b/i,
+    /\bpessoa\s+de\s+verdade\b/i,
+    /\bhumano\s+de\s+verdade\b/i,
+    /(?<![a-zA-ZÀ-ÿ])[eé]\s+(?:um\s+)?humano\b/i,
+    /\bare\s+you\s+(?:a\s+)?(?:robot|bot|human|ai)\b/i,
+];
+
+export const IDENTITY_CHALLENGE_PATTERNS_GLOBAL: RegExp[] = IDENTITY_CHALLENGE_PATTERNS_TEST.map(
+    re => new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'),
+);
+
 /**
  * Conta ocorrências de padrões em um texto.
  * Usa a lista `_GLOBAL` passada. Retorna total de matches agregados.

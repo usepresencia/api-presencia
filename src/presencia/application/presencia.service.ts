@@ -43,6 +43,7 @@ import { RedisService } from '@/shared/infrastructure/cache/redis.service';
 import { TurnAccumulator } from './turn-accumulator';
 import { PostLLMGuard } from '../domain/guards/post-llm.guard';
 import { FactualGroundingService } from './guards/factual-grounding.service';
+import { testPatterns, IDENTITY_CHALLENGE_PATTERNS_TEST } from '../domain/guards/patterns';
 
 const MAX_TOOL_ITERATIONS = 5;
 const UNKNOWN_STREAK_THRESHOLD = 3;
@@ -259,7 +260,17 @@ export class PresenciaService {
             // Check for escalation trigger: repeated off-topic (unknownStreak threshold)
             const updatedConvState =
                 await this.conversationStateRepo.findByConversationId(conversationId);
-            if (updatedConvState && updatedConvState.unknownStreak >= UNKNOWN_STREAK_THRESHOLD) {
+            // Pergunta de identidade ("você é robô?") nunca deve cair no fallback técnico
+            // de escalação — a persona já tem instrução própria pra responder isso.
+            const isIdentityChallenge = testPatterns(
+                redactedContent,
+                IDENTITY_CHALLENGE_PATTERNS_TEST,
+            );
+            if (
+                updatedConvState &&
+                updatedConvState.unknownStreak >= UNKNOWN_STREAK_THRESHOLD &&
+                !isIdentityChallenge
+            ) {
                 this.logger.warn(
                     `[UNKNOWN_STREAK_THRESHOLD_HIT]: Unknown intent streak reached ${updatedConvState.unknownStreak}/${UNKNOWN_STREAK_THRESHOLD}, checking escalation`,
                 );
