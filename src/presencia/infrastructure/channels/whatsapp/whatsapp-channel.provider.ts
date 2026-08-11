@@ -27,6 +27,7 @@ interface WhatsAppWebhookValue {
         text?: { body: string };
         image?: { caption?: string };
         audio?: { id: string };
+        context?: { id?: string };
     }>;
 }
 
@@ -84,6 +85,7 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
                 waId: msg.from,
                 messageType: msg.type,
                 profileName: value.contacts?.[0]?.profile?.name ?? null,
+                replyToExternalId: msg.context?.id ?? undefined,
             },
         };
     }
@@ -138,6 +140,9 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
                   messaging_product: 'whatsapp',
                   recipient_type: 'individual',
                   to,
+                  ...(params.replyToExternalId && {
+                      context: { message_id: params.replyToExternalId },
+                  }),
                   type: 'text',
                   text: { body: params.content },
               };

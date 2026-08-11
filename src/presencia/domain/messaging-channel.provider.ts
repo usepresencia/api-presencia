@@ -18,6 +18,7 @@ export interface SendMessageParams {
     templateName?: string;
     templateLanguage?: string;
     templateParams?: string[];
+    replyToExternalId?: string;
 }
 
 /**
