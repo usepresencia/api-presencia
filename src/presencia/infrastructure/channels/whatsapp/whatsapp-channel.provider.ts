@@ -91,7 +91,7 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
     /** @param params - tenantId, clientIdentifier, content; sends via WhatsApp Cloud API v25.0. */
     // TODO(evolution): quando houver segundo provedor, resolver o transporte por
     // connection.provider via factory em vez de chamar a Graph API diretamente.
-    async sendMessage(params: SendMessageParams): Promise<void> {
+    async sendMessage(params: SendMessageParams): Promise<{ messageId: string | null }> {
         const connection = await this.connectionRepo.findDefaultByTenantId(params.tenantId);
         if (!connection) {
             this.logger.error(
@@ -121,6 +121,17 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
                   template: {
                       name: params.templateName,
                       language: { code: params.templateLanguage || 'pt_BR' },
+                      ...(params.templateParams?.length && {
+                          components: [
+                              {
+                                  type: 'body',
+                                  parameters: params.templateParams.map(text => ({
+                                      type: 'text',
+                                      text,
+                                  })),
+                              },
+                          ],
+                      }),
                   },
               }
             : {
@@ -175,6 +186,9 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
             );
             throw new InternalServerErrorException('Falha ao enviar mensagem WhatsApp');
         }
+
+        const responseBody = (await res.json()) as { messages?: { id?: string }[] };
+        return { messageId: responseBody.messages?.[0]?.id ?? null };
     }
 
     /**
