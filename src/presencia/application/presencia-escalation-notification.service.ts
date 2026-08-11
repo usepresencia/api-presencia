@@ -142,36 +142,43 @@ export class PresenciaEscalationNotificationService {
                         normalizedPhone,
                     );
 
-                    if (isOpen) {
-                        return this.whatsappProvider.sendMessage({
-                            tenantId: context.tenantId,
-                            clientIdentifier: normalizedPhone,
-                            content: message,
-                        });
-                    }
+                    try {
+                        if (isOpen) {
+                            return await this.whatsappProvider.sendMessage({
+                                tenantId: context.tenantId,
+                                clientIdentifier: normalizedPhone,
+                                content: message,
+                            });
+                        }
 
-                    if (!platformAlertsTenantId) {
+                        if (!platformAlertsTenantId) {
+                            this.logger.error(
+                                `${EscalationEventType.ESCALATION_NOTIFICATION_SKIPPED}: janela de 24h fechada para ${normalizedPhone} e PLATFORM_ALERTS_TENANT_ID não configurado — notificação não enviada.`,
+                            );
+                            return { messageId: null };
+                        }
+
+                        return await this.whatsappProvider.sendMessage({
+                            tenantId: platformAlertsTenantId,
+                            clientIdentifier: normalizedPhone,
+                            content: '',
+                            templateName: 'escalacao_presencia_alerta',
+                            templateLanguage: 'pt_BR',
+                            templateParams: [
+                                context.contactName,
+                                context.contactPhone,
+                                escalationReasonToLabel(escalation.reason),
+                                escalation.priority.toUpperCase(),
+                                new Date().toLocaleString('pt-BR'),
+                                context.conversationId,
+                            ],
+                        });
+                    } catch (sendError) {
                         this.logger.error(
-                            `${EscalationEventType.ESCALATION_NOTIFICATION_SKIPPED}: janela de 24h fechada para ${normalizedPhone} e PLATFORM_ALERTS_TENANT_ID não configurado — notificação não enviada.`,
+                            `${EscalationEventType.ESCALATION_NOTIFICATION_SKIPPED}: falha ao notificar ${normalizedPhone}: ${sendError instanceof Error ? sendError.message : String(sendError)}`,
                         );
                         return { messageId: null };
                     }
-
-                    return this.whatsappProvider.sendMessage({
-                        tenantId: platformAlertsTenantId,
-                        clientIdentifier: normalizedPhone,
-                        content: '',
-                        templateName: 'escalacao_presencia_alerta',
-                        templateLanguage: 'pt_BR',
-                        templateParams: [
-                            context.contactName,
-                            context.contactPhone,
-                            escalationReasonToLabel(escalation.reason),
-                            escalation.priority.toUpperCase(),
-                            new Date().toLocaleString('pt-BR'),
-                            context.conversationId,
-                        ],
-                    });
                 }),
             );
 
