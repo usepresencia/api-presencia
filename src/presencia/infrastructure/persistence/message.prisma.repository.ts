@@ -74,6 +74,19 @@ export class MessagePrismaRepository implements IMessageRepository {
         };
     }
 
+    async findByConversationIdAndExternalId(
+        conversationId: string,
+        externalId: string,
+    ): Promise<Message | null> {
+        const found = await this.prisma.message.findFirst({
+            where: {
+                conversationId,
+                metadata: { path: ['externalId'], equals: externalId },
+            },
+        });
+        return found ? this.toMessage(found as MessageRow) : null;
+    }
+
     private toMessage(m: MessageRow): Message {
         return {
             id: m.id,

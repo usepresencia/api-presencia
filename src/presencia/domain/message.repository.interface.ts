@@ -13,4 +13,14 @@ export interface IMessageRepository {
     getLastMessageSummary(
         conversationId: string,
     ): Promise<{ preview: string | null; sentAt: Date | null }>;
+
+    /**
+     * Busca a mensagem de uma conversa cujo wamid (metadata.externalId)
+     * bate com o valor informado — usada pra resolver citações (quoted
+     * replies), sem limite de paginação/janela de histórico.
+     */
+    findByConversationIdAndExternalId(
+        conversationId: string,
+        externalId: string,
+    ): Promise<Message | null>;
 }
