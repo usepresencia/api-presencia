@@ -1,6 +1,7 @@
 import { Injectable, Logger, NotFoundException, BadRequestException, Inject } from '@nestjs/common';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import type { IConversationStateRepository } from '../domain/conversation-state.types';
+import { PresenciaWebSocketGateway } from '../presentation/websocket.gateway';
 import {
     ListEscalationsQueryDto,
     EscalationListItemDto,
@@ -40,6 +41,7 @@ export class EscalationAdminService {
         private readonly prisma: PrismaService,
         @Inject('IConversationStateRepository')
         private readonly conversationStateRepo: IConversationStateRepository,
+        private readonly wsGateway: PresenciaWebSocketGateway,
     ) {}
 
     /**
@@ -282,6 +284,8 @@ export class EscalationAdminService {
                 this.logger.debug(
                     `[PRESENCIA_REACTIVATED]: Presencia reactivated for conversation ${escalation.conversationId}`,
                 );
+
+                this.wsGateway.emitPresenciaStatusChange(tenantId, escalation.conversationId, true);
             }
         }
 
