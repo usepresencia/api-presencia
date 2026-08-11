@@ -42,6 +42,7 @@ export class ConversationListItemDto {
     id: string;
     clientIdentifier: string;
     autoReplyEnabled: boolean;
+    presenciaEnabled: boolean;
     lastMessagePreview: string | null;
     lastMessageAt: string | null;
     updatedAt: string;
@@ -52,6 +53,7 @@ export class ConversationDetailDto {
     tenantId: string;
     clientIdentifier: string;
     autoReplyEnabled: boolean;
+    presenciaEnabled: boolean;
     createdAt: string;
     updatedAt: string;
     /** ISO da expiração da janela de 24h da Cloud API; null quando a regra não se aplica. */
