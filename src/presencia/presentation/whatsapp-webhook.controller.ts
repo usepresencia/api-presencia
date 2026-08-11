@@ -277,12 +277,15 @@ export class WhatsappWebhookController {
             }
 
             if (!conversation) {
+                const platformAlertsTenantId = this.config.get<string>('PLATFORM_ALERTS_TENANT_ID');
                 conversation = await this.prisma.conversation.create({
                     data: {
                         tenantId,
                         clientIdentifier: phoneE164,
                         contactId: contact.id,
                         channel: 'whatsapp',
+                        ...(platformAlertsTenantId &&
+                            tenantId === platformAlertsTenantId && { autoReplyEnabled: false }),
                     },
                 });
                 this.wsGateway.emitConversationUpdated(tenantId, {
@@ -324,7 +327,7 @@ export class WhatsappWebhookController {
                 toNewMessagePayload(conversation.id as string, clientMsg),
             );
 
-            if (!conversation.autoReplyEnabled || !conversation.presenciaEnabled) {
+            if (!conversation.autoReplyEnabled) {
                 return;
             }
 
@@ -372,12 +375,14 @@ export class WhatsappWebhookController {
                         }
 
                         // Processar mensagem (enquanto user vê "digitando...")
-                        const responseText = await this.presenciaService.processMessage({
+                        const responseText = await this.presenciaService.handleIncomingMessage({
                             tenantId,
                             conversationId: conversation.id as string,
                             clientIdentifier: phoneE164,
                             channel,
                             contentText,
+                            autoReplyEnabled: true, // garantido pelo early return acima
+                            presenciaEnabled: conversation.presenciaEnabled,
                         });
 
                         // Se rate limit ou timeout ocorrer, service retorna string vazia

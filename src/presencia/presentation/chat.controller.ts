@@ -185,17 +185,18 @@ export class ChatController {
                 ctx.tenantId,
                 toNewMessagePayload(conversation.id, clientMsg),
             );
-            let responseText = '';
-            if (conversation.autoReplyEnabled && conversation.presenciaEnabled) {
-                responseText = await this.presenciaService.processMessage({
-                    tenantId: ctx.tenantId,
-                    conversationId: conversation.id,
-                    clientIdentifier: ctx.userId,
-                    channel,
-                    contentText: dto.contentText,
-                    contentImageUrl: dto.contentImageUrl,
-                    contentAudioUrl: dto.contentAudioUrl,
-                });
+            const responseText = await this.presenciaService.handleIncomingMessage({
+                tenantId: ctx.tenantId,
+                conversationId: conversation.id,
+                clientIdentifier: ctx.userId,
+                channel,
+                contentText: dto.contentText,
+                contentImageUrl: dto.contentImageUrl,
+                contentAudioUrl: dto.contentAudioUrl,
+                autoReplyEnabled: conversation.autoReplyEnabled,
+                presenciaEnabled: conversation.presenciaEnabled,
+            });
+            {
                 const parts = splitIntoMessageParts(responseText);
                 const effectiveParts =
                     parts.length > 0 ? parts : responseText ? [responseText] : [];
@@ -305,8 +306,8 @@ export class ChatController {
             }
             this.wsGateway.emitNewMessage(ctx.tenantId, toNewMessagePayload(id, userMsg));
             let responseText = '';
-            if (!fromProfessional && conv.autoReplyEnabled && conv.presenciaEnabled) {
-                responseText = await this.presenciaService.processMessage({
+            if (!fromProfessional) {
+                responseText = await this.presenciaService.handleIncomingMessage({
                     tenantId: ctx.tenantId,
                     conversationId: id,
                     clientIdentifier: conv.clientIdentifier,
@@ -314,6 +315,8 @@ export class ChatController {
                     contentText: dto.contentText,
                     contentImageUrl: dto.contentImageUrl,
                     contentAudioUrl: dto.contentAudioUrl,
+                    autoReplyEnabled: conv.autoReplyEnabled,
+                    presenciaEnabled: conv.presenciaEnabled,
                 });
                 const parts = splitIntoMessageParts(responseText);
                 const effectiveParts =
