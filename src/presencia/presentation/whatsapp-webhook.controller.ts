@@ -23,7 +23,7 @@ import { PresenciaWebSocketGateway, toNewMessagePayload } from './websocket.gate
 import type { IConversationRepository } from '../domain/conversation.repository.interface';
 import type { IMessageRepository } from '../domain/message.repository.interface';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
-import { splitIntoMessageParts } from '../application/message-splitter.util';
+import { splitIntoResponseBubbles } from '../application/message-splitter.util';
 import { normalizePhoneNumber } from '@/shared/utils/phone-normalizer.util';
 import { WhatsAppChannelProvider } from '../infrastructure/channels/whatsapp/whatsapp-channel.provider';
 import { extractStateEventWabaIds } from '../infrastructure/channels/whatsapp/whatsapp.utils';
@@ -383,31 +383,48 @@ export class WhatsappWebhookController {
                             contentText,
                             autoReplyEnabled: true, // garantido pelo early return acima
                             presenciaEnabled: conversation.presenciaEnabled,
+                            replyToExternalId: (
+                                metadata as { replyToExternalId?: string } | undefined
+                            )?.replyToExternalId,
                         });
 
                         // Se rate limit ou timeout ocorrer, service retorna string vazia
                         if (!responseText) return;
 
-                        const parts = splitIntoMessageParts(responseText);
-                        const effectiveParts = parts.length > 0 ? parts : [responseText];
+                        const bubbles = splitIntoResponseBubbles(responseText);
+                        const effectiveBubbles =
+                            bubbles.length > 0 ? bubbles : [{ content: responseText }];
 
                         // ── FASE 3: RESPOSTA ──
-                        for (const part of effectiveParts) {
+                        for (const bubble of effectiveBubbles) {
                             // T_typing = N_caracteres / V_digitacao, renovando o indicador se exceder o TTL de 25s
                             await this.sleepWithTyping(
-                                this.calculateTypingDelay(part.length),
+                                this.calculateTypingDelay(bubble.content.length),
                                 tenantId,
                                 externalId ?? null,
                                 whatsappProvider,
                             );
 
-                            // Salvar no banco e emitir WS
+                            // Enviar fisicamente primeiro, pra capturar o wamid retornado e
+                            // evitar persistir mensagem "fantasma" caso o envio falhe.
+                            const sendResult = await provider.sendMessage({
+                                tenantId,
+                                clientIdentifier: phoneE164,
+                                content: bubble.content,
+                                replyToExternalId: bubble.replyToExternalId,
+                            });
+
+                            // Salvar no banco (com o próprio wamid + o citado) e emitir WS
                             const presenciaMsg = await this.messageRepo.create(
                                 conversation.id as string,
                                 {
                                     sender: 'presencia',
                                     channel,
-                                    contentText: part,
+                                    contentText: bubble.content,
+                                    metadata: {
+                                        externalId: sendResult.messageId ?? undefined,
+                                        replyToExternalId: bubble.replyToExternalId,
+                                    },
                                 },
                             );
                             this.wsGateway.emitNewMessage(
@@ -420,15 +437,11 @@ export class WhatsappWebhookController {
                                 conversationId: conversation.id as string,
                                 contactId: contact.id as string,
                                 occurredAt: new Date(),
-                                payload: { intent: 'unknown', contentLength: part.length },
+                                payload: {
+                                    intent: 'unknown',
+                                    contentLength: bubble.content.length,
+                                },
                                 source: 'PRESENCIA',
-                            });
-
-                            // Enviar fisicamente a mensagem (typing some automaticamente no WA)
-                            await provider.sendMessage({
-                                tenantId,
-                                clientIdentifier: phoneE164,
-                                content: part,
                             });
                         }
 

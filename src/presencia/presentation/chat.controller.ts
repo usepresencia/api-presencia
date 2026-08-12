@@ -34,7 +34,7 @@ import type { Conversation, MessageInput } from '../domain/conversation.types';
 import { PresenciaWebSocketGateway, toNewMessagePayload } from './websocket.gateway';
 import { ChannelProviderRegistry } from '../application/channel-provider.registry';
 import { DomainEventEmitterService } from '../application/events/domain-event-emitter.service';
-import { splitIntoMessageParts } from '../application/message-splitter.util';
+import { splitIntoResponseBubbles } from '../application/message-splitter.util';
 
 const CHANNEL_WHATSAPP = 'whatsapp' as const;
 
@@ -199,15 +199,15 @@ export class ChatController {
                 presenciaEnabled: conversation.presenciaEnabled,
             });
             {
-                const parts = splitIntoMessageParts(responseText);
-                const effectiveParts =
-                    parts.length > 0 ? parts : responseText ? [responseText] : [];
+                const bubbles = splitIntoResponseBubbles(responseText);
+                const effectiveBubbles =
+                    bubbles.length > 0 ? bubbles : responseText ? [{ content: responseText }] : [];
 
-                for (const part of effectiveParts) {
+                for (const bubble of effectiveBubbles) {
                     const presenciaMsg = await this.messageRepo.create(conversation.id, {
                         sender: 'presencia',
                         channel,
-                        contentText: part,
+                        contentText: bubble.content,
                     });
                     this.wsGateway.emitNewMessage(
                         ctx.tenantId,
@@ -219,7 +219,7 @@ export class ChatController {
                         conversationId: conversation.id,
                         contactId: conversation.contactId ?? undefined,
                         occurredAt: new Date(),
-                        payload: { intent: 'unknown', contentLength: part.length },
+                        payload: { intent: 'unknown', contentLength: bubble.content.length },
                         source: 'PRESENCIA',
                     });
                 }
@@ -320,26 +320,39 @@ export class ChatController {
                     autoReplyEnabled: conv.autoReplyEnabled,
                     presenciaEnabled: conv.presenciaEnabled,
                 });
-                const parts = splitIntoMessageParts(responseText);
-                const effectiveParts =
-                    parts.length > 0 ? parts : responseText ? [responseText] : [];
+                const bubbles = splitIntoResponseBubbles(responseText);
+                const effectiveBubbles =
+                    bubbles.length > 0 ? bubbles : responseText ? [{ content: responseText }] : [];
 
-                for (const part of effectiveParts) {
-                    const presenciaMsg = await this.messageRepo.create(id, {
-                        sender: 'presencia',
-                        channel,
-                        contentText: part,
-                    });
+                for (const bubble of effectiveBubbles) {
+                    let externalId: string | null = null;
                     if (channel === CHANNEL_WHATSAPP) {
                         const provider = this.channelRegistry.get(CHANNEL_WHATSAPP);
                         if (provider) {
-                            await provider.sendMessage({
+                            // Enviar fisicamente primeiro, pra capturar o wamid retornado e
+                            // evitar persistir mensagem "fantasma" caso o envio falhe.
+                            const sendResult = await provider.sendMessage({
                                 tenantId: ctx.tenantId,
                                 clientIdentifier: conv.clientIdentifier,
-                                content: part,
+                                content: bubble.content,
+                                replyToExternalId: bubble.replyToExternalId,
                             });
+                            externalId = sendResult.messageId ?? null;
                         }
                     }
+                    const presenciaMsg = await this.messageRepo.create(id, {
+                        sender: 'presencia',
+                        channel,
+                        contentText: bubble.content,
+                        ...(channel === CHANNEL_WHATSAPP
+                            ? {
+                                  metadata: {
+                                      externalId: externalId ?? undefined,
+                                      replyToExternalId: bubble.replyToExternalId,
+                                  },
+                              }
+                            : {}),
+                    });
                     this.wsGateway.emitNewMessage(
                         ctx.tenantId,
                         toNewMessagePayload(id, presenciaMsg),
@@ -350,7 +363,7 @@ export class ChatController {
                         conversationId: id,
                         contactId: conv.contactId ?? undefined,
                         occurredAt: new Date(),
-                        payload: { intent: 'unknown', contentLength: part.length },
+                        payload: { intent: 'unknown', contentLength: bubble.content.length },
                         source: 'PRESENCIA',
                     });
                 }
