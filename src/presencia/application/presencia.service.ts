@@ -831,6 +831,16 @@ export class PresenciaService {
                     }
 
                     responseContent = postLlmResult.response;
+
+                    // Task 7 fix: a sanitização do PostLLMGuard opera sobre o texto
+                    // concatenado (guardCheckContent) sem preservar fronteiras entre
+                    // respostas individuais — não é seguro remapear o texto sanitizado
+                    // de volta pros structuredReplies. Abandona o formato de citação
+                    // pra essa rodada: o Step 6 cai no `return responseContent;` (já
+                    // sanitizado), garantindo que a sanitização nunca é ignorada.
+                    if (postLlmResult.isSanitized && structuredReplies.length > 0) {
+                        structuredReplies.length = 0;
+                    }
                 }
 
                 // Sprint 3: FactualGroundingService — verifica se claims na resposta têm respaldo de tools
