@@ -4,7 +4,7 @@ export const PRESENCIA_TOOL_DEFINITIONS: ToolDefinition[] = [
     {
         name: 'list_services',
         description:
-            'List all active services offered by the tenant. Returns name, id, duration, price, description.',
+            'List all active services offered by the tenant. Returns name, id, duration, price, description, and professionalProfileId. Use that professionalProfileId for get_available_slots and get_professional_profile: this is the only tool that exposes it.',
         parameters: {
             type: 'object',
             properties: {
@@ -23,7 +23,7 @@ export const PRESENCIA_TOOL_DEFINITIONS: ToolDefinition[] = [
                 tenantId: { type: 'string', description: 'Tenant id' },
                 professionalProfileId: {
                     type: 'string',
-                    description: 'Professional profile id',
+                    description: 'Professional profile id, from list_services',
                 },
             },
             required: ['tenantId', 'professionalProfileId'],
@@ -37,7 +37,10 @@ export const PRESENCIA_TOOL_DEFINITIONS: ToolDefinition[] = [
             type: 'object',
             properties: {
                 tenantId: { type: 'string', description: 'Tenant id' },
-                professionalProfileId: { type: 'string', description: 'Professional profile id' },
+                professionalProfileId: {
+                    type: 'string',
+                    description: 'Professional profile id, from list_services',
+                },
                 date: { type: 'string', description: 'Date in YYYY-MM-DD format' },
                 serviceId: {
                     type: 'string',
@@ -145,6 +148,26 @@ export const PRESENCIA_TOOL_DEFINITIONS: ToolDefinition[] = [
                 name: { type: 'string', description: 'Client name as provided by them' },
             },
             required: ['name'],
+        },
+    },
+    {
+        name: 'reply_to_message',
+        description:
+            'Responde citando uma mensagem específica da lista de contexto (do cliente ou uma mensagem sua/da Presencia) quando o cliente mandou 2+ perguntas/assuntos diferentes em sequência. Use uma chamada por pergunta distinta que você for responder separadamente. Não use para uma conversa fluida de 1 assunto só.',
+        parameters: {
+            type: 'object',
+            properties: {
+                messageIndex: {
+                    type: 'number',
+                    description:
+                        'O número [N] da mensagem na lista mostrada no contexto (pode ser do cliente ou sua/da Presencia)',
+                },
+                content: {
+                    type: 'string',
+                    description: 'O texto da resposta pra essa mensagem específica',
+                },
+            },
+            required: ['messageIndex', 'content'],
         },
     },
 ];

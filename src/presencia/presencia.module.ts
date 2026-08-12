@@ -101,6 +101,7 @@ import { EscalationOrchestratorService } from './application/escalation/escalati
 import { StateCleanupCronService } from './application/proactive/state-cleanup.cron';
 import { WhatsAppTokenExpiredListener } from './application/events/whatsapp-token-expired.listener';
 import { RedisCacheModule } from '@/shared/infrastructure/cache/redis-cache.module';
+import { WhatsAppWindowService } from './application/whatsapp-window.service';
 
 const CONVERSATION_REPOSITORY = Symbol('IConversationRepository');
 const MESSAGE_REPOSITORY = Symbol('IMessageRepository');
@@ -261,6 +262,7 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         EscalationOrchestratorService,
         StateCleanupCronService,
         WhatsAppTokenExpiredListener,
+        WhatsAppWindowService,
     ],
     exports: [
         PresenciaService,

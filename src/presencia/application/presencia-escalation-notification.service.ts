@@ -1,8 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { WhatsAppChannelProvider } from '@/presencia/infrastructure/channels/whatsapp/whatsapp-channel.provider';
 import { NotificationDeliveryService } from './notifications/notification-delivery.service';
 import { FrequencyControlService } from './notifications/frequency-control.service';
+import { WhatsAppWindowService } from './whatsapp-window.service';
 import { EscalationEventType } from '@/presencia/domain/guards/escalation-event.enum';
 import { EscalationResult, EscalationContext } from './presencia-escalation.detector.service';
 import {
@@ -64,6 +66,8 @@ export class PresenciaEscalationNotificationService {
         private readonly whatsappProvider: WhatsAppChannelProvider,
         private readonly notificationService: NotificationDeliveryService,
         private readonly frequencyControl: FrequencyControlService,
+        private readonly windowService: WhatsAppWindowService,
+        private readonly config: ConfigService,
     ) {}
 
     /**
@@ -123,17 +127,62 @@ export class PresenciaEscalationNotificationService {
 
             // 3. Compor mensagem WhatsApp
             const message = this.composeMessage(escalation, context);
+            const platformAlertsTenantId = this.config.get<string>('PLATFORM_ALERTS_TENANT_ID');
 
-            // 4. Enviar em broadcast para todos os admins (normalizar phones)
-            await Promise.all(
-                adminPhones.map(phone =>
-                    this.whatsappProvider.sendMessage({
-                        tenantId: context.tenantId,
-                        clientIdentifier: normalizePhoneNumber(phone),
-                        content: message,
-                    }),
-                ),
+            // 4. Enviar em broadcast para todos os admins (normalizar phones).
+            // Mensagem livre (mais barata) quando a janela de 24h do telefone do
+            // admin está aberta; template aprovado (via número global da
+            // plataforma) quando está fechada — só paga template quando é
+            // realmente necessário pra garantir entrega.
+            const sendResults = await Promise.all(
+                adminPhones.map(async phone => {
+                    const normalizedPhone = normalizePhoneNumber(phone);
+                    const isOpen = await this.windowService.isWindowOpen(
+                        context.tenantId,
+                        normalizedPhone,
+                    );
+
+                    try {
+                        if (isOpen) {
+                            return await this.whatsappProvider.sendMessage({
+                                tenantId: context.tenantId,
+                                clientIdentifier: normalizedPhone,
+                                content: message,
+                            });
+                        }
+
+                        if (!platformAlertsTenantId) {
+                            this.logger.error(
+                                `${EscalationEventType.ESCALATION_NOTIFICATION_SKIPPED}: janela de 24h fechada para ${normalizedPhone} e PLATFORM_ALERTS_TENANT_ID não configurado — notificação não enviada.`,
+                            );
+                            return { messageId: null };
+                        }
+
+                        return await this.whatsappProvider.sendMessage({
+                            tenantId: platformAlertsTenantId,
+                            clientIdentifier: normalizedPhone,
+                            content: '',
+                            templateName: 'escalacao_presencia_alerta',
+                            templateLanguage: 'pt_BR',
+                            templateParams: [
+                                context.contactName,
+                                context.contactPhone,
+                                escalationReasonToLabel(escalation.reason),
+                                escalation.priority.toUpperCase(),
+                                new Date().toLocaleString('pt-BR'),
+                                context.conversationId,
+                            ],
+                        });
+                    } catch (sendError) {
+                        this.logger.error(
+                            `${EscalationEventType.ESCALATION_NOTIFICATION_SKIPPED}: falha ao notificar ${normalizedPhone}: ${sendError instanceof Error ? sendError.message : String(sendError)}`,
+                        );
+                        return { messageId: null };
+                    }
+                }),
             );
+
+            const wamid = sendResults.find(r => r.messageId)?.messageId ?? null;
 
             this.logger.log(
                 `${EscalationEventType.ESCALATION_NOTIFICATION_SENT}: Notificação enviada para ${adminPhones.length} admin(s): ${adminPhones.join(', ')}`,
@@ -148,10 +197,10 @@ export class PresenciaEscalationNotificationService {
                 cooldownGroup,
             });
 
-            // 6. Atualizar EscalationLog.notificationSentAt
+            // 6. Atualizar EscalationLog.notificationSentAt e o wamid de correlação
             await this.prisma.escalationLog.update({
                 where: { id: escalation.escalationLogId },
-                data: { notificationSentAt: new Date() },
+                data: { notificationSentAt: new Date(), notificationWamid: wamid },
             });
 
             this.logger.log(

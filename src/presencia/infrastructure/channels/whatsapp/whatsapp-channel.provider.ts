@@ -27,6 +27,7 @@ interface WhatsAppWebhookValue {
         text?: { body: string };
         image?: { caption?: string };
         audio?: { id: string };
+        context?: { id?: string };
     }>;
 }
 
@@ -84,6 +85,7 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
                 waId: msg.from,
                 messageType: msg.type,
                 profileName: value.contacts?.[0]?.profile?.name ?? null,
+                replyToExternalId: msg.context?.id ?? undefined,
             },
         };
     }
@@ -91,7 +93,7 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
     /** @param params - tenantId, clientIdentifier, content; sends via WhatsApp Cloud API v25.0. */
     // TODO(evolution): quando houver segundo provedor, resolver o transporte por
     // connection.provider via factory em vez de chamar a Graph API diretamente.
-    async sendMessage(params: SendMessageParams): Promise<void> {
+    async sendMessage(params: SendMessageParams): Promise<{ messageId: string | null }> {
         const connection = await this.connectionRepo.findDefaultByTenantId(params.tenantId);
         if (!connection) {
             this.logger.error(
@@ -121,12 +123,26 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
                   template: {
                       name: params.templateName,
                       language: { code: params.templateLanguage || 'pt_BR' },
+                      ...(params.templateParams?.length && {
+                          components: [
+                              {
+                                  type: 'body',
+                                  parameters: params.templateParams.map(text => ({
+                                      type: 'text',
+                                      text,
+                                  })),
+                              },
+                          ],
+                      }),
                   },
               }
             : {
                   messaging_product: 'whatsapp',
                   recipient_type: 'individual',
                   to,
+                  ...(params.replyToExternalId && {
+                      context: { message_id: params.replyToExternalId },
+                  }),
                   type: 'text',
                   text: { body: params.content },
               };
@@ -170,11 +186,48 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
                 }
             }
 
+            // Round 4 fix (I4): se a mensagem tinha citação (context.message_id), a
+            // Meta pode rejeitar só por causa dela (ex.: wamid muito antigo/deletado)
+            // — sem isso, o turno inteiro derrubava (webhook aborta bolhas restantes;
+            // citação manual do profissional nem chega a ser enviada nem persistida)
+            // por causa de um problema que é só da citação, não da mensagem em si.
+            // Tenta reenviar UMA vez sem `context` (texto normal, sem citação) antes
+            // de lançar a exceção. Se o retry também falhar, cai no tratamento de
+            // erro original abaixo (log + throw).
+            if (params.replyToExternalId) {
+                const retryBody: Record<string, unknown> = { ...(body as Record<string, unknown>) };
+                delete retryBody.context;
+
+                this.logger.warn(
+                    `[WhatsAppChannelProvider] Falha ao enviar com citação (status ${res.status}), ` +
+                        `reenviando sem context.message_id (tenant ${params.tenantId})`,
+                );
+
+                const retryRes = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${token}`,
+                    },
+                    body: JSON.stringify(retryBody),
+                });
+
+                if (retryRes.ok) {
+                    const retryResponseBody = (await retryRes.json()) as {
+                        messages?: { id?: string }[];
+                    };
+                    return { messageId: retryResponseBody.messages?.[0]?.id ?? null };
+                }
+            }
+
             this.logger.error(
                 `[WhatsAppChannelProvider] WhatsApp API error: ${res.status} ${text}`,
             );
             throw new InternalServerErrorException('Falha ao enviar mensagem WhatsApp');
         }
+
+        const responseBody = (await res.json()) as { messages?: { id?: string }[] };
+        return { messageId: responseBody.messages?.[0]?.id ?? null };
     }
 
     /**
