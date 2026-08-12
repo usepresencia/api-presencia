@@ -777,9 +777,16 @@ export class PresenciaService {
             // o conteúdo final (a rodada terminou antecipadamente sem resposta livre) —
             // os guards precisam avaliar o conteúdo concatenado das respostas
             // estruturadas, sem os marcadores técnicos de citação.
+            // Round 2 fix: structuredReplies e responseContent não são mutuamente
+            // exclusivos — uma rodada mista (reply_to_message + outra tool na mesma
+            // rodada) seguida de uma rodada de texto livre final deixa AMBOS
+            // populados. Os guards precisam avaliar tudo que será mandado ao cliente.
             const guardCheckContent =
                 structuredReplies.length > 0
-                    ? structuredReplies.map(r => r.content).join('\n\n')
+                    ? [
+                          ...structuredReplies.map(r => r.content),
+                          ...(responseContent ? [responseContent] : []),
+                      ].join('\n\n')
                     : responseContent;
 
             this.logger.debug(
@@ -843,8 +850,24 @@ export class PresenciaService {
                     }
                 }
 
+                // Round 2 fix: guardCheckContent é um const computado ANTES da
+                // sanitização do PostLLMGuard — se isSanitized reatribuiu
+                // responseContent (e possivelmente esvaziou structuredReplies, acima),
+                // extractClaims precisa ver o conteúdo efetivo pós-sanitização, não o
+                // congelado. contentPostGuard/postLlmGuard acima continuam usando
+                // guardCheckContent (pré-sanitização) de propósito — são eles que
+                // decidem se sanitiza, usar a própria saída deles como entrada seria
+                // circular.
+                const groundingContent =
+                    structuredReplies.length > 0
+                        ? [
+                              ...structuredReplies.map(r => r.content),
+                              ...(responseContent ? [responseContent] : []),
+                          ].join('\n\n')
+                        : responseContent;
+
                 // Sprint 3: FactualGroundingService — verifica se claims na resposta têm respaldo de tools
-                const claims = this.factualGrounding.extractClaims(guardCheckContent);
+                const claims = this.factualGrounding.extractClaims(groundingContent);
                 const groundingResult = this.factualGrounding.groundResponse(
                     claims,
                     turnToolResults,
@@ -873,9 +896,15 @@ export class PresenciaService {
                     `[MESSAGE_GENERATION_COMPLETE]: AI response validated successfully (${responseContent.length} chars)`,
                 );
                 if (structuredReplies.length > 0) {
-                    return structuredReplies
+                    // Round 2 fix: uma rodada mista (reply_to_message + outra tool)
+                    // seguida de uma rodada de texto livre final deixa responseContent
+                    // com conteúdo real (resposta à pergunta que precisou da outra
+                    // tool) — não é seguro descartá-lo só porque structuredReplies
+                    // também está populado. Anexa como bloco final sem marcador.
+                    const replyBlocks = structuredReplies
                         .map(r => `---REPLY:${r.wamid}---\n${r.content}`)
                         .join('\n');
+                    return responseContent ? `${replyBlocks}\n${responseContent}` : replyBlocks;
                 }
                 return responseContent;
             }
