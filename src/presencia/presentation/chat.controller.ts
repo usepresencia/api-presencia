@@ -142,16 +142,41 @@ export class ChatController {
             limit: limit ? parseInt(limit, 10) : 50,
             before,
         });
-        return messages.map(m => ({
-            id: m.id,
-            conversationId: m.conversationId,
-            sender: m.sender,
-            channel: m.channel,
-            contentText: m.contentText,
-            contentImageUrl: m.contentImageUrl,
-            contentAudioUrl: m.contentAudioUrl,
-            createdAt: m.createdAt.toISOString(),
-        }));
+
+        const dtos: MessageDto[] = [];
+        for (const m of messages) {
+            const replyToExternalId = (m.metadata as { replyToExternalId?: string } | undefined)
+                ?.replyToExternalId;
+            let replyTo: MessageDto['replyTo'];
+            if (replyToExternalId) {
+                const quoted = await this.messageRepo.findByConversationIdAndExternalId(
+                    id,
+                    replyToExternalId,
+                );
+                if (quoted) {
+                    replyTo = {
+                        messageId: quoted.id,
+                        senderLabel: quoted.sender,
+                        preview:
+                            quoted.contentText.length > 80
+                                ? `${quoted.contentText.slice(0, 80)}...`
+                                : quoted.contentText,
+                    };
+                }
+            }
+            dtos.push({
+                id: m.id,
+                conversationId: m.conversationId,
+                sender: m.sender,
+                channel: m.channel,
+                contentText: m.contentText,
+                contentImageUrl: m.contentImageUrl,
+                contentAudioUrl: m.contentAudioUrl,
+                createdAt: m.createdAt.toISOString(),
+                replyTo,
+            });
+        }
+        return dtos;
     }
 
     /** Sends a message in the current user's conversation; creates conversation if needed; returns Presencia reply if autoReply on. */

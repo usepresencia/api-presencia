@@ -73,6 +73,11 @@ export class MessageDto {
     contentImageUrl?: string;
     contentAudioUrl?: string;
     createdAt: string;
+    replyTo?: {
+        messageId: string;
+        senderLabel: string;
+        preview: string;
+    };
 }
 
 export class ToggleAutoReplyResponseDto {
