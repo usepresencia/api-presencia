@@ -116,6 +116,7 @@ export class PresenciaService {
         contentAudioUrl?: string;
         autoReplyEnabled: boolean;
         presenciaEnabled: boolean;
+        replyToExternalId?: string;
     }): Promise<string> {
         const { tenantId, conversationId, autoReplyEnabled, presenciaEnabled, ...rest } = params;
 
@@ -173,6 +174,7 @@ export class PresenciaService {
         contentText: string;
         contentImageUrl?: string;
         contentAudioUrl?: string;
+        replyToExternalId?: string;
     }): Promise<string> {
         const { tenantId, conversationId, channel, contentText } = params;
 
@@ -317,6 +319,44 @@ export class PresenciaService {
                 limit: 30,
             });
 
+            const BURST_CONTEXT_WINDOW = 4;
+            let burstStart = history.length;
+            for (let i = history.length - 1; i >= 0; i--) {
+                if (history[i].sender === 'client') {
+                    burstStart = i;
+                } else {
+                    break;
+                }
+            }
+            const unansweredClientMessages = history.slice(burstStart);
+            const contextStart = Math.max(0, burstStart - BURST_CONTEXT_WINDOW);
+            const burstWindowMessages = history.slice(contextStart);
+            const burstWindow =
+                unansweredClientMessages.length >= 2
+                    ? burstWindowMessages.map((m, i) => ({
+                          index: i + 1,
+                          sender: m.sender,
+                          text: m.contentText,
+                          wamid: (m.metadata as { externalId?: string } | undefined)?.externalId,
+                      }))
+                    : undefined;
+
+            let quotedContext:
+                | { senderLabel: 'client' | 'presencia' | 'professional'; text: string }
+                | undefined;
+            if (params.replyToExternalId) {
+                const quotedMessage = await this.messageRepo.findByConversationIdAndExternalId(
+                    conversationId,
+                    params.replyToExternalId,
+                );
+                if (quotedMessage) {
+                    quotedContext = {
+                        senderLabel: quotedMessage.sender,
+                        text: quotedMessage.contentText,
+                    };
+                }
+            }
+
             // BUG 2.4: Redigir recentMessages uma vez para uso em TODOS os contextos de escalation.
             // O caminho do escalationContext era separado e ignorado pelo redactSensitive do historyService.
             const redactedRecentMessages = history
@@ -435,6 +475,12 @@ export class PresenciaService {
                 pendingFlow: convState?.pendingFlow ?? null,
                 flowStatus,
                 flowContextPreviousFlow,
+                burstWindow: burstWindow?.map(({ index, sender, text }) => ({
+                    index,
+                    sender,
+                    text,
+                })),
+                quotedContext,
             });
             const temperature = profile.toneAdjustmentsByIntent[intent]?.temperature ?? 0.7;
 
