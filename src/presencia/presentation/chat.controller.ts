@@ -299,8 +299,14 @@ export class ChatController {
                 let replyToExternalId: string | undefined;
                 if (dto.replyToMessageId) {
                     const quoted = await this.messageRepo.findById(dto.replyToMessageId);
-                    replyToExternalId = (quoted?.metadata as { externalId?: string } | undefined)
-                        ?.externalId;
+                    // M1: findById não filtra por conversa/tenant — sem essa checagem, um
+                    // profissional poderia citar (e vazar o wamid de) uma mensagem de outra
+                    // conversa/tenant. Se não pertencer a esta conversa, trata como "não
+                    // encontrada" (mesma degradação graciosa já usada quando quoted é null).
+                    const belongsToThisConversation = quoted?.conversationId === id;
+                    replyToExternalId = belongsToThisConversation
+                        ? (quoted?.metadata as { externalId?: string } | undefined)?.externalId
+                        : undefined;
                 }
                 let externalId: string | null = null;
                 const provider = this.channelRegistry.get(CHANNEL_WHATSAPP);

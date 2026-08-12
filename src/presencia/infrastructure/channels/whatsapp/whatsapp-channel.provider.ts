@@ -186,6 +186,40 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
                 }
             }
 
+            // Round 4 fix (I4): se a mensagem tinha citação (context.message_id), a
+            // Meta pode rejeitar só por causa dela (ex.: wamid muito antigo/deletado)
+            // — sem isso, o turno inteiro derrubava (webhook aborta bolhas restantes;
+            // citação manual do profissional nem chega a ser enviada nem persistida)
+            // por causa de um problema que é só da citação, não da mensagem em si.
+            // Tenta reenviar UMA vez sem `context` (texto normal, sem citação) antes
+            // de lançar a exceção. Se o retry também falhar, cai no tratamento de
+            // erro original abaixo (log + throw).
+            if (params.replyToExternalId) {
+                const retryBody: Record<string, unknown> = { ...(body as Record<string, unknown>) };
+                delete retryBody.context;
+
+                this.logger.warn(
+                    `[WhatsAppChannelProvider] Falha ao enviar com citação (status ${res.status}), ` +
+                        `reenviando sem context.message_id (tenant ${params.tenantId})`,
+                );
+
+                const retryRes = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${token}`,
+                    },
+                    body: JSON.stringify(retryBody),
+                });
+
+                if (retryRes.ok) {
+                    const retryResponseBody = (await retryRes.json()) as {
+                        messages?: { id?: string }[];
+                    };
+                    return { messageId: retryResponseBody.messages?.[0]?.id ?? null };
+                }
+            }
+
             this.logger.error(
                 `[WhatsAppChannelProvider] WhatsApp API error: ${res.status} ${text}`,
             );

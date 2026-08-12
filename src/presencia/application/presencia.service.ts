@@ -365,12 +365,23 @@ export class PresenciaService {
             const unansweredClientMessages = history.slice(burstStart);
             const contextStart = Math.max(0, burstStart - BURST_CONTEXT_WINDOW);
             const burstWindowMessages = history.slice(contextStart);
+            // Round 4 fix (I2): wamid só existe em mensagens do canal whatsapp
+            // (metadata.externalId vem do webhook da Meta). No canal app/sandbox
+            // nenhuma mensagem tem wamid — sem esse gate, reply_to_message ficava
+            // disponível mas sempre citando um canal sem wamid nenhum (índice
+            // válido, wamid sempre ausente), um cenário sem saída limpa. Restringe
+            // a computação de burstWindow (e, por consequência, a seção do prompt
+            // que lista a rajada) ao canal whatsapp.
             const burstWindow =
-                unansweredClientMessages.length >= 2
+                channel === 'whatsapp' && unansweredClientMessages.length >= 2
                     ? burstWindowMessages.map((m, i) => ({
                           index: i + 1,
                           sender: m.sender,
-                          text: m.contentText,
+                          // Round 4 fix (I3): mesma redação de PII aplicada ao resto do
+                          // histórico/prompt (textRedaction.redactAll) — sem isso, o
+                          // texto cru da rajada reintroduzia CPF/e-mail/telefone que a
+                          // política de redação remove em todo o resto do fluxo.
+                          text: this.textRedaction.redactAll(m.contentText),
                           wamid: (m.metadata as { externalId?: string } | undefined)?.externalId,
                       }))
                     : undefined;
@@ -386,7 +397,8 @@ export class PresenciaService {
                 if (quotedMessage) {
                     quotedContext = {
                         senderLabel: quotedMessage.sender,
-                        text: quotedMessage.contentText,
+                        // Round 4 fix (I3): mesma redação de PII do resto do prompt.
+                        text: this.textRedaction.redactAll(quotedMessage.contentText),
                     };
                 }
             }
@@ -542,8 +554,19 @@ export class PresenciaService {
             // Task 7: respostas estruturadas via reply_to_message, acumuladas fora do
             // fluxo normal de tool results — codificadas no retorno final com marcador
             // ---REPLY:<wamid>--- quando presentes.
-            const structuredReplies: { messageIndex: number; content: string; wamid: string }[] =
-                [];
+            const structuredReplies: {
+                messageIndex: number;
+                content: string;
+                wamid: string | null;
+            }[] = [];
+            // Round 4 fix (I1): distingue "a rodada terminou porque a IA deu uma
+            // resposta final de texto livre genuína" (break original, abaixo) de
+            // "a rodada terminou porque foi só reply_to_message" (early-break do
+            // Round 1). Só a primeira situação autoriza anexar responseContent —
+            // caso contrário um preâmbulo incidental que a IA às vezes manda junto
+            // com os tool_use calls (ex.: "Vou responder cada uma:") vazaria como
+            // bolha extra, mesmo nunca tendo chegado ao cliente antes desta feature.
+            let endedViaFreeTextRound = false;
 
             this.logger.debug(
                 `[AI_PROVIDER_CALL]: Calling AI provider with ${chatMessages.length} messages and ${PRESENCIA_TOOL_DEFINITIONS.length} tools available`,
@@ -575,6 +598,7 @@ export class PresenciaService {
                         this.logger.debug(
                             `[AI_RESPONSE_FINAL]: AI returned final response (no tool calls needed)`,
                         );
+                        endedViaFreeTextRound = true;
                         break;
                     }
 
@@ -597,13 +621,19 @@ export class PresenciaService {
                                     : undefined;
 
                             if (parsed.success && target) {
-                                if (target.wamid) {
-                                    structuredReplies.push({
-                                        messageIndex: parsed.data.messageIndex,
-                                        content: parsed.data.content,
-                                        wamid: target.wamid,
-                                    });
-                                }
+                                // Round 4 fix (I2): antes, um target sem wamid (mensagem
+                                // antiga sem metadata.externalId) simplesmente pulava o
+                                // push — o tool_result ainda dizia 'ok' pra IA, que achava
+                                // que tinha respondido, mas a resposta nunca ia pro
+                                // structuredReplies. Se outras tool calls da mesma rodada
+                                // tivessem wamid, o early-break disparava e essa resposta
+                                // específica sumia sem chegar ao cliente. Agora sempre
+                                // empurra (wamid null vira bloco ---NO_REPLY--- no Step 6).
+                                structuredReplies.push({
+                                    messageIndex: parsed.data.messageIndex,
+                                    content: parsed.data.content,
+                                    wamid: target.wamid ?? null,
+                                });
                                 toolResults.push({
                                     toolCallId: tc.id,
                                     content: 'ok',
@@ -937,20 +967,37 @@ export class PresenciaService {
                 // (message-splitter.util.ts) pra não ser fundido no corpo do
                 // último bloco ---REPLY:...--- pelo parser — sem isso ele saía
                 // citando a pergunta errada.
-                // Minor fix (Round 3): neutraliza qualquer linha de r.content ou
-                // responseContent que coincida literalmente com um dos marcadores
-                // técnicos, pra não corromper o parsing de splitIntoResponseBubbles
-                // do lado do consumidor (ver escapeReplyMarkerLines acima).
+                // Round 4 fix (I1): só anexa responseContent quando a rodada
+                // terminou pelo break ORIGINAL (endedViaFreeTextRound) — resposta
+                // final de texto livre genuína. O early-break do Round 1 (só
+                // reply_to_message) nunca seta a flag, então um preâmbulo
+                // incidental que a IA manda junto com os tool_use calls não vaza
+                // mais como bolha extra.
+                // Round 4 fix (I2): cada structuredReplies[i] pode ter wamid null
+                // (mensagem citada sem metadata.externalId) — o bloco usa
+                // ---NO_REPLY--- em vez de ---REPLY:<wamid>--- nesse caso,
+                // preservando a resposta em vez de descartá-la silenciosamente.
+                // Minor fix (Round 3 / M3): neutraliza qualquer linha de
+                // r.content ou responseContent que coincida literalmente com um
+                // dos marcadores técnicos, pra não corromper o parsing de
+                // splitIntoResponseBubbles do lado do consumidor (ver
+                // escapeReplyMarkerLines acima) — inclusive no caminho SEM
+                // citação (else abaixo).
                 let finalContent: string;
                 if (structuredReplies.length > 0) {
                     const replyBlocks = structuredReplies
-                        .map(r => `---REPLY:${r.wamid}---\n${escapeReplyMarkerLines(r.content)}`)
+                        .map(r =>
+                            r.wamid
+                                ? `---REPLY:${r.wamid}---\n${escapeReplyMarkerLines(r.content)}`
+                                : `---NO_REPLY---\n${escapeReplyMarkerLines(r.content)}`,
+                        )
                         .join('\n');
-                    finalContent = responseContent
-                        ? `${replyBlocks}\n---NO_REPLY---\n${escapeReplyMarkerLines(responseContent)}`
-                        : replyBlocks;
+                    finalContent =
+                        endedViaFreeTextRound && responseContent
+                            ? `${replyBlocks}\n---NO_REPLY---\n${escapeReplyMarkerLines(responseContent)}`
+                            : replyBlocks;
                 } else {
-                    finalContent = responseContent;
+                    finalContent = escapeReplyMarkerLines(responseContent);
                 }
 
                 this.logger.debug(
