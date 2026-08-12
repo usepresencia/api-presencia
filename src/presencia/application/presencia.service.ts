@@ -61,6 +61,39 @@ const UNKNOWN_STREAK_THRESHOLD = 3;
 /** Sprint 2 #2.8 — deadline global por turno (AI + tool loop). */
 const TURN_TIMEOUT_MS = 30_000;
 
+// Task 7 (Round 3, achado Minor): mesmos marcadores que message-splitter.util.ts
+// reconhece pra montar bolhas de resposta citada. Duplicados aqui (não
+// exportados do splitter) só pra neutralizar linhas que coincidam com eles
+// antes de embutir conteúdo da IA no retorno final — ver escapeReplyMarkerLines.
+const REPLY_MARKER_LINE_PATTERN = /^---REPLY:.+?---$/;
+const NO_REPLY_MARKER_LINE = '---NO_REPLY---';
+
+/**
+ * Neutraliza, dentro de `text`, qualquer linha que coincida exatamente com um
+ * dos marcadores técnicos usados por `splitIntoResponseBubbles` para separar
+ * respostas citadas (---REPLY:<wamid>---) e o bloco de texto livre final
+ * (---NO_REPLY---). Sem isso, se a IA reproduzir essa sequência literal no
+ * conteúdo (acidente ou tentativa de prompt injection), o parser do lado do
+ * consumidor interpretaria como um marcador de verdade e corromperia o
+ * agrupamento/citação das bolhas. Insere um caractere zero-width (U+200B) no
+ * início da linha — imperceptível na renderização do WhatsApp, mas suficiente
+ * pra quebrar o match exato (`line.trim() === NO_REPLY_MARKER` /
+ * `REPLY_MARKER_PATTERN.test(line.trim())`) do parser.
+ */
+function escapeReplyMarkerLines(text: string): string {
+    if (!text) return text;
+    return text
+        .split('\n')
+        .map(line => {
+            const trimmed = line.trim();
+            if (trimmed === NO_REPLY_MARKER_LINE || REPLY_MARKER_LINE_PATTERN.test(trimmed)) {
+                return `​${line}`;
+            }
+            return line;
+        })
+        .join('\n');
+}
+
 @Injectable()
 export class PresenciaService {
     private readonly logger = new Logger(PresenciaService.name);
@@ -790,7 +823,10 @@ export class PresenciaService {
                     : responseContent;
 
             this.logger.debug(
-                `[MESSAGE_VALIDATION_POST_GUARD]: Validating AI response with post-guard (${responseContent.length} chars)`,
+                // Minor fix (Round 3): loga o tamanho do conteúdo efetivamente
+                // avaliado pelo guard (guardCheckContent), não o de responseContent
+                // isolado — divergem quando há structuredReplies.
+                `[MESSAGE_VALIDATION_POST_GUARD]: Validating AI response with post-guard (${guardCheckContent.length} chars)`,
             );
             const postGuardResult = this.contentPostGuard.validateLLMResponse(
                 {
@@ -892,21 +928,38 @@ export class PresenciaService {
                     }
                 }
 
-                this.logger.debug(
-                    `[MESSAGE_GENERATION_COMPLETE]: AI response validated successfully (${responseContent.length} chars)`,
-                );
+                // Round 2 fix: uma rodada mista (reply_to_message + outra tool)
+                // seguida de uma rodada de texto livre final deixa responseContent
+                // com conteúdo real (resposta à pergunta que precisou da outra
+                // tool) — não é seguro descartá-lo só porque structuredReplies
+                // também está populado. Anexa como bloco final.
+                // Round 3 fix: o bloco extra precisa do marcador ---NO_REPLY---
+                // (message-splitter.util.ts) pra não ser fundido no corpo do
+                // último bloco ---REPLY:...--- pelo parser — sem isso ele saía
+                // citando a pergunta errada.
+                // Minor fix (Round 3): neutraliza qualquer linha de r.content ou
+                // responseContent que coincida literalmente com um dos marcadores
+                // técnicos, pra não corromper o parsing de splitIntoResponseBubbles
+                // do lado do consumidor (ver escapeReplyMarkerLines acima).
+                let finalContent: string;
                 if (structuredReplies.length > 0) {
-                    // Round 2 fix: uma rodada mista (reply_to_message + outra tool)
-                    // seguida de uma rodada de texto livre final deixa responseContent
-                    // com conteúdo real (resposta à pergunta que precisou da outra
-                    // tool) — não é seguro descartá-lo só porque structuredReplies
-                    // também está populado. Anexa como bloco final sem marcador.
                     const replyBlocks = structuredReplies
-                        .map(r => `---REPLY:${r.wamid}---\n${r.content}`)
+                        .map(r => `---REPLY:${r.wamid}---\n${escapeReplyMarkerLines(r.content)}`)
                         .join('\n');
-                    return responseContent ? `${replyBlocks}\n${responseContent}` : replyBlocks;
+                    finalContent = responseContent
+                        ? `${replyBlocks}\n---NO_REPLY---\n${escapeReplyMarkerLines(responseContent)}`
+                        : replyBlocks;
+                } else {
+                    finalContent = responseContent;
                 }
-                return responseContent;
+
+                this.logger.debug(
+                    // Minor fix (Round 3): loga o tamanho do conteúdo efetivamente
+                    // retornado (finalContent), não o de responseContent isolado —
+                    // divergem quando há structuredReplies.
+                    `[MESSAGE_GENERATION_COMPLETE]: AI response validated successfully (${finalContent.length} chars)`,
+                );
+                return finalContent;
             }
 
             // Sprint 2 #2.2c: escalar ao invés de retornar refusal silencioso

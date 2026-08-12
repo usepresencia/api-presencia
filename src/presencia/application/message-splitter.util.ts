@@ -79,6 +79,16 @@ function dedupeConsecutive(parts: string[]): string[] {
 }
 
 const REPLY_MARKER_PATTERN = /^---REPLY:(.+?)---$/;
+/**
+ * Marca o início de um bloco de resposta SEM citação, no meio de um texto
+ * que também contém blocos `---REPLY:<wamid>---`. Usado quando o turno
+ * mistura respostas citadas com uma resposta de texto livre (ex.: rodada
+ * com `reply_to_message` + outra tool na mesma rodada, seguida de uma
+ * rodada de texto livre respondendo a pergunta que precisou da outra
+ * tool) — sem isso, esse texto residual seria fundido no corpo do último
+ * bloco `---REPLY:...---` e sairia citando a pergunta errada.
+ */
+const NO_REPLY_MARKER = '---NO_REPLY---';
 
 export interface ResponseBubble {
     content: string;
@@ -95,27 +105,37 @@ export function splitIntoResponseBubbles(
 
     const lines = text.split('\n');
     const hasReplyMarker = lines.some(line => REPLY_MARKER_PATTERN.test(line.trim()));
+    const hasNoReplyMarker = lines.some(line => line.trim() === NO_REPLY_MARKER);
 
-    if (!hasReplyMarker) {
+    if (!hasReplyMarker && !hasNoReplyMarker) {
         return splitIntoMessageParts(text, maxParts).map(content => ({ content }));
     }
 
-    const blocks: { wamid: string; body: string }[] = [];
-    let currentWamid: string | null = null;
+    // `current === null` → nenhum bloco iniciado ainda (texto solto antes do
+    // primeiro marcador continua sendo descartado, comportamento preservado).
+    // `current = { wamid: 'xxx' }` → bloco iniciado por ---REPLY:xxx---.
+    // `current = { wamid: null }` → bloco iniciado por ---NO_REPLY--- (bolha
+    // final sem replyToExternalId).
+    const blocks: { wamid: string | null; body: string }[] = [];
+    let current: { wamid: string | null } | null = null;
     let currentLines: string[] = [];
 
     const flush = () => {
-        if (currentWamid !== null) {
-            blocks.push({ wamid: currentWamid, body: currentLines.join('\n').trim() });
+        if (current !== null) {
+            blocks.push({ wamid: current.wamid, body: currentLines.join('\n').trim() });
         }
         currentLines = [];
     };
 
     for (const line of lines) {
-        const match = REPLY_MARKER_PATTERN.exec(line.trim());
+        const trimmed = line.trim();
+        const match = REPLY_MARKER_PATTERN.exec(trimmed);
         if (match) {
             flush();
-            currentWamid = match[1];
+            current = { wamid: match[1] };
+        } else if (trimmed === NO_REPLY_MARKER) {
+            flush();
+            current = { wamid: null };
         } else {
             currentLines.push(line);
         }
@@ -127,7 +147,9 @@ export function splitIntoResponseBubbles(
         if (!block.body) continue;
         const subParts = splitIntoMessageParts(block.body, maxParts);
         for (const part of subParts) {
-            bubbles.push({ content: part, replyToExternalId: block.wamid });
+            bubbles.push(
+                block.wamid ? { content: part, replyToExternalId: block.wamid } : { content: part },
+            );
         }
     }
 

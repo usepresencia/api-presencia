@@ -190,4 +190,42 @@ describe('splitIntoMessageParts', () => {
             { content: 'Só essa tem texto.', replyToExternalId: 'wamid.BBB' },
         ]);
     });
+
+    // ── splitIntoResponseBubbles: com marcador ---NO_REPLY--- ──
+
+    it('splitIntoResponseBubbles splits a REPLY block followed by a NO_REPLY block into 2 bubbles', () => {
+        const raw = '---REPLY:wamid.AAA---\ntexto citado\n---NO_REPLY---\ntexto sem citação';
+        const bubbles = splitIntoResponseBubbles(raw);
+        expect(bubbles).toEqual([
+            { content: 'texto citado', replyToExternalId: 'wamid.AAA' },
+            { content: 'texto sem citação' },
+        ]);
+        expect(bubbles[1]).not.toHaveProperty('replyToExternalId');
+    });
+
+    it('splitIntoResponseBubbles returns a single bubble without replyToExternalId for NO_REPLY-only input', () => {
+        const raw = '---NO_REPLY---\ntexto';
+        const bubbles = splitIntoResponseBubbles(raw);
+        expect(bubbles).toEqual([{ content: 'texto' }]);
+        expect(bubbles[0]).not.toHaveProperty('replyToExternalId');
+    });
+
+    it('splitIntoResponseBubbles supports multiple REPLY blocks followed by a NO_REPLY block', () => {
+        const raw =
+            '---REPLY:wamid.AAA---\nSim, fazemos manicure!\n---REPLY:wamid.BBB---\nAos domingos ficamos fechados.\n---NO_REPLY---\nMais alguma coisa?';
+        const bubbles = splitIntoResponseBubbles(raw);
+        expect(bubbles).toEqual([
+            { content: 'Sim, fazemos manicure!', replyToExternalId: 'wamid.AAA' },
+            { content: 'Aos domingos ficamos fechados.', replyToExternalId: 'wamid.BBB' },
+            { content: 'Mais alguma coisa?' },
+        ]);
+    });
+
+    it('splitIntoResponseBubbles ignores an empty NO_REPLY block', () => {
+        const raw = '---REPLY:wamid.AAA---\nSó essa tem texto.\n---NO_REPLY---\n';
+        const bubbles = splitIntoResponseBubbles(raw);
+        expect(bubbles).toEqual([
+            { content: 'Só essa tem texto.', replyToExternalId: 'wamid.AAA' },
+        ]);
+    });
 });
