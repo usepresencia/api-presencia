@@ -150,4 +150,24 @@ export const PRESENCIA_TOOL_DEFINITIONS: ToolDefinition[] = [
             required: ['name'],
         },
     },
+    {
+        name: 'reply_to_message',
+        description:
+            'Responde citando uma mensagem específica da lista de contexto (do cliente ou uma mensagem sua/da Presencia) quando o cliente mandou 2+ perguntas/assuntos diferentes em sequência. Use uma chamada por pergunta distinta que você for responder separadamente. Não use para uma conversa fluida de 1 assunto só.',
+        parameters: {
+            type: 'object',
+            properties: {
+                messageIndex: {
+                    type: 'number',
+                    description:
+                        'O número [N] da mensagem na lista mostrada no contexto (pode ser do cliente ou sua/da Presencia)',
+                },
+                content: {
+                    type: 'string',
+                    description: 'O texto da resposta pra essa mensagem específica',
+                },
+            },
+            required: ['messageIndex', 'content'],
+        },
+    },
 ];

@@ -59,6 +59,11 @@ export const updateContactNameArgsSchema = z.object({
     name: z.string().min(1),
 });
 
+export const replyToMessageArgsSchema = z.object({
+    messageIndex: z.number().int().positive(),
+    content: z.string().min(1),
+});
+
 export const TOOL_ARG_SCHEMAS: Record<string, ReturnType<typeof z.object>> = {
     list_services: listServicesArgsSchema,
     get_available_slots: getAvailableSlotsArgsSchema,
