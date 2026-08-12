@@ -36,12 +36,17 @@ export class PostConversationIdMessageDto {
     @IsOptional()
     @IsString()
     templateLanguage?: string;
+
+    @IsOptional()
+    @IsString()
+    replyToMessageId?: string;
 }
 
 export class ConversationListItemDto {
     id: string;
     clientIdentifier: string;
     autoReplyEnabled: boolean;
+    presenciaEnabled: boolean;
     lastMessagePreview: string | null;
     lastMessageAt: string | null;
     updatedAt: string;
@@ -52,6 +57,7 @@ export class ConversationDetailDto {
     tenantId: string;
     clientIdentifier: string;
     autoReplyEnabled: boolean;
+    presenciaEnabled: boolean;
     createdAt: string;
     updatedAt: string;
     /** ISO da expiração da janela de 24h da Cloud API; null quando a regra não se aplica. */
@@ -67,6 +73,11 @@ export class MessageDto {
     contentImageUrl?: string;
     contentAudioUrl?: string;
     createdAt: string;
+    replyTo?: {
+        messageId: string;
+        senderLabel: string;
+        preview: string;
+    };
 }
 
 export class ToggleAutoReplyResponseDto {

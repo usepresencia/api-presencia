@@ -75,6 +75,41 @@ export const FRUSTRATED_PATTERNS_GLOBAL: RegExp[] = FRUSTRATED_PATTERNS_TEST.map
     re => new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'),
 );
 
+// NOTA: JS \b trata letras acentuadas (á-ÿ) como "não-palavra", então \b
+// colado a uma borda acentuada (ex.: "robô" seguido de espaço/pontuação, ou
+// "É" no início da frase) nunca fecha o boundary e o pattern nunca casa —
+// inclusive na frase-gatilho que motivou esta task ("Você é um robô, né?").
+// Por isso as duas regexes abaixo trocam o \b da borda acentuada por
+// lookaround explícito (?![a-zA-ZÀ-ÿ]) / (?<![a-zA-ZÀ-ÿ]), mantendo \b nas
+// bordas ASCII (onde ele funciona normalmente).
+export const IDENTITY_CHALLENGE_PATTERNS_TEST: RegExp[] = [
+    /\brob[oô](?![a-zA-ZÀ-ÿ])/i,
+    /\bchatbot\b/i,
+    /\binteligência\s+artificial\b/i,
+    /\bpessoa\s+de\s+verdade\b/i,
+    /\bhumano\s+de\s+verdade\b/i,
+    /(?<![a-zA-ZÀ-ÿ])[eé]\s+(?:um\s+)?humano\b/i,
+    /\bare\s+you\s+(?:a\s+)?(?:robot|bot|human|ai)\b/i,
+    // "é/eh/seria uma IA": ancorado à construção de desafio de identidade e com
+    // "IA" case-sensitive (maiúsculo) para nunca casar com "ia" verbo comum
+    // (pretérito imperfeito de "ir", ex.: "eu ia sair"). O lookbehind troca o
+    // \b da borda acentuada (mesmo motivo do "robô" acima: \b nunca fecha
+    // contra "é"), então usamos (?<![a-zA-ZÀ-ÿ]) antes de é/eh/seria.
+    /(?<![a-zA-ZÀ-ÿ])(?:[Éé]|[Ee]h|[Ss]eria)\s+(?:uma?\s+)?IA\b/,
+    // "robot" (loanword em inglês) não é coberto por \brob[oô]\b acima porque
+    // o "t" logo depois de "robo" é letra e derruba o lookahead negativo.
+    /\brobot(?![a-zA-ZÀ-ÿ])/i,
+    // "bot" isolado. Um \bbot\b ingênuo casaria dentro de "botão" porque o "ã"
+    // depois de "bot" é tratado como não-palavra pelo \b nativo do JS (mesmo
+    // bug de borda acentuada); por isso usamos o lookahead negativo já usado
+    // em robô/robot acima em vez de \b na borda direita.
+    /\bbot(?![a-zA-ZÀ-ÿ])/i,
+];
+
+export const IDENTITY_CHALLENGE_PATTERNS_GLOBAL: RegExp[] = IDENTITY_CHALLENGE_PATTERNS_TEST.map(
+    re => new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'),
+);
+
 /**
  * Conta ocorrências de padrões em um texto.
  * Usa a lista `_GLOBAL` passada. Retorna total de matches agregados.

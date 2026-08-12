@@ -908,6 +908,10 @@ model EscalationLog {
 
   /// Quando a notificação foi enviada para o supervisor
   notificationSentAt DateTime?
+  /// Message ID (wamid) retornado pela Meta no envio do alerta — correlação
+  /// tenant+escalação pra uso futuro (ex: feature "minha secretária"), sem
+  /// nenhuma lógica de roteamento implementada ainda.
+  notificationWamid  String?
   /// Quando a escalação foi resolvida
   resolvedAt         DateTime?
 

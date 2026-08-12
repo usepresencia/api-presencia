@@ -1,5 +1,7 @@
-import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadRequestException, Inject } from '@nestjs/common';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
+import type { IConversationStateRepository } from '../domain/conversation-state.types';
+import { PresenciaWebSocketGateway } from '../presentation/websocket.gateway';
 import {
     ListEscalationsQueryDto,
     EscalationListItemDto,
@@ -35,7 +37,12 @@ import {
 export class EscalationAdminService {
     private readonly logger = new Logger(EscalationAdminService.name);
 
-    constructor(private readonly prisma: PrismaService) {}
+    constructor(
+        private readonly prisma: PrismaService,
+        @Inject('IConversationStateRepository')
+        private readonly conversationStateRepo: IConversationStateRepository,
+        private readonly wsGateway: PresenciaWebSocketGateway,
+    ) {}
 
     /**
      * Lista escalações com filtros e paginação
@@ -172,7 +179,7 @@ export class EscalationAdminService {
             },
         });
 
-        const context = escalation.context ? JSON.parse(escalation.context as string) : {};
+        const context = (escalation.context as Record<string, unknown> | null) ?? {};
 
         return {
             id: escalation.id,
@@ -252,9 +259,33 @@ export class EscalationAdminService {
                     data: { presenciaEnabled: true },
                 });
 
+                // Limpa o estado de escalação em pendingData — sem isso, o
+                // fallback interno de processMessage (que checa
+                // pendingData.escalated) re-desabilita presenciaEnabled
+                // sozinho na próxima mensagem do cliente, reabrindo a
+                // escalação já resolvida e recriando o loop de lembretes.
+                const state = await this.conversationStateRepo.findByConversationId(
+                    escalation.conversationId,
+                );
+                const pendingData = (state?.pendingData as Record<string, unknown> | null) ?? {};
+                const escalationKeys = [
+                    'escalated',
+                    'escalationReason',
+                    'escalatedAt',
+                    'lastEscalationReminderAt',
+                ];
+                const clearedPendingData = Object.fromEntries(
+                    Object.entries(pendingData).filter(([key]) => !escalationKeys.includes(key)),
+                );
+                await this.conversationStateRepo.upsert(escalation.conversationId, tenantId, {
+                    pendingData: clearedPendingData,
+                });
+
                 this.logger.debug(
                     `[PRESENCIA_REACTIVATED]: Presencia reactivated for conversation ${escalation.conversationId}`,
                 );
+
+                this.wsGateway.emitPresenciaStatusChange(tenantId, escalation.conversationId, true);
             }
         }
 

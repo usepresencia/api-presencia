@@ -147,6 +147,18 @@ describe('PresenciaPromptBuilderService — structure', () => {
         expect(prompt).toContain('Dra. Ana');
     });
 
+    it('instructs empathy before escalating and forbids repeating the same acknowledgment', () => {
+        expect(prompt).toContain('reconheça o que o cliente sentiu');
+        expect(prompt).toContain('nunca repita a mesma frase de reconhecimento duas vezes');
+        expect(prompt).not.toContain('SEMPRE use a frase');
+    });
+
+    it('instructs lead qualification before pushing the product on out-of-scope requests', () => {
+        expect(prompt).toContain('# QUALIFICAÇÃO DE INTERESSE');
+        expect(prompt).toContain('lead desqualificado');
+        expect(prompt).not.toContain('prefere focar em outro objetivo');
+    });
+
     it('contains forbidden topics', () => {
         expect(prompt).toContain('política');
         expect(prompt).toContain('religião');
@@ -355,7 +367,9 @@ describe('PresenciaPromptBuilderService — client context', () => {
         const prompt = buildPrompt({ clientName: null });
         expect(prompt).toContain('não confirmado');
         expect(prompt).toContain('update_contact_name()');
-        expect(prompt).toContain('uma pergunta por vez');
+        // MINIMAL_INPUT usa intent: 'booking' (mid-task): a regra de "uma pergunta
+        // por vez" vira a variante que permite acumular com a pergunta do agendamento.
+        expect(prompt).toContain('nunca acumule com "como posso ajudar"');
     });
 
     it('handles name + request in same turn instruction', () => {
@@ -368,5 +382,98 @@ describe('PresenciaPromptBuilderService — client context', () => {
         const prompt = buildPrompt({ clientName: null });
         expect(prompt).toContain('Nunca mencione erros de sistema');
         expect(prompt).toContain('continue a conversa normalmente');
+    });
+
+    it('acknowledges the request first when intent is booking and name is unknown', () => {
+        const prompt = buildPrompt({ clientName: null, intent: 'booking' });
+        expect(prompt).toContain('Atenda o pedido primeiro');
+        expect(prompt).not.toContain('Pergunte como pode chamá-lo de forma natural na saudação');
+    });
+
+    it('asks for name upfront during greeting when name is unknown', () => {
+        const prompt = buildPrompt({ clientName: null, intent: 'greeting' });
+        expect(prompt).toContain('Pergunte como pode chamá-lo de forma natural na saudação');
+        expect(prompt).not.toContain('Atenda o pedido primeiro');
+    });
+});
+
+// ── Context recovery tone ────────────────────────────────────────────────────
+
+describe('PresenciaPromptBuilderService — context recovery tone', () => {
+    it('instructs varied, light acknowledgment when client skips context', () => {
+        const prompt = buildPrompt({ intent: 'booking' });
+        expect(prompt).toContain('reconheça com leveza');
+        expect(prompt).toContain('nunca com tom de correção');
+        expect(prompt).not.toContain('Opa, espera aí');
+    });
+});
+
+// ── Burst window section ─────────────────────────────────────────────────────
+
+describe('PresenciaPromptBuilderService — burst window section', () => {
+    function dynamicText(overrides: Partial<PromptBuilderInput> = {}): string {
+        const segments = new PresenciaPromptBuilderService().buildSystemSegments({
+            ...MINIMAL_INPUT,
+            ...overrides,
+        });
+        return segments.find(s => !s.cacheable)?.text ?? '';
+    }
+
+    it('includes the burst window section when burstWindow has entries', () => {
+        const dynamic = dynamicText({
+            burstWindow: [
+                { index: 1, sender: 'client', text: 'Vocês fazem manicure?' },
+                { index: 2, sender: 'client', text: 'E abrem aos domingos?' },
+            ],
+        });
+        expect(dynamic).toContain('MENSAGENS RECENTES PARA CITAÇÃO');
+        expect(dynamic).toContain('[1] Cliente: "Vocês fazem manicure?"');
+        expect(dynamic).toContain('[2] Cliente: "E abrem aos domingos?"');
+    });
+
+    it('omits the burst window section when burstWindow is absent', () => {
+        const dynamic = dynamicText();
+        expect(dynamic).not.toContain('MENSAGENS RECENTES PARA CITAÇÃO');
+    });
+
+    it('omits the burst window section when burstWindow is empty', () => {
+        const dynamic = dynamicText({ burstWindow: [] });
+        expect(dynamic).not.toContain('MENSAGENS RECENTES PARA CITAÇÃO');
+    });
+});
+
+// ── Quoted context section ───────────────────────────────────────────────────
+
+describe('PresenciaPromptBuilderService — quoted context section', () => {
+    function dynamicText(overrides: Partial<PromptBuilderInput> = {}): string {
+        const segments = new PresenciaPromptBuilderService().buildSystemSegments({
+            ...MINIMAL_INPUT,
+            ...overrides,
+        });
+        return segments.find(s => !s.cacheable)?.text ?? '';
+    }
+
+    it('includes the quoted context section labeling a client-sent quoted message', () => {
+        const dynamic = dynamicText({
+            quotedContext: { senderLabel: 'client', text: 'Prefiro sábado de manhã' },
+        });
+        expect(dynamic).toContain('CITAÇÃO DO CLIENTE');
+        expect(dynamic).toContain('[dele mesmo]');
+        expect(dynamic).toContain('Prefiro sábado de manhã');
+    });
+
+    it('includes the quoted context section labeling a Presencia-sent quoted message', () => {
+        const dynamic = dynamicText({
+            quotedContext: {
+                senderLabel: 'presencia',
+                text: 'Aos domingos ficamos fechados',
+            },
+        });
+        expect(dynamic).toContain('[da Presencia]');
+    });
+
+    it('omits the quoted context section when quotedContext is absent', () => {
+        const dynamic = dynamicText();
+        expect(dynamic).not.toContain('CITAÇÃO DO CLIENTE');
     });
 });

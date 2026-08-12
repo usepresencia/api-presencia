@@ -23,7 +23,7 @@ import { PresenciaWebSocketGateway, toNewMessagePayload } from './websocket.gate
 import type { IConversationRepository } from '../domain/conversation.repository.interface';
 import type { IMessageRepository } from '../domain/message.repository.interface';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
-import { splitIntoMessageParts } from '../application/message-splitter.util';
+import { splitIntoResponseBubbles } from '../application/message-splitter.util';
 import { normalizePhoneNumber } from '@/shared/utils/phone-normalizer.util';
 import { WhatsAppChannelProvider } from '../infrastructure/channels/whatsapp/whatsapp-channel.provider';
 import { extractStateEventWabaIds } from '../infrastructure/channels/whatsapp/whatsapp.utils';
@@ -277,12 +277,15 @@ export class WhatsappWebhookController {
             }
 
             if (!conversation) {
+                const platformAlertsTenantId = this.config.get<string>('PLATFORM_ALERTS_TENANT_ID');
                 conversation = await this.prisma.conversation.create({
                     data: {
                         tenantId,
                         clientIdentifier: phoneE164,
                         contactId: contact.id,
                         channel: 'whatsapp',
+                        ...(platformAlertsTenantId &&
+                            tenantId === platformAlertsTenantId && { autoReplyEnabled: false }),
                     },
                 });
                 this.wsGateway.emitConversationUpdated(tenantId, {
@@ -324,7 +327,7 @@ export class WhatsappWebhookController {
                 toNewMessagePayload(conversation.id as string, clientMsg),
             );
 
-            if (!conversation.autoReplyEnabled || !conversation.presenciaEnabled) {
+            if (!conversation.autoReplyEnabled) {
                 return;
             }
 
@@ -339,6 +342,9 @@ export class WhatsappWebhookController {
             // O controller retorna 200 OK instantaneamente pro Webhook. O processamento é assíncrono.
             setTimeout(() => {
                 void (async () => {
+                    // Bolha em processamento no momento de uma falha (log de erro abaixo) —
+                    // declarada fora do try pra permanecer acessível no catch.
+                    let bubbleContentAtFailure: string | undefined;
                     try {
                         const currentTimestamp = await this.redis.get(debounceKey);
                         if (currentTimestamp !== burstTimestamp) {
@@ -372,37 +378,60 @@ export class WhatsappWebhookController {
                         }
 
                         // Processar mensagem (enquanto user vê "digitando...")
-                        const responseText = await this.presenciaService.processMessage({
+                        const responseText = await this.presenciaService.handleIncomingMessage({
                             tenantId,
                             conversationId: conversation.id as string,
                             clientIdentifier: phoneE164,
                             channel,
                             contentText,
+                            autoReplyEnabled: true, // garantido pelo early return acima
+                            presenciaEnabled: conversation.presenciaEnabled,
+                            replyToExternalId: (
+                                metadata as { replyToExternalId?: string } | undefined
+                            )?.replyToExternalId,
                         });
 
                         // Se rate limit ou timeout ocorrer, service retorna string vazia
                         if (!responseText) return;
 
-                        const parts = splitIntoMessageParts(responseText);
-                        const effectiveParts = parts.length > 0 ? parts : [responseText];
+                        const bubbles = splitIntoResponseBubbles(responseText);
+                        const effectiveBubbles =
+                            bubbles.length > 0 ? bubbles : [{ content: responseText }];
 
                         // ── FASE 3: RESPOSTA ──
-                        for (const part of effectiveParts) {
+                        for (const bubble of effectiveBubbles) {
                             // T_typing = N_caracteres / V_digitacao, renovando o indicador se exceder o TTL de 25s
                             await this.sleepWithTyping(
-                                this.calculateTypingDelay(part.length),
+                                this.calculateTypingDelay(bubble.content.length),
                                 tenantId,
                                 externalId ?? null,
                                 whatsappProvider,
                             );
 
-                            // Salvar no banco e emitir WS
+                            // Enviar fisicamente primeiro, pra capturar o wamid retornado e
+                            // evitar persistir mensagem "fantasma" caso o envio falhe.
+                            bubbleContentAtFailure = bubble.content;
+                            const sendResult = await provider.sendMessage({
+                                tenantId,
+                                clientIdentifier: phoneE164,
+                                content: bubble.content,
+                                replyToExternalId: bubble.replyToExternalId,
+                            });
+                            // Envio confirmado — se algo falhar a partir daqui (ex.: persistência),
+                            // a bolha JÁ chegou ao cliente, então não deve aparecer como "não entregue".
+                            bubbleContentAtFailure = undefined;
+
+                            // Salvar no banco (com o próprio wamid + o citado) e emitir WS
                             const presenciaMsg = await this.messageRepo.create(
                                 conversation.id as string,
                                 {
                                     sender: 'presencia',
                                     channel,
-                                    contentText: part,
+                                    contentText: bubble.content,
+                                    metadata: {
+                                        externalId: sendResult.messageId ?? undefined,
+                                        replyToExternalId: bubble.replyToExternalId,
+                                    },
                                 },
                             );
                             this.wsGateway.emitNewMessage(
@@ -415,15 +444,11 @@ export class WhatsappWebhookController {
                                 conversationId: conversation.id as string,
                                 contactId: contact.id as string,
                                 occurredAt: new Date(),
-                                payload: { intent: 'unknown', contentLength: part.length },
+                                payload: {
+                                    intent: 'unknown',
+                                    contentLength: bubble.content.length,
+                                },
                                 source: 'PRESENCIA',
-                            });
-
-                            // Enviar fisicamente a mensagem (typing some automaticamente no WA)
-                            await provider.sendMessage({
-                                tenantId,
-                                clientIdentifier: phoneE164,
-                                content: part,
                             });
                         }
 
@@ -432,12 +457,20 @@ export class WhatsappWebhookController {
                             data: { lastOutboundAt: new Date(), lastMessageAt: new Date() },
                         });
                     } catch (asyncError) {
+                        // Se a falha ocorreu durante o envio físico de uma bolha (sendMessage),
+                        // ela não foi persistida (envia-antes-de-persistir) — logamos o conteúdo
+                        // (truncado) pra permitir debug/suporte depois ("o que a Presencia ia
+                        // responder quando a Meta rejeitou?").
+                        const bubbleSuffix =
+                            bubbleContentAtFailure !== undefined
+                                ? ` | bolha com falha de envio (${bubbleContentAtFailure.length} chars): "${bubbleContentAtFailure.slice(0, 200)}${bubbleContentAtFailure.length > 200 ? '…' : ''}"`
+                                : '';
                         this.logger.error(
                             `[WEBHOOK_ASYNC_ERROR]: Failed to process async webhook loop: ${
                                 asyncError instanceof Error
                                     ? asyncError.message
                                     : String(asyncError)
-                            }`,
+                            }${bubbleSuffix}`,
                             asyncError instanceof Error ? asyncError.stack : undefined,
                         );
                     }

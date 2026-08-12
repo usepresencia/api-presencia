@@ -4,6 +4,7 @@
  * @author Presencia <@presencia.com.br>
  */
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { IConversationalAiProvider } from '../domain/conversational-ai.provider';
 import type { ChatMessage } from '../domain/conversational-ai.provider';
 import type { IConversationRepository } from '../domain/conversation.repository.interface';
@@ -15,6 +16,7 @@ import { PersonalityResolverService } from './personality/personality-resolver.s
 import { IntentDetectorService } from './intent/intent-detector.service';
 import { type ToolsContext } from './tools/tools-registry.service';
 import { PRESENCIA_TOOL_DEFINITIONS } from './tools/tools.definitions';
+import { replyToMessageArgsSchema } from './tools/tools.schemas';
 import { DomainEventEmitterService } from './events/domain-event-emitter.service';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { deriveBehaviorPolicy } from '../domain/behavior.types';
@@ -43,11 +45,55 @@ import { RedisService } from '@/shared/infrastructure/cache/redis.service';
 import { TurnAccumulator } from './turn-accumulator';
 import { PostLLMGuard } from '../domain/guards/post-llm.guard';
 import { FactualGroundingService } from './guards/factual-grounding.service';
+import {
+    testPatterns,
+    IDENTITY_CHALLENGE_PATTERNS_TEST,
+    LEGAL_THREAT_PATTERNS_TEST,
+    ABUSIVE_LANGUAGE_PATTERNS_TEST,
+} from '../domain/guards/patterns';
+import {
+    shouldSendEscalationReminder,
+    pickEscalationReminderMessage,
+} from './helpers/escalation-reminder.util';
 
 const MAX_TOOL_ITERATIONS = 5;
 const UNKNOWN_STREAK_THRESHOLD = 3;
 /** Sprint 2 #2.8 — deadline global por turno (AI + tool loop). */
 const TURN_TIMEOUT_MS = 30_000;
+
+// Task 7 (Round 3, achado Minor): mesmos marcadores que message-splitter.util.ts
+// reconhece pra montar bolhas de resposta citada. Duplicados aqui (não
+// exportados do splitter) só pra neutralizar linhas que coincidam com eles
+// antes de embutir conteúdo da IA no retorno final — ver escapeReplyMarkerLines.
+const REPLY_MARKER_LINE_PATTERN = /^---REPLY:.+?---$/;
+const NO_REPLY_MARKER_LINE = '---NO_REPLY---';
+
+/**
+ * Neutraliza, dentro de `text`, qualquer linha que coincida exatamente com um
+ * dos marcadores técnicos usados por `splitIntoResponseBubbles` para separar
+ * respostas citadas (---REPLY:<wamid>---) e o bloco de texto livre final
+ * (---NO_REPLY---). Sem isso, se a IA reproduzir essa sequência literal no
+ * conteúdo (acidente ou tentativa de prompt injection), o parser do lado do
+ * consumidor interpretaria como um marcador de verdade e corromperia o
+ * agrupamento/citação das bolhas. Insere um caractere zero-width (U+200B) no
+ * início da linha — imperceptível na renderização do WhatsApp, mas suficiente
+ * pra quebrar o match exato (`line.trim() === NO_REPLY_MARKER` /
+ * `REPLY_MARKER_PATTERN.test(line.trim())`) do parser.
+ */
+function escapeReplyMarkerLines(text: string): string {
+    if (!text) return text;
+    return text
+        .split('\n')
+        .map(line => {
+            const trimmed = line.trim();
+            if (trimmed === NO_REPLY_MARKER_LINE || REPLY_MARKER_LINE_PATTERN.test(trimmed)) {
+                // eslint-disable-next-line no-irregular-whitespace -- U+200B intencional, ver comentário da função
+                return `​${line}`;
+            }
+            return line;
+        })
+        .join('\n');
+}
 
 @Injectable()
 export class PresenciaService {
@@ -84,7 +130,76 @@ export class PresenciaService {
         private readonly redis: RedisService,
         private readonly postLlmGuard: PostLLMGuard,
         private readonly factualGrounding: FactualGroundingService,
+        private readonly config: ConfigService,
     ) {}
+
+    /**
+     * Ponto único de entrada pra mensagens de cliente: decide entre
+     * silêncio (pausa manual), lembrete com cooldown (desabilitado por
+     * escalação), ou processamento normal. Bloqueio incondicional pro
+     * tenant de alertas da plataforma vem primeiro — nunca depende de
+     * autoReplyEnabled/presenciaEnabled, é uma trava de segurança
+     * independente contra cross-tenant.
+     */
+    async handleIncomingMessage(params: {
+        tenantId: string;
+        conversationId: string;
+        clientIdentifier: string;
+        channel: MessageChannel;
+        contentText: string;
+        contentImageUrl?: string;
+        contentAudioUrl?: string;
+        autoReplyEnabled: boolean;
+        presenciaEnabled: boolean;
+        replyToExternalId?: string;
+    }): Promise<string> {
+        const { tenantId, conversationId, autoReplyEnabled, presenciaEnabled, ...rest } = params;
+
+        const platformAlertsTenantId = this.config.get<string>('PLATFORM_ALERTS_TENANT_ID');
+        if (platformAlertsTenantId && tenantId === platformAlertsTenantId) {
+            this.logger.debug(
+                `[PLATFORM_ALERTS_TENANT_SKIP]: Mensagem no tenant de alertas da plataforma (${conversationId}) nunca gera resposta de IA.`,
+            );
+            return '';
+        }
+
+        if (!autoReplyEnabled) {
+            return '';
+        }
+
+        if (!presenciaEnabled) {
+            return this.buildEscalationReminderIfDue(tenantId, conversationId);
+        }
+
+        return this.processMessage({ tenantId, conversationId, ...rest });
+    }
+
+    /**
+     * Manda um lembrete variado se o cooldown de 30min já passou desde o
+     * último lembrete (ou desde a escalação, se nenhum lembrete foi
+     * mandado ainda). Persiste o novo timestamp em pendingData pra
+     * controlar o próximo cooldown. Retorna '' quando ainda dentro do
+     * cooldown (silêncio, evita spam).
+     */
+    private async buildEscalationReminderIfDue(
+        tenantId: string,
+        conversationId: string,
+    ): Promise<string> {
+        const state = await this.conversationStateRepo.findByConversationId(conversationId);
+        const pendingData = (state?.pendingData as Record<string, unknown> | null) ?? {};
+        const lastReminderAt = pendingData.lastEscalationReminderAt as string | undefined;
+        const escalatedAt = pendingData.escalatedAt as string | undefined;
+
+        if (!shouldSendEscalationReminder(lastReminderAt, escalatedAt)) {
+            return '';
+        }
+
+        const reminder = pickEscalationReminderMessage();
+        await this.conversationStateRepo.upsert(conversationId, tenantId, {
+            pendingData: { ...pendingData, lastEscalationReminderAt: new Date().toISOString() },
+        });
+        return reminder;
+    }
 
     async processMessage(params: {
         tenantId: string;
@@ -94,6 +209,7 @@ export class PresenciaService {
         contentText: string;
         contentImageUrl?: string;
         contentAudioUrl?: string;
+        replyToExternalId?: string;
     }): Promise<string> {
         const { tenantId, conversationId, channel, contentText } = params;
 
@@ -238,6 +354,56 @@ export class PresenciaService {
                 limit: 30,
             });
 
+            const BURST_CONTEXT_WINDOW = 4;
+            let burstStart = history.length;
+            for (let i = history.length - 1; i >= 0; i--) {
+                if (history[i].sender === 'client') {
+                    burstStart = i;
+                } else {
+                    break;
+                }
+            }
+            const unansweredClientMessages = history.slice(burstStart);
+            const contextStart = Math.max(0, burstStart - BURST_CONTEXT_WINDOW);
+            const burstWindowMessages = history.slice(contextStart);
+            // Round 4 fix (I2): wamid só existe em mensagens do canal whatsapp
+            // (metadata.externalId vem do webhook da Meta). No canal app/sandbox
+            // nenhuma mensagem tem wamid — sem esse gate, reply_to_message ficava
+            // disponível mas sempre citando um canal sem wamid nenhum (índice
+            // válido, wamid sempre ausente), um cenário sem saída limpa. Restringe
+            // a computação de burstWindow (e, por consequência, a seção do prompt
+            // que lista a rajada) ao canal whatsapp.
+            const burstWindow =
+                channel === 'whatsapp' && unansweredClientMessages.length >= 2
+                    ? burstWindowMessages.map((m, i) => ({
+                          index: i + 1,
+                          sender: m.sender,
+                          // Round 4 fix (I3): mesma redação de PII aplicada ao resto do
+                          // histórico/prompt (textRedaction.redactAll) — sem isso, o
+                          // texto cru da rajada reintroduzia CPF/e-mail/telefone que a
+                          // política de redação remove em todo o resto do fluxo.
+                          text: this.textRedaction.redactAll(m.contentText),
+                          wamid: (m.metadata as { externalId?: string } | undefined)?.externalId,
+                      }))
+                    : undefined;
+
+            let quotedContext:
+                | { senderLabel: 'client' | 'presencia' | 'professional'; text: string }
+                | undefined;
+            if (params.replyToExternalId) {
+                const quotedMessage = await this.messageRepo.findByConversationIdAndExternalId(
+                    conversationId,
+                    params.replyToExternalId,
+                );
+                if (quotedMessage) {
+                    quotedContext = {
+                        senderLabel: quotedMessage.sender,
+                        // Round 4 fix (I3): mesma redação de PII do resto do prompt.
+                        text: this.textRedaction.redactAll(quotedMessage.contentText),
+                    };
+                }
+            }
+
             // BUG 2.4: Redigir recentMessages uma vez para uso em TODOS os contextos de escalation.
             // O caminho do escalationContext era separado e ignorado pelo redactSensitive do historyService.
             const redactedRecentMessages = history
@@ -259,7 +425,22 @@ export class PresenciaService {
             // Check for escalation trigger: repeated off-topic (unknownStreak threshold)
             const updatedConvState =
                 await this.conversationStateRepo.findByConversationId(conversationId);
-            if (updatedConvState && updatedConvState.unknownStreak >= UNKNOWN_STREAK_THRESHOLD) {
+            // Pergunta de identidade ("você é robô?") nunca deve cair no fallback técnico
+            // de escalação — a persona já tem instrução própria pra responder isso.
+            // Exceção: se a mesma mensagem também contém ameaça legal ou linguagem
+            // abusiva, o gatilho de escalação (que avalia esses dois padrões
+            // internamente) não pode ser suprimido só porque um desafio de
+            // identidade também apareceu no texto (ex.: "vocês são péssimos, vou
+            // processar vocês, você é um robô?").
+            const isIdentityChallenge =
+                testPatterns(redactedContent, IDENTITY_CHALLENGE_PATTERNS_TEST) &&
+                !testPatterns(redactedContent, LEGAL_THREAT_PATTERNS_TEST) &&
+                !testPatterns(redactedContent, ABUSIVE_LANGUAGE_PATTERNS_TEST);
+            if (
+                updatedConvState &&
+                updatedConvState.unknownStreak >= UNKNOWN_STREAK_THRESHOLD &&
+                !isIdentityChallenge
+            ) {
                 this.logger.warn(
                     `[UNKNOWN_STREAK_THRESHOLD_HIT]: Unknown intent streak reached ${updatedConvState.unknownStreak}/${UNKNOWN_STREAK_THRESHOLD}, checking escalation`,
                 );
@@ -341,6 +522,12 @@ export class PresenciaService {
                 pendingFlow: convState?.pendingFlow ?? null,
                 flowStatus,
                 flowContextPreviousFlow,
+                burstWindow: burstWindow?.map(({ index, sender, text }) => ({
+                    index,
+                    sender,
+                    text,
+                })),
+                quotedContext,
             });
             const temperature = profile.toneAdjustmentsByIntent[intent]?.temperature ?? 0.7;
 
@@ -365,6 +552,22 @@ export class PresenciaService {
             // Sprint 3 anti-hallucination: acumula conteúdo de tool results bem-sucedidos do turno.
             // Usado pelo PostLLMGuard e FactualGroundingService para grounding factual.
             const turnToolResults: string[] = [];
+            // Task 7: respostas estruturadas via reply_to_message, acumuladas fora do
+            // fluxo normal de tool results — codificadas no retorno final com marcador
+            // ---REPLY:<wamid>--- quando presentes.
+            const structuredReplies: {
+                messageIndex: number;
+                content: string;
+                wamid: string | null;
+            }[] = [];
+            // Round 4 fix (I1): distingue "a rodada terminou porque a IA deu uma
+            // resposta final de texto livre genuína" (break original, abaixo) de
+            // "a rodada terminou porque foi só reply_to_message" (early-break do
+            // Round 1). Só a primeira situação autoriza anexar responseContent —
+            // caso contrário um preâmbulo incidental que a IA às vezes manda junto
+            // com os tool_use calls (ex.: "Vou responder cada uma:") vazaria como
+            // bolha extra, mesmo nunca tendo chegado ao cliente antes desta feature.
+            let endedViaFreeTextRound = false;
 
             this.logger.debug(
                 `[AI_PROVIDER_CALL]: Calling AI provider with ${chatMessages.length} messages and ${PRESENCIA_TOOL_DEFINITIONS.length} tools available`,
@@ -396,6 +599,7 @@ export class PresenciaService {
                         this.logger.debug(
                             `[AI_RESPONSE_FINAL]: AI returned final response (no tool calls needed)`,
                         );
+                        endedViaFreeTextRound = true;
                         break;
                     }
 
@@ -410,6 +614,47 @@ export class PresenciaService {
                         name: string;
                     }[] = [];
                     for (const tc of response.toolCalls) {
+                        if (tc.name === 'reply_to_message') {
+                            const parsed = replyToMessageArgsSchema.safeParse(tc.arguments);
+                            const target =
+                                parsed.success && burstWindow
+                                    ? burstWindow[parsed.data.messageIndex - 1]
+                                    : undefined;
+
+                            if (parsed.success && target) {
+                                // Round 4 fix (I2): antes, um target sem wamid (mensagem
+                                // antiga sem metadata.externalId) simplesmente pulava o
+                                // push — o tool_result ainda dizia 'ok' pra IA, que achava
+                                // que tinha respondido, mas a resposta nunca ia pro
+                                // structuredReplies. Se outras tool calls da mesma rodada
+                                // tivessem wamid, o early-break disparava e essa resposta
+                                // específica sumia sem chegar ao cliente. Agora sempre
+                                // empurra (wamid null vira bloco ---NO_REPLY--- no Step 6).
+                                structuredReplies.push({
+                                    messageIndex: parsed.data.messageIndex,
+                                    content: parsed.data.content,
+                                    wamid: target.wamid ?? null,
+                                });
+                                toolResults.push({
+                                    toolCallId: tc.id,
+                                    content: 'ok',
+                                    name: tc.name,
+                                });
+                            } else {
+                                toolResults.push({
+                                    toolCallId: tc.id,
+                                    content:
+                                        'Erro: messageIndex inválido ou fora do range da lista mostrada.',
+                                    isError: true,
+                                    name: tc.name,
+                                });
+                                toolErrorCount++;
+                                turnAccumulator.trackToolFailure(tc.name);
+                            }
+                            turnAccumulator.trackToolUsed(tc.name);
+                            continue;
+                        }
+
                         try {
                             // Execute with automatic retry and fallback strategies
                             const toolResult = await this.toolsExecutor.executeWithRetry(
@@ -471,6 +716,13 @@ export class PresenciaService {
                             toolErrorCount++;
                             turnAccumulator.trackToolFailure(tc.name);
                         }
+                    }
+
+                    const allToolCallsAreReplyToMessage = response.toolCalls.every(
+                        tc => tc.name === 'reply_to_message',
+                    );
+                    if (allToolCallsAreReplyToMessage && structuredReplies.length > 0) {
+                        break;
                     }
 
                     currentMessages = [
@@ -585,8 +837,27 @@ export class PresenciaService {
             //   - redação do input do usuário antes de enviar ao LLM
             //   - sanitização de erros de tools antes de voltar ao LLM
             //   - contentPostGuard validando categorias proibidas na saída
+            // Task 7: quando a IA usou reply_to_message, responseContent não reflete
+            // o conteúdo final (a rodada terminou antecipadamente sem resposta livre) —
+            // os guards precisam avaliar o conteúdo concatenado das respostas
+            // estruturadas, sem os marcadores técnicos de citação.
+            // Round 2 fix: structuredReplies e responseContent não são mutuamente
+            // exclusivos — uma rodada mista (reply_to_message + outra tool na mesma
+            // rodada) seguida de uma rodada de texto livre final deixa AMBOS
+            // populados. Os guards precisam avaliar tudo que será mandado ao cliente.
+            const guardCheckContent =
+                structuredReplies.length > 0
+                    ? [
+                          ...structuredReplies.map(r => r.content),
+                          ...(responseContent ? [responseContent] : []),
+                      ].join('\n\n')
+                    : responseContent;
+
             this.logger.debug(
-                `[MESSAGE_VALIDATION_POST_GUARD]: Validating AI response with post-guard (${responseContent.length} chars)`,
+                // Minor fix (Round 3): loga o tamanho do conteúdo efetivamente
+                // avaliado pelo guard (guardCheckContent), não o de responseContent
+                // isolado — divergem quando há structuredReplies.
+                `[MESSAGE_VALIDATION_POST_GUARD]: Validating AI response with post-guard (${guardCheckContent.length} chars)`,
             );
             const postGuardResult = this.contentPostGuard.validateLLMResponse(
                 {
@@ -594,14 +865,14 @@ export class PresenciaService {
                     channel,
                     intent,
                 },
-                responseContent,
+                guardCheckContent,
                 guardPolicy,
             );
 
             if (postGuardResult.ok || !postGuardResult.category) {
                 // Sprint 3: PostLLMGuard — detecta revelação de IA e alucinação por padrão
                 const postLlmResult = await this.postLlmGuard.validateResponse(
-                    responseContent,
+                    guardCheckContent,
                     turnToolResults,
                     policy.content ?? null,
                 );
@@ -634,10 +905,36 @@ export class PresenciaService {
                     }
 
                     responseContent = postLlmResult.response;
+
+                    // Task 7 fix: a sanitização do PostLLMGuard opera sobre o texto
+                    // concatenado (guardCheckContent) sem preservar fronteiras entre
+                    // respostas individuais — não é seguro remapear o texto sanitizado
+                    // de volta pros structuredReplies. Abandona o formato de citação
+                    // pra essa rodada: o Step 6 cai no `return responseContent;` (já
+                    // sanitizado), garantindo que a sanitização nunca é ignorada.
+                    if (postLlmResult.isSanitized && structuredReplies.length > 0) {
+                        structuredReplies.length = 0;
+                    }
                 }
 
+                // Round 2 fix: guardCheckContent é um const computado ANTES da
+                // sanitização do PostLLMGuard — se isSanitized reatribuiu
+                // responseContent (e possivelmente esvaziou structuredReplies, acima),
+                // extractClaims precisa ver o conteúdo efetivo pós-sanitização, não o
+                // congelado. contentPostGuard/postLlmGuard acima continuam usando
+                // guardCheckContent (pré-sanitização) de propósito — são eles que
+                // decidem se sanitiza, usar a própria saída deles como entrada seria
+                // circular.
+                const groundingContent =
+                    structuredReplies.length > 0
+                        ? [
+                              ...structuredReplies.map(r => r.content),
+                              ...(responseContent ? [responseContent] : []),
+                          ].join('\n\n')
+                        : responseContent;
+
                 // Sprint 3: FactualGroundingService — verifica se claims na resposta têm respaldo de tools
-                const claims = this.factualGrounding.extractClaims(responseContent);
+                const claims = this.factualGrounding.extractClaims(groundingContent);
                 const groundingResult = this.factualGrounding.groundResponse(
                     claims,
                     turnToolResults,
@@ -662,10 +959,55 @@ export class PresenciaService {
                     }
                 }
 
+                // Round 2 fix: uma rodada mista (reply_to_message + outra tool)
+                // seguida de uma rodada de texto livre final deixa responseContent
+                // com conteúdo real (resposta à pergunta que precisou da outra
+                // tool) — não é seguro descartá-lo só porque structuredReplies
+                // também está populado. Anexa como bloco final.
+                // Round 3 fix: o bloco extra precisa do marcador ---NO_REPLY---
+                // (message-splitter.util.ts) pra não ser fundido no corpo do
+                // último bloco ---REPLY:...--- pelo parser — sem isso ele saía
+                // citando a pergunta errada.
+                // Round 4 fix (I1): só anexa responseContent quando a rodada
+                // terminou pelo break ORIGINAL (endedViaFreeTextRound) — resposta
+                // final de texto livre genuína. O early-break do Round 1 (só
+                // reply_to_message) nunca seta a flag, então um preâmbulo
+                // incidental que a IA manda junto com os tool_use calls não vaza
+                // mais como bolha extra.
+                // Round 4 fix (I2): cada structuredReplies[i] pode ter wamid null
+                // (mensagem citada sem metadata.externalId) — o bloco usa
+                // ---NO_REPLY--- em vez de ---REPLY:<wamid>--- nesse caso,
+                // preservando a resposta em vez de descartá-la silenciosamente.
+                // Minor fix (Round 3 / M3): neutraliza qualquer linha de
+                // r.content ou responseContent que coincida literalmente com um
+                // dos marcadores técnicos, pra não corromper o parsing de
+                // splitIntoResponseBubbles do lado do consumidor (ver
+                // escapeReplyMarkerLines acima) — inclusive no caminho SEM
+                // citação (else abaixo).
+                let finalContent: string;
+                if (structuredReplies.length > 0) {
+                    const replyBlocks = structuredReplies
+                        .map(r =>
+                            r.wamid
+                                ? `---REPLY:${r.wamid}---\n${escapeReplyMarkerLines(r.content)}`
+                                : `---NO_REPLY---\n${escapeReplyMarkerLines(r.content)}`,
+                        )
+                        .join('\n');
+                    finalContent =
+                        endedViaFreeTextRound && responseContent
+                            ? `${replyBlocks}\n---NO_REPLY---\n${escapeReplyMarkerLines(responseContent)}`
+                            : replyBlocks;
+                } else {
+                    finalContent = escapeReplyMarkerLines(responseContent);
+                }
+
                 this.logger.debug(
-                    `[MESSAGE_GENERATION_COMPLETE]: AI response validated successfully (${responseContent.length} chars)`,
+                    // Minor fix (Round 3): loga o tamanho do conteúdo efetivamente
+                    // retornado (finalContent), não o de responseContent isolado —
+                    // divergem quando há structuredReplies.
+                    `[MESSAGE_GENERATION_COMPLETE]: AI response validated successfully (${finalContent.length} chars)`,
                 );
-                return responseContent;
+                return finalContent;
             }
 
             // Sprint 2 #2.2c: escalar ao invés de retornar refusal silencioso

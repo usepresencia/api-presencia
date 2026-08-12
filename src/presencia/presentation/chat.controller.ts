@@ -34,7 +34,7 @@ import type { Conversation, MessageInput } from '../domain/conversation.types';
 import { PresenciaWebSocketGateway, toNewMessagePayload } from './websocket.gateway';
 import { ChannelProviderRegistry } from '../application/channel-provider.registry';
 import { DomainEventEmitterService } from '../application/events/domain-event-emitter.service';
-import { splitIntoMessageParts } from '../application/message-splitter.util';
+import { splitIntoResponseBubbles } from '../application/message-splitter.util';
 
 const CHANNEL_WHATSAPP = 'whatsapp' as const;
 
@@ -69,6 +69,7 @@ export class ChatController {
                 id: c.id,
                 clientIdentifier: c.clientIdentifier,
                 autoReplyEnabled: c.autoReplyEnabled,
+                presenciaEnabled: c.presenciaEnabled,
                 lastMessagePreview: summary.preview,
                 lastMessageAt: summary.sentAt?.toISOString() ?? null,
                 updatedAt: c.updatedAt.toISOString(),
@@ -120,6 +121,7 @@ export class ChatController {
             tenantId: conv.tenantId,
             clientIdentifier: conv.clientIdentifier,
             autoReplyEnabled: conv.autoReplyEnabled,
+            presenciaEnabled: conv.presenciaEnabled,
             createdAt: conv.createdAt.toISOString(),
             updatedAt: conv.updatedAt.toISOString(),
             windowExpiresAt: windowExpiresAt ? windowExpiresAt.toISOString() : null,
@@ -140,16 +142,41 @@ export class ChatController {
             limit: limit ? parseInt(limit, 10) : 50,
             before,
         });
-        return messages.map(m => ({
-            id: m.id,
-            conversationId: m.conversationId,
-            sender: m.sender,
-            channel: m.channel,
-            contentText: m.contentText,
-            contentImageUrl: m.contentImageUrl,
-            contentAudioUrl: m.contentAudioUrl,
-            createdAt: m.createdAt.toISOString(),
-        }));
+
+        const dtos: MessageDto[] = [];
+        for (const m of messages) {
+            const replyToExternalId = (m.metadata as { replyToExternalId?: string } | undefined)
+                ?.replyToExternalId;
+            let replyTo: MessageDto['replyTo'];
+            if (replyToExternalId) {
+                const quoted = await this.messageRepo.findByConversationIdAndExternalId(
+                    id,
+                    replyToExternalId,
+                );
+                if (quoted) {
+                    replyTo = {
+                        messageId: quoted.id,
+                        senderLabel: quoted.sender,
+                        preview:
+                            quoted.contentText.length > 80
+                                ? `${quoted.contentText.slice(0, 80)}...`
+                                : quoted.contentText,
+                    };
+                }
+            }
+            dtos.push({
+                id: m.id,
+                conversationId: m.conversationId,
+                sender: m.sender,
+                channel: m.channel,
+                contentText: m.contentText,
+                contentImageUrl: m.contentImageUrl,
+                contentAudioUrl: m.contentAudioUrl,
+                createdAt: m.createdAt.toISOString(),
+                replyTo,
+            });
+        }
+        return dtos;
     }
 
     /** Sends a message in the current user's conversation; creates conversation if needed; returns Presencia reply if autoReply on. */
@@ -185,26 +212,27 @@ export class ChatController {
                 ctx.tenantId,
                 toNewMessagePayload(conversation.id, clientMsg),
             );
-            let responseText = '';
-            if (conversation.autoReplyEnabled && conversation.presenciaEnabled) {
-                responseText = await this.presenciaService.processMessage({
-                    tenantId: ctx.tenantId,
-                    conversationId: conversation.id,
-                    clientIdentifier: ctx.userId,
-                    channel,
-                    contentText: dto.contentText,
-                    contentImageUrl: dto.contentImageUrl,
-                    contentAudioUrl: dto.contentAudioUrl,
-                });
-                const parts = splitIntoMessageParts(responseText);
-                const effectiveParts =
-                    parts.length > 0 ? parts : responseText ? [responseText] : [];
+            const responseText = await this.presenciaService.handleIncomingMessage({
+                tenantId: ctx.tenantId,
+                conversationId: conversation.id,
+                clientIdentifier: ctx.userId,
+                channel,
+                contentText: dto.contentText,
+                contentImageUrl: dto.contentImageUrl,
+                contentAudioUrl: dto.contentAudioUrl,
+                autoReplyEnabled: conversation.autoReplyEnabled,
+                presenciaEnabled: conversation.presenciaEnabled,
+            });
+            {
+                const bubbles = splitIntoResponseBubbles(responseText);
+                const effectiveBubbles =
+                    bubbles.length > 0 ? bubbles : responseText ? [{ content: responseText }] : [];
 
-                for (const part of effectiveParts) {
+                for (const bubble of effectiveBubbles) {
                     const presenciaMsg = await this.messageRepo.create(conversation.id, {
                         sender: 'presencia',
                         channel,
-                        contentText: part,
+                        contentText: bubble.content,
                     });
                     this.wsGateway.emitNewMessage(
                         ctx.tenantId,
@@ -216,7 +244,7 @@ export class ChatController {
                         conversationId: conversation.id,
                         contactId: conversation.contactId ?? undefined,
                         occurredAt: new Date(),
-                        payload: { intent: 'unknown', contentLength: part.length },
+                        payload: { intent: 'unknown', contentLength: bubble.content.length },
                         source: 'PRESENCIA',
                     });
                 }
@@ -244,6 +272,9 @@ export class ChatController {
         @Param('id') id: string,
         @Body() dto: PostConversationIdMessageDto,
     ): Promise<{ contentText: string }> {
+        // Bolha da IA em processamento no momento de uma falha de envio (log de erro abaixo) —
+        // declarada fora do try pra permanecer acessível no catch.
+        let bubbleContentAtFailure: string | undefined;
         try {
             const conv = await this.getConversationOrThrow(ctx.tenantId, id);
             const channel = conv.channel;
@@ -265,17 +296,41 @@ export class ChatController {
                         'A janela de 24h desta conversa expirou. Envie um template aprovado para reabrir o atendimento.',
                     );
                 }
+                let replyToExternalId: string | undefined;
+                if (dto.replyToMessageId) {
+                    const quoted = await this.messageRepo.findById(dto.replyToMessageId);
+                    // M1: findById não filtra por conversa/tenant — sem essa checagem, um
+                    // profissional poderia citar (e vazar o wamid de) uma mensagem de outra
+                    // conversa/tenant. Se não pertencer a esta conversa, trata como "não
+                    // encontrada" (mesma degradação graciosa já usada quando quoted é null).
+                    const belongsToThisConversation = quoted?.conversationId === id;
+                    replyToExternalId = belongsToThisConversation
+                        ? (quoted?.metadata as { externalId?: string } | undefined)?.externalId
+                        : undefined;
+                }
+                let externalId: string | null = null;
                 const provider = this.channelRegistry.get(CHANNEL_WHATSAPP);
                 if (provider) {
-                    await provider.sendMessage({
+                    // Enviar fisicamente primeiro, pra capturar o wamid retornado e permitir
+                    // que a própria mensagem do profissional seja citável depois (mesmo padrão
+                    // já usado nas respostas da IA).
+                    const sendResult = await provider.sendMessage({
                         tenantId: ctx.tenantId,
                         clientIdentifier: conv.clientIdentifier,
                         content: dto.contentText,
                         templateName: dto.templateName,
                         templateLanguage: dto.templateLanguage,
+                        replyToExternalId,
                     });
+                    externalId = sendResult.messageId ?? null;
                 }
-                userMsg = await this.messageRepo.create(id, messageInput);
+                userMsg = await this.messageRepo.create(id, {
+                    ...messageInput,
+                    metadata: {
+                        externalId: externalId ?? undefined,
+                        replyToExternalId,
+                    },
+                });
             } else {
                 userMsg = await this.messageRepo.create(id, messageInput);
                 if (!fromProfessional) {
@@ -305,8 +360,8 @@ export class ChatController {
             }
             this.wsGateway.emitNewMessage(ctx.tenantId, toNewMessagePayload(id, userMsg));
             let responseText = '';
-            if (!fromProfessional && conv.autoReplyEnabled && conv.presenciaEnabled) {
-                responseText = await this.presenciaService.processMessage({
+            if (!fromProfessional) {
+                responseText = await this.presenciaService.handleIncomingMessage({
                     tenantId: ctx.tenantId,
                     conversationId: id,
                     clientIdentifier: conv.clientIdentifier,
@@ -314,27 +369,46 @@ export class ChatController {
                     contentText: dto.contentText,
                     contentImageUrl: dto.contentImageUrl,
                     contentAudioUrl: dto.contentAudioUrl,
+                    autoReplyEnabled: conv.autoReplyEnabled,
+                    presenciaEnabled: conv.presenciaEnabled,
                 });
-                const parts = splitIntoMessageParts(responseText);
-                const effectiveParts =
-                    parts.length > 0 ? parts : responseText ? [responseText] : [];
+                const bubbles = splitIntoResponseBubbles(responseText);
+                const effectiveBubbles =
+                    bubbles.length > 0 ? bubbles : responseText ? [{ content: responseText }] : [];
 
-                for (const part of effectiveParts) {
-                    const presenciaMsg = await this.messageRepo.create(id, {
-                        sender: 'presencia',
-                        channel,
-                        contentText: part,
-                    });
+                for (const bubble of effectiveBubbles) {
+                    let externalId: string | null = null;
                     if (channel === CHANNEL_WHATSAPP) {
                         const provider = this.channelRegistry.get(CHANNEL_WHATSAPP);
                         if (provider) {
-                            await provider.sendMessage({
+                            // Enviar fisicamente primeiro, pra capturar o wamid retornado e
+                            // evitar persistir mensagem "fantasma" caso o envio falhe.
+                            bubbleContentAtFailure = bubble.content;
+                            const sendResult = await provider.sendMessage({
                                 tenantId: ctx.tenantId,
                                 clientIdentifier: conv.clientIdentifier,
-                                content: part,
+                                content: bubble.content,
+                                replyToExternalId: bubble.replyToExternalId,
                             });
+                            // Envio confirmado — se algo falhar a partir daqui (ex.: persistência),
+                            // a bolha JÁ chegou ao cliente, então não deve aparecer como falha de envio.
+                            bubbleContentAtFailure = undefined;
+                            externalId = sendResult.messageId ?? null;
                         }
                     }
+                    const presenciaMsg = await this.messageRepo.create(id, {
+                        sender: 'presencia',
+                        channel,
+                        contentText: bubble.content,
+                        ...(channel === CHANNEL_WHATSAPP
+                            ? {
+                                  metadata: {
+                                      externalId: externalId ?? undefined,
+                                      replyToExternalId: bubble.replyToExternalId,
+                                  },
+                              }
+                            : {}),
+                    });
                     this.wsGateway.emitNewMessage(
                         ctx.tenantId,
                         toNewMessagePayload(id, presenciaMsg),
@@ -345,7 +419,7 @@ export class ChatController {
                         conversationId: id,
                         contactId: conv.contactId ?? undefined,
                         occurredAt: new Date(),
-                        payload: { intent: 'unknown', contentLength: part.length },
+                        payload: { intent: 'unknown', contentLength: bubble.content.length },
                         source: 'PRESENCIA',
                     });
                 }
@@ -355,10 +429,18 @@ export class ChatController {
             if (error instanceof UnprocessableEntityException) {
                 throw error;
             }
+            // Se a falha ocorreu durante o envio físico de uma bolha da IA (sendMessage),
+            // ela não foi persistida (envia-antes-de-persistir) — logamos o conteúdo (truncado)
+            // pra permitir debug/suporte depois ("o que a Presencia ia responder quando a Meta
+            // rejeitou?").
+            const bubbleSuffix =
+                bubbleContentAtFailure !== undefined
+                    ? ` | bolha com falha de envio (${bubbleContentAtFailure.length} chars): "${bubbleContentAtFailure.slice(0, 200)}${bubbleContentAtFailure.length > 200 ? '…' : ''}"`
+                    : '';
             this.logger.error(
                 `[MESSAGE_PROCESSING_ERROR]: Failed to process conversation message: ${
                     error instanceof Error ? error.message : String(error)
-                }`,
+                }${bubbleSuffix}`,
                 error instanceof Error ? error.stack : undefined,
             );
             return {

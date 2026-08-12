@@ -85,6 +85,7 @@ export class BasicsToolsProvider {
                     description: s.description,
                     durationMinutes: s.durationMinutes,
                     price: s.getPriceValue(),
+                    professionalProfileId: s.professionalProfileId,
                 })),
             );
         } catch (error) {

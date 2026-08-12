@@ -9,6 +9,7 @@ export interface ConversationPendingData {
     escalated?: boolean;
     escalationReason?: string;
     escalatedAt?: string;
+    lastEscalationReminderAt?: string;
     [key: string]: unknown;
 }
 

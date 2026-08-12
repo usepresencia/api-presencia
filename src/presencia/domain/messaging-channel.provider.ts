@@ -17,6 +17,8 @@ export interface SendMessageParams {
     attachments?: { type: string; url: string }[];
     templateName?: string;
     templateLanguage?: string;
+    templateParams?: string[];
+    replyToExternalId?: string;
 }
 
 /**
@@ -29,6 +31,6 @@ export interface IMessagingChannelProvider {
     /** @param payload - Raw webhook/API payload; @returns normalized message or null when channel has no tenant (e.g. unknown phone_number_id) */
     parseIncoming(payload: unknown): Promise<NormalizedIncomingMessage | null>;
 
-    /** @param params - tenantId, clientIdentifier, content, optional attachments; @returns when sent */
-    sendMessage(params: SendMessageParams): Promise<void>;
+    /** @param params - tenantId, clientIdentifier, content, optional attachments; @returns o messageId (wamid) retornado pela Meta, quando disponível */
+    sendMessage(params: SendMessageParams): Promise<{ messageId: string | null }>;
 }
