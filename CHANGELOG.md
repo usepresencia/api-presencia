@@ -2,6 +2,53 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.17](https://github.com/useagendaflow/api-presencia/compare/v0.0.16...v0.0.17) (2026-08-12)
+
+### Features
+
+- **presencia:** adiciona EscalationLog.notificationWamid ([4ca2b16](https://github.com/useagendaflow/api-presencia/commit/4ca2b162932a7dec7e20d9a264db3ab1142c961f))
+- **presencia:** busca de mensagem por wamid no repositório ([5abd41d](https://github.com/useagendaflow/api-presencia/commit/5abd41d0987183b23a2d9fd32698a851868148bd))
+- **presencia:** citacao manual pelo profissional (backend) ([24eb69f](https://github.com/useagendaflow/api-presencia/commit/24eb69faefb17dcf22f9e2312c41b0240cbc498a))
+- **presencia:** computa janela de rajada e resolve citação do cliente ([34a1f2d](https://github.com/useagendaflow/api-presencia/commit/34a1f2d7a4556b93263d5cc8b3ad62beb5a5ee86))
+- **presencia:** conecta bolhas citadas nos 3 pontos de envio ([8a4eb15](https://github.com/useagendaflow/api-presencia/commit/8a4eb152cc572f72a1c14cb604dcaa4b6d816a40))
+- **presencia:** definição e schema da tool reply_to_message ([7402353](https://github.com/useagendaflow/api-presencia/commit/740235330d37d8414a371a22ba770662cfb50058))
+- **presencia:** expõe preview de citação resolvido na API ([6b8f5cf](https://github.com/useagendaflow/api-presencia/commit/6b8f5cfa64ee66912e056bb0b6b9a50721f55b3e))
+- **presencia:** intercepta reply_to_message no loop de tool-calling ([cd71573](https://github.com/useagendaflow/api-presencia/commit/cd71573218354f41ba696462697bc3f03532e747))
+- **presencia:** lógica pura de cooldown e variação do lembrete de escalação ([316a8fe](https://github.com/useagendaflow/api-presencia/commit/316a8fe9d4a41d8d9613c64bfb1128e8985531d7))
+- **presencia:** seções de prompt pra citação (burst window + quoted context) ([b113c03](https://github.com/useagendaflow/api-presencia/commit/b113c037979d500853c89e3e77a7c430a5968143))
+- **presencia:** sendMessage aceita variáveis de template e retorna o wamid ([e0f31f3](https://github.com/useagendaflow/api-presencia/commit/e0f31f372ceb38922a7279bafcaef1f2e82ce7b9))
+- **presencia:** serviço reutilizável de checagem da janela de 24h ([1840a0b](https://github.com/useagendaflow/api-presencia/commit/1840a0b80899ad903ed7858b0756b6ab5fcdd6ae))
+- **presencia:** splitIntoResponseBubbles reconhece marcador REPLY ([7b589bd](https://github.com/useagendaflow/api-presencia/commit/7b589bd1583cdfc9e05e81db8d7ca00c536b9dc4))
+- **presencia:** suporte a context (quoted replies) no provider WhatsApp ([a5d66b1](https://github.com/useagendaflow/api-presencia/commit/a5d66b1a310047528988d1e7b520d3093e39255c))
+
+### Bug Fixes
+
+- **ci:** corrige lint quebrado e warnings de tipo espúrios no PR ([e3a47dc](https://github.com/useagendaflow/api-presencia/commit/e3a47dc8751d9bafee740cf17c27dea4d5d3f3a8))
+- **presencia:** 4 achados Important + 2 Minor da revisão final do branch ([74135a5](https://github.com/useagendaflow/api-presencia/commit/74135a5483f6d9c78c56244acaa5493bb81e7451))
+- **presencia:** centraliza gate de auto-reply/presencia com lembrete e trava cross-tenant ([4b7a2ee](https://github.com/useagendaflow/api-presencia/commit/4b7a2ee98f605b6a8cecbd599bbace3e74ee9ccd))
+- **presencia:** cobre "é uma IA" e "robot/bot" no desafio de identidade ([b9b2e9f](https://github.com/useagendaflow/api-presencia/commit/b9b2e9f004fc81bb3c23e57c510477fa65b5ebcb))
+- **presencia:** deduplica partes consecutivas idênticas na resposta ([d02b4ce](https://github.com/useagendaflow/api-presencia/commit/d02b4ce2f5b043e04e0add40512d1b036d6843f5))
+- **presencia:** emite presencia_status ao reativar escalação ([e5458cc](https://github.com/useagendaflow/api-presencia/commit/e5458cccd7e6994dc05882646ea1f2cd438c2f38))
+- **presencia:** expõe presenciaEnabled nas rotas REST de conversa ([21adae4](https://github.com/useagendaflow/api-presencia/commit/21adae4470917daa95b5cf3015edfdbf7fbd0720))
+- **presencia:** expõe professionalProfileId e evita truncar lista de serviços ([b719f92](https://github.com/useagendaflow/api-presencia/commit/b719f92af84c5b5cd6aec27d97189ea6ed110cd4))
+- **presencia:** limpa pendingData na reativação e isola falhas por admin ([911deef](https://github.com/useagendaflow/api-presencia/commit/911deefc4a5bc403157047f86c95e05a018e0858))
+- **presencia:** loga conteúdo da bolha não entregue em falha de envio ([83caf5a](https://github.com/useagendaflow/api-presencia/commit/83caf5a1a6b30013eb356ec364e960f39e62fe63))
+- **presencia:** marcador ---NO_REPLY--- pra texto livre após respostas citadas ([f0f5c0f](https://github.com/useagendaflow/api-presencia/commit/f0f5c0f0c99f49447e95e3f830ab8bfb075cff53))
+- **presencia:** mock de sendMessage desatualizado + cap de bolhas truncando citação ([0788c56](https://github.com/useagendaflow/api-presencia/commit/0788c56d47ee9a21e325e9e643f3cfe49ead97b7))
+- **presencia:** não ignora sanitização do postLlmGuard em respostas citadas ([b58356d](https://github.com/useagendaflow/api-presencia/commit/b58356d85eb5f910c7d8408ce692ec53b3e93418))
+- **presencia:** nome não interrompe booking + tom leve na retomada de contexto ([ae6d715](https://github.com/useagendaflow/api-presencia/commit/ae6d715edd6870087b490624640abe8d9ab866b5))
+- **presencia:** notifyAdmin usa template + número global fora da janela de 24h ([03f513a](https://github.com/useagendaflow/api-presencia/commit/03f513a4e411120e9c84bcbd6d1e546b8931dcd2))
+- **presencia:** pergunta de identidade nunca cai no fallback técnico ([201f198](https://github.com/useagendaflow/api-presencia/commit/201f198dc3d03a4d42b15b79dfc58b98b4dc86f4))
+- **presencia:** permite informar preço real quando o cliente pergunta ([a70ffd2](https://github.com/useagendaflow/api-presencia/commit/a70ffd234469c3256c977bf61caa8cf78d9f146f))
+- **presencia:** preserva texto livre em rodada mista e corrige grounding pós-sanitização ([5edc140](https://github.com/useagendaflow/api-presencia/commit/5edc14079d6af179c6302d820b454e1c99529d68))
+- **presencia:** qualifica interesse antes de reapresentar o produto ([cb19a27](https://github.com/useagendaflow/api-presencia/commit/cb19a27e6b0566d5b58586362da11e0e603b339e))
+- **presencia:** regra de uma pergunta por vez fica branch-aware no CONTEXTO DO CLIENTE ([7b9cd6a](https://github.com/useagendaflow/api-presencia/commit/7b9cd6ad77811c1d4753b8eebf49e4521d9cd2c6))
+- **presencia:** remove JSON.parse desnecessário no detalhe de escalação ([c5f7de6](https://github.com/useagendaflow/api-presencia/commit/c5f7de6f4525736e5e48b22d909b9dcfe8dfc85d))
+- **presencia:** remove travessões do prompt e proíbe seu uso nas respostas ([5015913](https://github.com/useagendaflow/api-presencia/commit/5015913f6bf7ad0436571d8cfed83c56022da9c0))
+- **presencia:** skip de identity-challenge não suprime escalação legal/abusiva ([7b78e9e](https://github.com/useagendaflow/api-presencia/commit/7b78e9e714884ae817ab7b0c0d3ebea606d9313b))
+- **presencia:** tom de escalação segue método HEARD, sem frase fixa repetida ([7fc1094](https://github.com/useagendaflow/api-presencia/commit/7fc109411cd8111e653eb2b8cedc820c267be95f))
+- **presencia:** usa handleIncomingMessage nos 3 pontos de entrada + trava de criação ([3b3ff86](https://github.com/useagendaflow/api-presencia/commit/3b3ff86e44204c2220d2b425f9f146acd61a14c3))
+
 ### [0.0.16](https://github.com/useagendaflow/api-presencia/compare/v0.0.15...v0.0.16) (2026-08-10)
 
 ### Bug Fixes
