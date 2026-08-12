@@ -247,6 +247,9 @@ export class ChatController {
         @Param('id') id: string,
         @Body() dto: PostConversationIdMessageDto,
     ): Promise<{ contentText: string }> {
+        // Bolha da IA em processamento no momento de uma falha de envio (log de erro abaixo) —
+        // declarada fora do try pra permanecer acessível no catch.
+        let bubbleContentAtFailure: string | undefined;
         try {
             const conv = await this.getConversationOrThrow(ctx.tenantId, id);
             const channel = conv.channel;
@@ -331,12 +334,16 @@ export class ChatController {
                         if (provider) {
                             // Enviar fisicamente primeiro, pra capturar o wamid retornado e
                             // evitar persistir mensagem "fantasma" caso o envio falhe.
+                            bubbleContentAtFailure = bubble.content;
                             const sendResult = await provider.sendMessage({
                                 tenantId: ctx.tenantId,
                                 clientIdentifier: conv.clientIdentifier,
                                 content: bubble.content,
                                 replyToExternalId: bubble.replyToExternalId,
                             });
+                            // Envio confirmado — se algo falhar a partir daqui (ex.: persistência),
+                            // a bolha JÁ chegou ao cliente, então não deve aparecer como falha de envio.
+                            bubbleContentAtFailure = undefined;
                             externalId = sendResult.messageId ?? null;
                         }
                     }
@@ -373,10 +380,18 @@ export class ChatController {
             if (error instanceof UnprocessableEntityException) {
                 throw error;
             }
+            // Se a falha ocorreu durante o envio físico de uma bolha da IA (sendMessage),
+            // ela não foi persistida (envia-antes-de-persistir) — logamos o conteúdo (truncado)
+            // pra permitir debug/suporte depois ("o que a Presencia ia responder quando a Meta
+            // rejeitou?").
+            const bubbleSuffix =
+                bubbleContentAtFailure !== undefined
+                    ? ` | bolha com falha de envio (${bubbleContentAtFailure.length} chars): "${bubbleContentAtFailure.slice(0, 200)}${bubbleContentAtFailure.length > 200 ? '…' : ''}"`
+                    : '';
             this.logger.error(
                 `[MESSAGE_PROCESSING_ERROR]: Failed to process conversation message: ${
                     error instanceof Error ? error.message : String(error)
-                }`,
+                }${bubbleSuffix}`,
                 error instanceof Error ? error.stack : undefined,
             );
             return {
