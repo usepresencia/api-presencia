@@ -1,4 +1,4 @@
-import { splitIntoMessageParts } from './message-splitter.util';
+import { splitIntoMessageParts, splitIntoResponseBubbles } from './message-splitter.util';
 
 describe('splitIntoMessageParts', () => {
     // ── Estratégia 1: marcador ---MSG_BREAK--- ──
@@ -127,5 +127,67 @@ describe('splitIntoMessageParts', () => {
             'Essa é uma frase longa o bastante pra não ser filtrada.\n\nEssa é uma frase longa o bastante pra não ser filtrada.';
         const parts = splitIntoMessageParts(raw);
         expect(parts).toEqual(['Essa é uma frase longa o bastante pra não ser filtrada.']);
+    });
+
+    // ── splitIntoResponseBubbles: sem marcador REPLY (comportamento idêntico ao splitIntoMessageParts) ──
+
+    it('splitIntoResponseBubbles returns single bubble without replyToExternalId when there is no REPLY marker', () => {
+        const bubbles = splitIntoResponseBubbles('Olá, tudo bem?');
+        expect(bubbles).toEqual([{ content: 'Olá, tudo bem?' }]);
+    });
+
+    it('splitIntoResponseBubbles falls back to MSG_BREAK splitting without REPLY marker', () => {
+        const bubbles = splitIntoResponseBubbles('Parte 1---MSG_BREAK---Parte 2');
+        expect(bubbles).toEqual([{ content: 'Parte 1' }, { content: 'Parte 2' }]);
+    });
+
+    it('splitIntoResponseBubbles returns empty array for empty input', () => {
+        expect(splitIntoResponseBubbles('')).toEqual([]);
+        expect(splitIntoResponseBubbles(null)).toEqual([]);
+        expect(splitIntoResponseBubbles(undefined)).toEqual([]);
+    });
+
+    // ── splitIntoResponseBubbles: com marcador REPLY ──
+
+    it('splitIntoResponseBubbles parses a single REPLY block', () => {
+        const raw = '---REPLY:wamid.AAA---\nSim, fazemos manicure!';
+        const bubbles = splitIntoResponseBubbles(raw);
+        expect(bubbles).toEqual([
+            { content: 'Sim, fazemos manicure!', replyToExternalId: 'wamid.AAA' },
+        ]);
+    });
+
+    it('splitIntoResponseBubbles parses multiple REPLY blocks, each with its own wamid', () => {
+        const raw =
+            '---REPLY:wamid.AAA---\nSim, fazemos manicure!\n---REPLY:wamid.BBB---\nAos domingos ficamos fechados.';
+        const bubbles = splitIntoResponseBubbles(raw);
+        expect(bubbles).toEqual([
+            { content: 'Sim, fazemos manicure!', replyToExternalId: 'wamid.AAA' },
+            { content: 'Aos domingos ficamos fechados.', replyToExternalId: 'wamid.BBB' },
+        ]);
+    });
+
+    it('splitIntoResponseBubbles sub-splits a long REPLY block by MSG_BREAK, carrying the same replyToExternalId', () => {
+        const raw = '---REPLY:wamid.AAA---\nParte 1---MSG_BREAK---Parte 2';
+        const bubbles = splitIntoResponseBubbles(raw);
+        expect(bubbles).toEqual([
+            { content: 'Parte 1', replyToExternalId: 'wamid.AAA' },
+            { content: 'Parte 2', replyToExternalId: 'wamid.AAA' },
+        ]);
+    });
+
+    it('splitIntoResponseBubbles respects maxParts across all REPLY blocks combined', () => {
+        const raw =
+            '---REPLY:wamid.AAA---\nUm\n---REPLY:wamid.BBB---\nDois\n---REPLY:wamid.CCC---\nTrês\n---REPLY:wamid.DDD---\nQuatro';
+        const bubbles = splitIntoResponseBubbles(raw, 3);
+        expect(bubbles).toHaveLength(3);
+    });
+
+    it('splitIntoResponseBubbles ignores empty REPLY blocks', () => {
+        const raw = '---REPLY:wamid.AAA---\n\n---REPLY:wamid.BBB---\nSó essa tem texto.';
+        const bubbles = splitIntoResponseBubbles(raw);
+        expect(bubbles).toEqual([
+            { content: 'Só essa tem texto.', replyToExternalId: 'wamid.BBB' },
+        ]);
     });
 });

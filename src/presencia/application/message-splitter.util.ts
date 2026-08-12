@@ -77,3 +77,59 @@ function dedupeConsecutive(parts: string[]): string[] {
     }
     return result;
 }
+
+const REPLY_MARKER_PATTERN = /^---REPLY:(.+?)---$/;
+
+export interface ResponseBubble {
+    content: string;
+    replyToExternalId?: string;
+}
+
+export function splitIntoResponseBubbles(
+    raw: string | null | undefined,
+    maxParts: number = DEFAULT_MAX_PARTS,
+): ResponseBubble[] {
+    if (!raw) return [];
+    const text = raw.trim();
+    if (!text) return [];
+
+    const lines = text.split('\n');
+    const hasReplyMarker = lines.some(line => REPLY_MARKER_PATTERN.test(line.trim()));
+
+    if (!hasReplyMarker) {
+        return splitIntoMessageParts(text, maxParts).map(content => ({ content }));
+    }
+
+    const blocks: { wamid: string; body: string }[] = [];
+    let currentWamid: string | null = null;
+    let currentLines: string[] = [];
+
+    const flush = () => {
+        if (currentWamid !== null) {
+            blocks.push({ wamid: currentWamid, body: currentLines.join('\n').trim() });
+        }
+        currentLines = [];
+    };
+
+    for (const line of lines) {
+        const match = REPLY_MARKER_PATTERN.exec(line.trim());
+        if (match) {
+            flush();
+            currentWamid = match[1];
+        } else {
+            currentLines.push(line);
+        }
+    }
+    flush();
+
+    const bubbles: ResponseBubble[] = [];
+    for (const block of blocks) {
+        if (!block.body) continue;
+        const subParts = splitIntoMessageParts(block.body, maxParts);
+        for (const part of subParts) {
+            bubbles.push({ content: part, replyToExternalId: block.wamid });
+        }
+    }
+
+    return bubbles.length > maxParts ? bubbles.slice(0, maxParts) : bubbles;
+}
