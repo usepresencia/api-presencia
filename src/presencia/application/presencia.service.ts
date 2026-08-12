@@ -87,6 +87,7 @@ function escapeReplyMarkerLines(text: string): string {
         .map(line => {
             const trimmed = line.trim();
             if (trimmed === NO_REPLY_MARKER_LINE || REPLY_MARKER_LINE_PATTERN.test(trimmed)) {
+                // eslint-disable-next-line no-irregular-whitespace -- U+200B intencional, ver comentário da função
                 return `​${line}`;
             }
             return line;

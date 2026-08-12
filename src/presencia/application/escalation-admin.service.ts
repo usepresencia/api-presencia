@@ -179,7 +179,7 @@ export class EscalationAdminService {
             },
         });
 
-        const context = escalation.context ?? {};
+        const context = (escalation.context as Record<string, unknown> | null) ?? {};
 
         return {
             id: escalation.id,
