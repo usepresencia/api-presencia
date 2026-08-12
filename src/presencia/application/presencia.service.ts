@@ -16,6 +16,7 @@ import { PersonalityResolverService } from './personality/personality-resolver.s
 import { IntentDetectorService } from './intent/intent-detector.service';
 import { type ToolsContext } from './tools/tools-registry.service';
 import { PRESENCIA_TOOL_DEFINITIONS } from './tools/tools.definitions';
+import { replyToMessageArgsSchema } from './tools/tools.schemas';
 import { DomainEventEmitterService } from './events/domain-event-emitter.service';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { deriveBehaviorPolicy } from '../domain/behavior.types';
@@ -505,6 +506,11 @@ export class PresenciaService {
             // Sprint 3 anti-hallucination: acumula conteúdo de tool results bem-sucedidos do turno.
             // Usado pelo PostLLMGuard e FactualGroundingService para grounding factual.
             const turnToolResults: string[] = [];
+            // Task 7: respostas estruturadas via reply_to_message, acumuladas fora do
+            // fluxo normal de tool results — codificadas no retorno final com marcador
+            // ---REPLY:<wamid>--- quando presentes.
+            const structuredReplies: { messageIndex: number; content: string; wamid: string }[] =
+                [];
 
             this.logger.debug(
                 `[AI_PROVIDER_CALL]: Calling AI provider with ${chatMessages.length} messages and ${PRESENCIA_TOOL_DEFINITIONS.length} tools available`,
@@ -550,6 +556,41 @@ export class PresenciaService {
                         name: string;
                     }[] = [];
                     for (const tc of response.toolCalls) {
+                        if (tc.name === 'reply_to_message') {
+                            const parsed = replyToMessageArgsSchema.safeParse(tc.arguments);
+                            const target =
+                                parsed.success && burstWindow
+                                    ? burstWindow[parsed.data.messageIndex - 1]
+                                    : undefined;
+
+                            if (parsed.success && target) {
+                                if (target.wamid) {
+                                    structuredReplies.push({
+                                        messageIndex: parsed.data.messageIndex,
+                                        content: parsed.data.content,
+                                        wamid: target.wamid,
+                                    });
+                                }
+                                toolResults.push({
+                                    toolCallId: tc.id,
+                                    content: 'ok',
+                                    name: tc.name,
+                                });
+                            } else {
+                                toolResults.push({
+                                    toolCallId: tc.id,
+                                    content:
+                                        'Erro: messageIndex inválido ou fora do range da lista mostrada.',
+                                    isError: true,
+                                    name: tc.name,
+                                });
+                                toolErrorCount++;
+                                turnAccumulator.trackToolFailure(tc.name);
+                            }
+                            turnAccumulator.trackToolUsed(tc.name);
+                            continue;
+                        }
+
                         try {
                             // Execute with automatic retry and fallback strategies
                             const toolResult = await this.toolsExecutor.executeWithRetry(
@@ -611,6 +652,13 @@ export class PresenciaService {
                             toolErrorCount++;
                             turnAccumulator.trackToolFailure(tc.name);
                         }
+                    }
+
+                    const allToolCallsAreReplyToMessage = response.toolCalls.every(
+                        tc => tc.name === 'reply_to_message',
+                    );
+                    if (allToolCallsAreReplyToMessage && structuredReplies.length > 0) {
+                        break;
                     }
 
                     currentMessages = [
@@ -725,6 +773,15 @@ export class PresenciaService {
             //   - redação do input do usuário antes de enviar ao LLM
             //   - sanitização de erros de tools antes de voltar ao LLM
             //   - contentPostGuard validando categorias proibidas na saída
+            // Task 7: quando a IA usou reply_to_message, responseContent não reflete
+            // o conteúdo final (a rodada terminou antecipadamente sem resposta livre) —
+            // os guards precisam avaliar o conteúdo concatenado das respostas
+            // estruturadas, sem os marcadores técnicos de citação.
+            const guardCheckContent =
+                structuredReplies.length > 0
+                    ? structuredReplies.map(r => r.content).join('\n\n')
+                    : responseContent;
+
             this.logger.debug(
                 `[MESSAGE_VALIDATION_POST_GUARD]: Validating AI response with post-guard (${responseContent.length} chars)`,
             );
@@ -734,14 +791,14 @@ export class PresenciaService {
                     channel,
                     intent,
                 },
-                responseContent,
+                guardCheckContent,
                 guardPolicy,
             );
 
             if (postGuardResult.ok || !postGuardResult.category) {
                 // Sprint 3: PostLLMGuard — detecta revelação de IA e alucinação por padrão
                 const postLlmResult = await this.postLlmGuard.validateResponse(
-                    responseContent,
+                    guardCheckContent,
                     turnToolResults,
                     policy.content ?? null,
                 );
@@ -777,7 +834,7 @@ export class PresenciaService {
                 }
 
                 // Sprint 3: FactualGroundingService — verifica se claims na resposta têm respaldo de tools
-                const claims = this.factualGrounding.extractClaims(responseContent);
+                const claims = this.factualGrounding.extractClaims(guardCheckContent);
                 const groundingResult = this.factualGrounding.groundResponse(
                     claims,
                     turnToolResults,
@@ -805,6 +862,11 @@ export class PresenciaService {
                 this.logger.debug(
                     `[MESSAGE_GENERATION_COMPLETE]: AI response validated successfully (${responseContent.length} chars)`,
                 );
+                if (structuredReplies.length > 0) {
+                    return structuredReplies
+                        .map(r => `---REPLY:${r.wamid}---\n${r.content}`)
+                        .join('\n');
+                }
                 return responseContent;
             }
 
