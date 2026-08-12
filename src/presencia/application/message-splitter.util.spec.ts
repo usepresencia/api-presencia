@@ -183,6 +183,34 @@ describe('splitIntoMessageParts', () => {
         expect(bubbles).toHaveLength(3);
     });
 
+    it('splitIntoResponseBubbles does not truncate multi-paragraph bubbles within a small number of blocks (Round 5 fix)', () => {
+        // Rajada de 2 perguntas: a 1a resposta (citada) tem 2 parágrafos, a 2a
+        // (NO_REPLY) também tem 2 parágrafos — 4 bolhas no total, mas só 2
+        // blocos distintos (dentro do maxParts default de 3). Nenhuma bolha
+        // deveria ser perdida: o corte global antigo (bubbles.length > maxParts)
+        // cortaria a 4a bolha silenciosamente.
+        const raw =
+            '---REPLY:wamid.AAA---\n' +
+            'Primeiro parágrafo da resposta citada, longo o bastante.\n\n' +
+            'Segundo parágrafo da resposta citada, também longo o bastante.\n' +
+            '---NO_REPLY---\n' +
+            'Primeiro parágrafo da resposta livre, longo o bastante.\n\n' +
+            'Segundo parágrafo da resposta livre, também longo o bastante.';
+        const bubbles = splitIntoResponseBubbles(raw);
+        expect(bubbles).toEqual([
+            {
+                content: 'Primeiro parágrafo da resposta citada, longo o bastante.',
+                replyToExternalId: 'wamid.AAA',
+            },
+            {
+                content: 'Segundo parágrafo da resposta citada, também longo o bastante.',
+                replyToExternalId: 'wamid.AAA',
+            },
+            { content: 'Primeiro parágrafo da resposta livre, longo o bastante.' },
+            { content: 'Segundo parágrafo da resposta livre, também longo o bastante.' },
+        ]);
+    });
+
     it('splitIntoResponseBubbles ignores empty REPLY blocks', () => {
         const raw = '---REPLY:wamid.AAA---\n\n---REPLY:wamid.BBB---\nSó essa tem texto.';
         const bubbles = splitIntoResponseBubbles(raw);

@@ -142,9 +142,25 @@ export function splitIntoResponseBubbles(
     }
     flush();
 
+    const nonEmptyBlocks = blocks.filter(block => block.body);
+
+    // Round 5 fix: o corte global antigo (`bubbles.length > maxParts`) contava
+    // bolhas de TODOS os blocos somadas — uma citação que já rendia `maxParts`
+    // bolhas sozinha (ex.: 2 parágrafos) podia empurrar a bolha de OUTRA
+    // citação pra fora do array, perdendo uma resposta inteira em silêncio
+    // (mesma classe de perda do I2, numa camada diferente). Cada bloco já se
+    // auto-limita a `maxParts` bolhas via `splitIntoMessageParts(block.body,
+    // maxParts)` — então, enquanto o número de blocos distintos couber dentro
+    // de `maxParts`, nenhum corte adicional é aplicado (cada citação preserva
+    // todas as suas próprias bolhas). Só quando há MAIS blocos distintos do
+    // que `maxParts` (cenário do teste "respects maxParts across all REPLY
+    // blocks combined") voltamos a truncar pelos primeiros `maxParts` blocos,
+    // preservando o comportamento de hoje pra esse caso.
+    const includedBlocks =
+        nonEmptyBlocks.length > maxParts ? nonEmptyBlocks.slice(0, maxParts) : nonEmptyBlocks;
+
     const bubbles: ResponseBubble[] = [];
-    for (const block of blocks) {
-        if (!block.body) continue;
+    for (const block of includedBlocks) {
         const subParts = splitIntoMessageParts(block.body, maxParts);
         for (const part of subParts) {
             bubbles.push(
@@ -153,5 +169,7 @@ export function splitIntoResponseBubbles(
         }
     }
 
-    return bubbles.length > maxParts ? bubbles.slice(0, maxParts) : bubbles;
+    return nonEmptyBlocks.length > maxParts && bubbles.length > maxParts
+        ? bubbles.slice(0, maxParts)
+        : bubbles;
 }

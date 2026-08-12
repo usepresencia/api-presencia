@@ -43,7 +43,11 @@ describe('ChatController.postConversationMessage - janela de 24h', () => {
                 createdAt: new Date('2026-01-01T00:00:00Z'),
             }),
         };
-        const sendMessage = options.sendMessage ?? vi.fn().mockResolvedValue(undefined);
+        // Fix (revisão do branch): a Task 9 passou a ler sendResult.messageId no
+        // caminho do profissional — o mock precisa devolver um objeto com esse
+        // formato (não undefined), senão TypeError cai no catch-all genérico.
+        const sendMessage =
+            options.sendMessage ?? vi.fn().mockResolvedValue({ messageId: 'wamid.mock' });
         const provider = { channel: 'whatsapp', sendMessage };
         const channelRegistry = {
             get: vi
@@ -76,7 +80,14 @@ describe('ChatController.postConversationMessage - janela de 24h', () => {
                         : { provider: options.connectionProvider ?? 'meta_cloud' },
                 ),
         };
-        const presenciaService = { processMessage: vi.fn() };
+        // Bonus fix (revisão do branch): handleIncomingMessage (usado no caminho
+        // fromProfessional === false) faltava no mock, causando TypeError
+        // "is not a function" — pré-existente, não relacionado a esta feature,
+        // mas barato de fechar pra deixar a suíte 100% verde.
+        const presenciaService = {
+            processMessage: vi.fn(),
+            handleIncomingMessage: vi.fn().mockResolvedValue(''),
+        };
 
         const controller = new ChatController(
             presenciaService as never,
