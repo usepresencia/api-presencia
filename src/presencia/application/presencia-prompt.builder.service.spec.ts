@@ -407,3 +407,73 @@ describe('PresenciaPromptBuilderService — context recovery tone', () => {
         expect(prompt).not.toContain('Opa, espera aí');
     });
 });
+
+// ── Burst window section ─────────────────────────────────────────────────────
+
+describe('PresenciaPromptBuilderService — burst window section', () => {
+    function dynamicText(overrides: Partial<PromptBuilderInput> = {}): string {
+        const segments = new PresenciaPromptBuilderService().buildSystemSegments({
+            ...MINIMAL_INPUT,
+            ...overrides,
+        });
+        return segments.find(s => !s.cacheable)?.text ?? '';
+    }
+
+    it('includes the burst window section when burstWindow has entries', () => {
+        const dynamic = dynamicText({
+            burstWindow: [
+                { index: 1, sender: 'client', text: 'Vocês fazem manicure?' },
+                { index: 2, sender: 'client', text: 'E abrem aos domingos?' },
+            ],
+        });
+        expect(dynamic).toContain('MENSAGENS RECENTES PARA CITAÇÃO');
+        expect(dynamic).toContain('[1] Cliente: "Vocês fazem manicure?"');
+        expect(dynamic).toContain('[2] Cliente: "E abrem aos domingos?"');
+    });
+
+    it('omits the burst window section when burstWindow is absent', () => {
+        const dynamic = dynamicText();
+        expect(dynamic).not.toContain('MENSAGENS RECENTES PARA CITAÇÃO');
+    });
+
+    it('omits the burst window section when burstWindow is empty', () => {
+        const dynamic = dynamicText({ burstWindow: [] });
+        expect(dynamic).not.toContain('MENSAGENS RECENTES PARA CITAÇÃO');
+    });
+});
+
+// ── Quoted context section ───────────────────────────────────────────────────
+
+describe('PresenciaPromptBuilderService — quoted context section', () => {
+    function dynamicText(overrides: Partial<PromptBuilderInput> = {}): string {
+        const segments = new PresenciaPromptBuilderService().buildSystemSegments({
+            ...MINIMAL_INPUT,
+            ...overrides,
+        });
+        return segments.find(s => !s.cacheable)?.text ?? '';
+    }
+
+    it('includes the quoted context section labeling a client-sent quoted message', () => {
+        const dynamic = dynamicText({
+            quotedContext: { senderLabel: 'client', text: 'Prefiro sábado de manhã' },
+        });
+        expect(dynamic).toContain('CITAÇÃO DO CLIENTE');
+        expect(dynamic).toContain('[dele mesmo]');
+        expect(dynamic).toContain('Prefiro sábado de manhã');
+    });
+
+    it('includes the quoted context section labeling a Presencia-sent quoted message', () => {
+        const dynamic = dynamicText({
+            quotedContext: {
+                senderLabel: 'presencia',
+                text: 'Aos domingos ficamos fechados',
+            },
+        });
+        expect(dynamic).toContain('[da Presencia]');
+    });
+
+    it('omits the quoted context section when quotedContext is absent', () => {
+        const dynamic = dynamicText();
+        expect(dynamic).not.toContain('CITAÇÃO DO CLIENTE');
+    });
+});

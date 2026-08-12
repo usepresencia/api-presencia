@@ -32,6 +32,16 @@ export interface PromptBuilderInput {
     pendingFlow: string | null;
     flowStatus: FlowStatus;
     flowContextPreviousFlow: string | null;
+
+    burstWindow?: Array<{
+        index: number;
+        sender: 'client' | 'presencia' | 'professional';
+        text: string;
+    }>;
+    quotedContext?: {
+        senderLabel: 'client' | 'presencia' | 'professional';
+        text: string;
+    };
 }
 
 @Injectable()
@@ -83,6 +93,8 @@ export class PresenciaPromptBuilderService {
                     input.flowStatus,
                     input.flowContextPreviousFlow,
                 ),
+                this.buildBurstWindowSection(input.burstWindow),
+                this.buildQuotedContextSection(input.quotedContext),
             ].filter(s => s.length > 0);
 
             const segments: SystemSegment[] = [
@@ -493,6 +505,46 @@ Havia um fluxo (${previousFlow}) que agora está EXPIRED_OR_UNAVAILABLE. Não co
 Fluxo atual: ${pendingFlow}. Guie o cliente passo a passo. Se ele confirmar, prossiga. Se ele claramente quiser outra coisa, reconheça e mude para a nova intenção, encerrando o fluxo anterior.`;
         }
         return '';
+    }
+
+    private buildBurstWindowSection(burstWindow?: PromptBuilderInput['burstWindow']): string {
+        if (!burstWindow || burstWindow.length === 0) {
+            return '';
+        }
+
+        const senderLabel = (s: 'client' | 'presencia' | 'professional') =>
+            s === 'client' ? 'Cliente' : 'Presencia';
+
+        const lines = burstWindow
+            .map(m => `[${m.index}] ${senderLabel(m.sender)}: "${m.text}"`)
+            .join('\n');
+
+        return `# MENSAGENS RECENTES PARA CITAÇÃO
+
+Mensagens recentes desta conversa (cite com reply_to_message se for útil):
+${lines}
+
+Se as mensagens do cliente sem resposta forem perguntas/assuntos
+realmente diferentes, responda cada uma separadamente usando a tool
+reply_to_message, uma chamada por mensagem — pode citar tanto o
+cliente quanto uma mensagem sua/da Presencia da lista, se relevante.
+Se for só uma continuação do mesmo pensamento, responda normalmente
+como sempre (sem usar a tool).`;
+    }
+
+    private buildQuotedContextSection(quotedContext?: PromptBuilderInput['quotedContext']): string {
+        if (!quotedContext) {
+            return '';
+        }
+
+        const senderLabel = quotedContext.senderLabel === 'client' ? 'dele mesmo' : 'da Presencia';
+
+        return `# CITAÇÃO DO CLIENTE
+
+O cliente respondeu citando esta mensagem anterior [${senderLabel}]:
+"${quotedContext.text}"
+
+A mensagem atual do cliente provavelmente se refere a isso.`;
     }
 
     private buildLanguageAndToneSection(profile: PersonalityProfile): string {
