@@ -36,6 +36,10 @@ export class PostConversationIdMessageDto {
     @IsOptional()
     @IsString()
     templateLanguage?: string;
+
+    @IsOptional()
+    @IsString()
+    replyToMessageId?: string;
 }
 
 export class ConversationListItemDto {

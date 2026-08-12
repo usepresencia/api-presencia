@@ -271,17 +271,35 @@ export class ChatController {
                         'A janela de 24h desta conversa expirou. Envie um template aprovado para reabrir o atendimento.',
                     );
                 }
+                let replyToExternalId: string | undefined;
+                if (dto.replyToMessageId) {
+                    const quoted = await this.messageRepo.findById(dto.replyToMessageId);
+                    replyToExternalId = (quoted?.metadata as { externalId?: string } | undefined)
+                        ?.externalId;
+                }
+                let externalId: string | null = null;
                 const provider = this.channelRegistry.get(CHANNEL_WHATSAPP);
                 if (provider) {
-                    await provider.sendMessage({
+                    // Enviar fisicamente primeiro, pra capturar o wamid retornado e permitir
+                    // que a própria mensagem do profissional seja citável depois (mesmo padrão
+                    // já usado nas respostas da IA).
+                    const sendResult = await provider.sendMessage({
                         tenantId: ctx.tenantId,
                         clientIdentifier: conv.clientIdentifier,
                         content: dto.contentText,
                         templateName: dto.templateName,
                         templateLanguage: dto.templateLanguage,
+                        replyToExternalId,
                     });
+                    externalId = sendResult.messageId ?? null;
                 }
-                userMsg = await this.messageRepo.create(id, messageInput);
+                userMsg = await this.messageRepo.create(id, {
+                    ...messageInput,
+                    metadata: {
+                        externalId: externalId ?? undefined,
+                        replyToExternalId,
+                    },
+                });
             } else {
                 userMsg = await this.messageRepo.create(id, messageInput);
                 if (!fromProfessional) {

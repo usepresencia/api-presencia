@@ -87,6 +87,11 @@ export class MessagePrismaRepository implements IMessageRepository {
         return found ? this.toMessage(found as MessageRow) : null;
     }
 
+    async findById(id: string): Promise<Message | null> {
+        const found = await this.prisma.message.findUnique({ where: { id } });
+        return found ? this.toMessage(found as MessageRow) : null;
+    }
+
     private toMessage(m: MessageRow): Message {
         return {
             id: m.id,

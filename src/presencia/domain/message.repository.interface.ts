@@ -23,4 +23,11 @@ export interface IMessageRepository {
         conversationId: string,
         externalId: string,
     ): Promise<Message | null>;
+
+    /**
+     * Busca uma mensagem pelo id interno — usada pra resolver a citação
+     * manual feita pelo profissional (replyToMessageId) e extrair o wamid
+     * (metadata.externalId) da mensagem citada.
+     */
+    findById(id: string): Promise<Message | null>;
 }
