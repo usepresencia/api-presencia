@@ -284,14 +284,6 @@ export class ChatController {
             const fromProfessional = dto.fromProfessional === true;
             const sender = fromProfessional ? 'professional' : 'client';
             const isEscalated = conv.autoReplyEnabled && conv.presenciaEnabled === false;
-
-            if (fromProfessional && isEscalated) {
-                const state = await this.conversationStateRepo.findByConversationId(id);
-                const pendingData = (state?.pendingData as Record<string, unknown> | null) ?? {};
-                await this.conversationStateRepo.upsert(id, ctx.tenantId, {
-                    pendingData: { ...pendingData, escalationReplied: true },
-                });
-            }
             const messageInput: MessageInput = {
                 sender,
                 channel,
@@ -370,6 +362,19 @@ export class ChatController {
                     }
                 }
             }
+
+            // Setar apenas após a mensagem estar de fato persistida (e, no caso do
+            // WhatsApp, já enviada fisicamente) — antes disso, qualquer exceção (janela
+            // de 24h expirada, falha do provider, etc.) deixaria escalationReplied=true
+            // gravado mesmo sem nenhuma mensagem real ter saído.
+            if (fromProfessional && isEscalated) {
+                const state = await this.conversationStateRepo.findByConversationId(id);
+                const pendingData = (state?.pendingData as Record<string, unknown> | null) ?? {};
+                await this.conversationStateRepo.upsert(id, ctx.tenantId, {
+                    pendingData: { ...pendingData, escalationReplied: true },
+                });
+            }
+
             this.wsGateway.emitNewMessage(ctx.tenantId, toNewMessagePayload(id, userMsg));
             let responseText = '';
             if (!fromProfessional) {
