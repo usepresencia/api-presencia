@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsDateString, IsEnum, IsInt, Min } from 'class-validator';
+import { IsOptional, IsString, IsDateString, IsEnum, IsInt, Min, MaxLength } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export enum EscalationStatus {
@@ -95,5 +95,8 @@ export class EscalationDetailDto {
 }
 
 export class ResolveEscalationDto {
+    @IsOptional()
+    @IsString()
+    @MaxLength(1000)
     notes?: string;
 }

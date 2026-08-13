@@ -121,6 +121,7 @@ export class ChatController {
         const windowExpiresAt = await this.resolveWindowExpiresAt(ctx.tenantId, conv);
         const activeEscalation = await this.prisma.escalationLog.findFirst({
             where: { conversationId: id, resolvedAt: null },
+            orderBy: { createdAt: 'desc' },
             select: { id: true },
         });
         const state = await this.conversationStateRepo.findByConversationId(id);
@@ -375,12 +376,27 @@ export class ChatController {
             // WhatsApp, já enviada fisicamente) — antes disso, qualquer exceção (janela
             // de 24h expirada, falha do provider, etc.) deixaria escalationReplied=true
             // gravado mesmo sem nenhuma mensagem real ter saído.
+            //
+            // Fail-open: nesse ponto a mensagem do profissional já foi enviada/persistida —
+            // se essa escrita de bastidor falhar, não pode propagar pro catch externo (que
+            // devolveria "erro técnico" pro profissional, que provavelmente reenviaria e
+            // duplicaria a mensagem pro cliente). Mesmo padrão de
+            // ConversationStateManagerService.markEscalated: loga e segue.
             if (fromProfessional && isEscalated) {
-                const state = await this.conversationStateRepo.findByConversationId(id);
-                const pendingData = (state?.pendingData as Record<string, unknown> | null) ?? {};
-                await this.conversationStateRepo.upsert(id, ctx.tenantId, {
-                    pendingData: { ...pendingData, escalationReplied: true },
-                });
+                try {
+                    const state = await this.conversationStateRepo.findByConversationId(id);
+                    const pendingData =
+                        (state?.pendingData as Record<string, unknown> | null) ?? {};
+                    await this.conversationStateRepo.upsert(id, ctx.tenantId, {
+                        pendingData: { ...pendingData, escalationReplied: true },
+                    });
+                } catch (error) {
+                    this.logger.error(
+                        `[ESCALATION_REPLIED_UPDATE_FAILED]: Failed to mark escalationReplied for conversation ${id}: ${
+                            error instanceof Error ? error.message : String(error)
+                        }`,
+                    );
+                }
             }
 
             this.wsGateway.emitNewMessage(ctx.tenantId, toNewMessagePayload(id, userMsg));

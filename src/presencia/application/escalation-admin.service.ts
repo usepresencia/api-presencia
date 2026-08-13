@@ -180,10 +180,20 @@ export class EscalationAdminService {
         });
 
         const context = (escalation.context as Record<string, unknown> | null) ?? {};
-        const state = await this.conversationStateRepo.findByConversationId(
-            escalation.conversationId,
-        );
-        const pendingData = (state?.pendingData as Record<string, unknown> | null) ?? {};
+
+        // escalationReplied vem do pendingData ATUAL da conversa, que reflete a escalação
+        // em aberto no momento — para uma escalação já resolvida, esse estado já foi limpo
+        // (ou, pior, pode já pertencer a uma escalação nova aberta depois na mesma
+        // conversa). Só faz sentido consultar pendingData enquanto a escalação em questão
+        // ainda está pendente; para uma já resolvida, o valor correto é sempre false.
+        let escalationReplied = false;
+        if (!escalation.resolvedAt) {
+            const state = await this.conversationStateRepo.findByConversationId(
+                escalation.conversationId,
+            );
+            const pendingData = (state?.pendingData as Record<string, unknown> | null) ?? {};
+            escalationReplied = pendingData.escalationReplied === true;
+        }
 
         return {
             id: escalation.id,
@@ -198,7 +208,7 @@ export class EscalationAdminService {
             notificationSentAt: escalation.notificationSentAt?.toISOString(),
             resolvedAt: escalation.resolvedAt?.toISOString(),
             resolutionNotes: escalation.resolutionNotes ?? undefined,
-            escalationReplied: pendingData.escalationReplied === true,
+            escalationReplied,
             conversationHistory: messages.map(m => ({
                 sender: m.sender,
                 message: m.contentText,
