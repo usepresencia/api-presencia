@@ -26,11 +26,10 @@ import {
  * # Ver detalhes de uma escalação
  * GET /admin/presencia/escalations/escalation-123
  *
- * # Resolver escalação
+ * # Resolver escalação (sempre reativa a Presencia)
  * POST /admin/presencia/escalations/escalation-123/resolve
  * {
- *   "notes": "Cliente satisfeito",
- *   "reactivatePresencia": true
+ *   "notes": "Cliente satisfeito"
  * }
  * ```
  */
@@ -102,20 +101,19 @@ export class EscalationAdminController {
     /**
      * Resolve uma escalação
      *
-     * Marca escalação como resolvida. Opcionalmente reativa Presencia
+     * Marca escalação como resolvida e sempre reativa a Presencia
      * para continuar respondendo automaticamente na conversa.
      *
      * @param tenantId - ID do tenant
      * @param id - ID da escalação
-     * @param dto - Dados para resolução (notes, reactivatePresencia)
+     * @param dto - Dados para resolução (notes)
      * @returns Escalação resolvida
      *
      * @example
      * ```bash
      * POST /admin/presencia/escalations/escalation-123/resolve
      * {
-     *   "notes": "Cliente satisfeito com a resolução",
-     *   "reactivatePresencia": true
+     *   "notes": "Cliente satisfeito com a resolução"
      * }
      * ```
      */

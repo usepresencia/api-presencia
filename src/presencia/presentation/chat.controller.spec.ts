@@ -33,6 +33,10 @@ describe('ChatController.postConversationMessage - janela de 24h', () => {
         const conversationRepo = {
             findById: vi.fn().mockResolvedValue(conversation),
         };
+        const conversationStateRepo = {
+            findByConversationId: vi.fn().mockResolvedValue(null),
+            upsert: vi.fn().mockResolvedValue(undefined),
+        };
         const messageRepo = {
             create: vi.fn().mockResolvedValue({
                 id: 'msg1',
@@ -92,6 +96,7 @@ describe('ChatController.postConversationMessage - janela de 24h', () => {
         const controller = new ChatController(
             presenciaService as never,
             conversationRepo as never,
+            conversationStateRepo as never,
             messageRepo as never,
             wsGateway as never,
             channelRegistry as never,
@@ -100,7 +105,14 @@ describe('ChatController.postConversationMessage - janela de 24h', () => {
             whatsappConnectionRepo as never,
         );
 
-        return { controller, conversationRepo, messageRepo, sendMessage, channelRegistry };
+        return {
+            controller,
+            conversationRepo,
+            conversationStateRepo,
+            messageRepo,
+            sendMessage,
+            channelRegistry,
+        };
     }
 
     it('1. janela expirada e sem template: lança UnprocessableEntityException e não persiste nem envia', async () => {

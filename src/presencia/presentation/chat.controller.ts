@@ -18,6 +18,7 @@ import { PrismaService } from '@/shared/infrastructure/persistence/prisma.servic
 import { TenantContext } from '@/shared/infrastructure/auth/tenant-context.decorator';
 import { PresenciaService } from '../application/presencia.service';
 import type { IConversationRepository } from '../domain/conversation.repository.interface';
+import type { IConversationStateRepository } from '../domain/conversation-state.types';
 import type { IMessageRepository } from '../domain/message.repository.interface';
 import type { IWhatsAppConnectionRepository } from '../domain/whatsapp-connection.repository.interface';
 import {
@@ -47,6 +48,8 @@ export class ChatController {
         private readonly presenciaService: PresenciaService,
         @Inject('IConversationRepository')
         private readonly conversationRepo: IConversationRepository,
+        @Inject('IConversationStateRepository')
+        private readonly conversationStateRepo: IConversationStateRepository,
         @Inject('IMessageRepository')
         private readonly messageRepo: IMessageRepository,
         private readonly wsGateway: PresenciaWebSocketGateway,
@@ -116,6 +119,13 @@ export class ChatController {
     ): Promise<ConversationDetailDto> {
         const conv = await this.getConversationOrThrow(ctx.tenantId, id);
         const windowExpiresAt = await this.resolveWindowExpiresAt(ctx.tenantId, conv);
+        const activeEscalation = await this.prisma.escalationLog.findFirst({
+            where: { conversationId: id, resolvedAt: null },
+            orderBy: { createdAt: 'desc' },
+            select: { id: true },
+        });
+        const state = await this.conversationStateRepo.findByConversationId(id);
+        const pendingData = (state?.pendingData as Record<string, unknown> | null) ?? {};
         return {
             id: conv.id,
             tenantId: conv.tenantId,
@@ -125,6 +135,8 @@ export class ChatController {
             createdAt: conv.createdAt.toISOString(),
             updatedAt: conv.updatedAt.toISOString(),
             windowExpiresAt: windowExpiresAt ? windowExpiresAt.toISOString() : null,
+            activeEscalationId: activeEscalation?.id ?? null,
+            escalationReplied: pendingData.escalationReplied === true,
         };
     }
 
@@ -280,6 +292,7 @@ export class ChatController {
             const channel = conv.channel;
             const fromProfessional = dto.fromProfessional === true;
             const sender = fromProfessional ? 'professional' : 'client';
+            const isEscalated = conv.autoReplyEnabled && conv.presenciaEnabled === false;
             const messageInput: MessageInput = {
                 sender,
                 channel,
@@ -358,6 +371,34 @@ export class ChatController {
                     }
                 }
             }
+
+            // Setar apenas após a mensagem estar de fato persistida (e, no caso do
+            // WhatsApp, já enviada fisicamente) — antes disso, qualquer exceção (janela
+            // de 24h expirada, falha do provider, etc.) deixaria escalationReplied=true
+            // gravado mesmo sem nenhuma mensagem real ter saído.
+            //
+            // Fail-open: nesse ponto a mensagem do profissional já foi enviada/persistida —
+            // se essa escrita de bastidor falhar, não pode propagar pro catch externo (que
+            // devolveria "erro técnico" pro profissional, que provavelmente reenviaria e
+            // duplicaria a mensagem pro cliente). Mesmo padrão de
+            // ConversationStateManagerService.markEscalated: loga e segue.
+            if (fromProfessional && isEscalated) {
+                try {
+                    const state = await this.conversationStateRepo.findByConversationId(id);
+                    const pendingData =
+                        (state?.pendingData as Record<string, unknown> | null) ?? {};
+                    await this.conversationStateRepo.upsert(id, ctx.tenantId, {
+                        pendingData: { ...pendingData, escalationReplied: true },
+                    });
+                } catch (error) {
+                    this.logger.error(
+                        `[ESCALATION_REPLIED_UPDATE_FAILED]: Failed to mark escalationReplied for conversation ${id}: ${
+                            error instanceof Error ? error.message : String(error)
+                        }`,
+                    );
+                }
+            }
+
             this.wsGateway.emitNewMessage(ctx.tenantId, toNewMessagePayload(id, userMsg));
             let responseText = '';
             if (!fromProfessional) {
