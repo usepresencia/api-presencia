@@ -276,6 +276,7 @@ export class EscalationAdminService {
                     'escalationReason',
                     'escalatedAt',
                     'lastEscalationReminderAt',
+                    'escalationReplied',
                 ];
                 const clearedPendingData = Object.fromEntries(
                     Object.entries(pendingData).filter(([key]) => !escalationKeys.includes(key)),

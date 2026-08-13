@@ -18,6 +18,7 @@ import { PrismaService } from '@/shared/infrastructure/persistence/prisma.servic
 import { TenantContext } from '@/shared/infrastructure/auth/tenant-context.decorator';
 import { PresenciaService } from '../application/presencia.service';
 import type { IConversationRepository } from '../domain/conversation.repository.interface';
+import type { IConversationStateRepository } from '../domain/conversation-state.types';
 import type { IMessageRepository } from '../domain/message.repository.interface';
 import type { IWhatsAppConnectionRepository } from '../domain/whatsapp-connection.repository.interface';
 import {
@@ -47,6 +48,8 @@ export class ChatController {
         private readonly presenciaService: PresenciaService,
         @Inject('IConversationRepository')
         private readonly conversationRepo: IConversationRepository,
+        @Inject('IConversationStateRepository')
+        private readonly conversationStateRepo: IConversationStateRepository,
         @Inject('IMessageRepository')
         private readonly messageRepo: IMessageRepository,
         private readonly wsGateway: PresenciaWebSocketGateway,
@@ -280,6 +283,15 @@ export class ChatController {
             const channel = conv.channel;
             const fromProfessional = dto.fromProfessional === true;
             const sender = fromProfessional ? 'professional' : 'client';
+            const isEscalated = conv.autoReplyEnabled && conv.presenciaEnabled === false;
+
+            if (fromProfessional && isEscalated) {
+                const state = await this.conversationStateRepo.findByConversationId(id);
+                const pendingData = (state?.pendingData as Record<string, unknown> | null) ?? {};
+                await this.conversationStateRepo.upsert(id, ctx.tenantId, {
+                    pendingData: { ...pendingData, escalationReplied: true },
+                });
+            }
             const messageInput: MessageInput = {
                 sender,
                 channel,
