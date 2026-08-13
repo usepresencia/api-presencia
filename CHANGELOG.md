@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.18](https://github.com/useagendaflow/api-presencia/compare/v0.0.17...v0.0.18) (2026-08-13)
+
+### Features
+
+- **presencia:** detecta quando o supervisor já respondeu durante escalação ([2523a3a](https://github.com/useagendaflow/api-presencia/commit/2523a3af3ada32019c4f191b375e14db1151930d))
+- **presencia:** expõe activeEscalationId e escalationReplied ([c592ac6](https://github.com/useagendaflow/api-presencia/commit/c592ac6b8e66a0fc53041d03d262f2475a5f999d))
+- **presencia:** persiste e expõe a nota de resolução de escalação ([ba931a3](https://github.com/useagendaflow/api-presencia/commit/ba931a3e910d7158ee9d07eb7e47d98fa857f052))
+
+### Bug Fixes
+
+- **presencia:** corrige 4 achados da revisão final da branch de escalação ([870e8d2](https://github.com/useagendaflow/api-presencia/commit/870e8d27e638506c14003775c5a4b9f3e399157e))
+- **presencia:** move escrita de escalationReplied pra depois da persistência ([7921c2e](https://github.com/useagendaflow/api-presencia/commit/7921c2e25930923e031a39ba0bfc9813e1f0eb3d))
+- **presencia:** resolver escalação sempre reativa a Presencia ([8f605bf](https://github.com/useagendaflow/api-presencia/commit/8f605bfd824d1c348e634605b1ee852d0d0ba8c5))
+
 ### [0.0.17](https://github.com/useagendaflow/api-presencia/compare/v0.0.16...v0.0.17) (2026-08-12)
 
 ### Features
