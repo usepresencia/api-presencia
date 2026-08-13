@@ -59,6 +59,7 @@ export class EscalationListItemDto {
     createdAt: string;
     notificationSentAt?: string;
     resolvedAt?: string;
+    resolutionNotes?: string;
     conversationPreview: string[];
 }
 
@@ -84,6 +85,7 @@ export class EscalationDetailDto {
     createdAt: string;
     notificationSentAt?: string;
     resolvedAt?: string;
+    resolutionNotes?: string;
     conversationHistory: Array<{
         sender: string;
         message: string;

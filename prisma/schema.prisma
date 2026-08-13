@@ -914,6 +914,8 @@ model EscalationLog {
   notificationWamid  String?
   /// Quando a escalação foi resolvida
   resolvedAt         DateTime?
+  /// Nota digitada pelo supervisor ao resolver (opcional)
+  resolutionNotes    String?
 
   createdAt DateTime @default(now())
   tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)

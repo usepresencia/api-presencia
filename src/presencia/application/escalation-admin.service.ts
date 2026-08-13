@@ -119,6 +119,7 @@ export class EscalationAdminService {
                     createdAt: esc.createdAt.toISOString(),
                     notificationSentAt: esc.notificationSentAt?.toISOString(),
                     resolvedAt: esc.resolvedAt?.toISOString(),
+                    resolutionNotes: esc.resolutionNotes ?? undefined,
                     conversationPreview: messages
                         .reverse()
                         .map(m => m.contentText)
@@ -193,6 +194,7 @@ export class EscalationAdminService {
             createdAt: escalation.createdAt.toISOString(),
             notificationSentAt: escalation.notificationSentAt?.toISOString(),
             resolvedAt: escalation.resolvedAt?.toISOString(),
+            resolutionNotes: escalation.resolutionNotes ?? undefined,
             conversationHistory: messages.map(m => ({
                 sender: m.sender,
                 message: m.contentText,
@@ -240,6 +242,7 @@ export class EscalationAdminService {
             where: { id: escalationId },
             data: {
                 resolvedAt: new Date(),
+                resolutionNotes: dto.notes ?? null,
             },
         });
 
