@@ -26,10 +26,9 @@ import {
  *   limit: 20
  * });
  *
- * // Resolver escalação
+ * // Resolver escalação (sempre reativa a Presencia)
  * await escalationAdminService.resolveEscalation('tenant-123', 'escalation-id', {
  *   notes: 'Cliente satisfeito com a resolução',
- *   reactivatePresencia: true
  * });
  * ```
  */
@@ -211,7 +210,7 @@ export class EscalationAdminService {
     /**
      * Resolve uma escalação
      *
-     * Marca escalação como resolvida e opcionalmente reativa Presencia
+     * Marca escalação como resolvida e sempre reativa a Presencia.
      *
      * @param tenantId - ID do tenant
      * @param escalationId - ID da escalação
@@ -255,47 +254,45 @@ export class EscalationAdminService {
             `[ESCALATION_RESOLVED]: Escalation ${escalationId} marked as resolved for tenant ${tenantId}`,
         );
 
-        // Reativar Presencia se solicitado
-        if (dto.reactivatePresencia) {
-            const conversation = await this.prisma.conversation.findUnique({
+        // Resolver sempre reativa a Presencia — não existe mais opção separada.
+        const conversation = await this.prisma.conversation.findUnique({
+            where: { id: escalation.conversationId },
+        });
+
+        if (conversation) {
+            await this.prisma.conversation.update({
                 where: { id: escalation.conversationId },
+                data: { presenciaEnabled: true },
             });
 
-            if (conversation) {
-                await this.prisma.conversation.update({
-                    where: { id: escalation.conversationId },
-                    data: { presenciaEnabled: true },
-                });
+            // Limpa o estado de escalação em pendingData — sem isso, o
+            // fallback interno de processMessage (que checa
+            // pendingData.escalated) re-desabilita presenciaEnabled
+            // sozinho na próxima mensagem do cliente, reabrindo a
+            // escalação já resolvida e recriando o loop de lembretes.
+            const state = await this.conversationStateRepo.findByConversationId(
+                escalation.conversationId,
+            );
+            const pendingData = (state?.pendingData as Record<string, unknown> | null) ?? {};
+            const escalationKeys = [
+                'escalated',
+                'escalationReason',
+                'escalatedAt',
+                'lastEscalationReminderAt',
+                'escalationReplied',
+            ];
+            const clearedPendingData = Object.fromEntries(
+                Object.entries(pendingData).filter(([key]) => !escalationKeys.includes(key)),
+            );
+            await this.conversationStateRepo.upsert(escalation.conversationId, tenantId, {
+                pendingData: clearedPendingData,
+            });
 
-                // Limpa o estado de escalação em pendingData — sem isso, o
-                // fallback interno de processMessage (que checa
-                // pendingData.escalated) re-desabilita presenciaEnabled
-                // sozinho na próxima mensagem do cliente, reabrindo a
-                // escalação já resolvida e recriando o loop de lembretes.
-                const state = await this.conversationStateRepo.findByConversationId(
-                    escalation.conversationId,
-                );
-                const pendingData = (state?.pendingData as Record<string, unknown> | null) ?? {};
-                const escalationKeys = [
-                    'escalated',
-                    'escalationReason',
-                    'escalatedAt',
-                    'lastEscalationReminderAt',
-                    'escalationReplied',
-                ];
-                const clearedPendingData = Object.fromEntries(
-                    Object.entries(pendingData).filter(([key]) => !escalationKeys.includes(key)),
-                );
-                await this.conversationStateRepo.upsert(escalation.conversationId, tenantId, {
-                    pendingData: clearedPendingData,
-                });
+            this.logger.debug(
+                `[PRESENCIA_REACTIVATED]: Presencia reactivated for conversation ${escalation.conversationId}`,
+            );
 
-                this.logger.debug(
-                    `[PRESENCIA_REACTIVATED]: Presencia reactivated for conversation ${escalation.conversationId}`,
-                );
-
-                this.wsGateway.emitPresenciaStatusChange(tenantId, escalation.conversationId, true);
-            }
+            this.wsGateway.emitPresenciaStatusChange(tenantId, escalation.conversationId, true);
         }
 
         // Retornar detalhes da escalação resolvida

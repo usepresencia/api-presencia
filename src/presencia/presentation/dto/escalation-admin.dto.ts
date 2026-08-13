@@ -96,5 +96,4 @@ export class EscalationDetailDto {
 
 export class ResolveEscalationDto {
     notes?: string;
-    reactivatePresencia?: boolean = false;
 }
