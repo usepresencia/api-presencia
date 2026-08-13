@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsDateString, IsEnum, IsInt, Min } from 'class-validator';
+import { IsOptional, IsString, IsDateString, IsEnum, IsInt, Min, MaxLength } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export enum EscalationStatus {
@@ -59,6 +59,7 @@ export class EscalationListItemDto {
     createdAt: string;
     notificationSentAt?: string;
     resolvedAt?: string;
+    resolutionNotes?: string;
     conversationPreview: string[];
 }
 
@@ -84,6 +85,8 @@ export class EscalationDetailDto {
     createdAt: string;
     notificationSentAt?: string;
     resolvedAt?: string;
+    resolutionNotes?: string;
+    escalationReplied: boolean;
     conversationHistory: Array<{
         sender: string;
         message: string;
@@ -92,6 +95,8 @@ export class EscalationDetailDto {
 }
 
 export class ResolveEscalationDto {
+    @IsOptional()
+    @IsString()
+    @MaxLength(1000)
     notes?: string;
-    reactivatePresencia?: boolean = false;
 }

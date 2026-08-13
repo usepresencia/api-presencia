@@ -62,6 +62,8 @@ export class ConversationDetailDto {
     updatedAt: string;
     /** ISO da expiração da janela de 24h da Cloud API; null quando a regra não se aplica. */
     windowExpiresAt: string | null;
+    activeEscalationId: string | null;
+    escalationReplied: boolean;
 }
 
 export class MessageDto {
