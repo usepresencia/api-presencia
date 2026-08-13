@@ -181,6 +181,10 @@ export class EscalationAdminService {
         });
 
         const context = (escalation.context as Record<string, unknown> | null) ?? {};
+        const state = await this.conversationStateRepo.findByConversationId(
+            escalation.conversationId,
+        );
+        const pendingData = (state?.pendingData as Record<string, unknown> | null) ?? {};
 
         return {
             id: escalation.id,
@@ -195,6 +199,7 @@ export class EscalationAdminService {
             notificationSentAt: escalation.notificationSentAt?.toISOString(),
             resolvedAt: escalation.resolvedAt?.toISOString(),
             resolutionNotes: escalation.resolutionNotes ?? undefined,
+            escalationReplied: pendingData.escalationReplied === true,
             conversationHistory: messages.map(m => ({
                 sender: m.sender,
                 message: m.contentText,

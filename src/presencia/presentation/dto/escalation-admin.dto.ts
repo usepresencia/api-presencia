@@ -86,6 +86,7 @@ export class EscalationDetailDto {
     notificationSentAt?: string;
     resolvedAt?: string;
     resolutionNotes?: string;
+    escalationReplied: boolean;
     conversationHistory: Array<{
         sender: string;
         message: string;

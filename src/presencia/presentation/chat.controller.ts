@@ -119,6 +119,12 @@ export class ChatController {
     ): Promise<ConversationDetailDto> {
         const conv = await this.getConversationOrThrow(ctx.tenantId, id);
         const windowExpiresAt = await this.resolveWindowExpiresAt(ctx.tenantId, conv);
+        const activeEscalation = await this.prisma.escalationLog.findFirst({
+            where: { conversationId: id, resolvedAt: null },
+            select: { id: true },
+        });
+        const state = await this.conversationStateRepo.findByConversationId(id);
+        const pendingData = (state?.pendingData as Record<string, unknown> | null) ?? {};
         return {
             id: conv.id,
             tenantId: conv.tenantId,
@@ -128,6 +134,8 @@ export class ChatController {
             createdAt: conv.createdAt.toISOString(),
             updatedAt: conv.updatedAt.toISOString(),
             windowExpiresAt: windowExpiresAt ? windowExpiresAt.toISOString() : null,
+            activeEscalationId: activeEscalation?.id ?? null,
+            escalationReplied: pendingData.escalationReplied === true,
         };
     }
 
