@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.20](https://github.com/useagendaflow/api-presencia/compare/v0.0.19...v0.0.20) (2026-08-20)
+
+### Bug Fixes
+
+- **presencia:** torna resolveEscalation atômico ([39a2a90](https://github.com/useagendaflow/api-presencia/commit/39a2a907e3670cec5fd71465e1f73b1573cc0971))
+
 ### [0.0.19](https://github.com/useagendaflow/api-presencia/compare/v0.0.18...v0.0.19) (2026-08-20)
 
 ### Bug Fixes
