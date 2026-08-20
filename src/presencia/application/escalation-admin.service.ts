@@ -251,26 +251,27 @@ export class EscalationAdminService {
             throw new BadRequestException('Esta escalação já foi resolvida');
         }
 
-        // Atualizar escalação como resolvida
-        await this.prisma.escalationLog.update({
-            where: { id: escalationId },
-            data: {
-                resolvedAt: new Date(),
-                resolutionNotes: dto.notes ?? null,
-            },
-        });
+        // Marcar como resolvida e reativar a Presencia (não existe mais opção
+        // separada) precisam ser atômicos: sem transação, uma falha entre as
+        // duas escritas deixava a EscalationLog "resolvida" no log mas a
+        // Conversation travada com presenciaEnabled=false para sempre — a UI
+        // então caía no fallback de "dado inconsistente" (sem EscalationLog
+        // ativa, mas ainda travada), sem nenhuma forma de destravar de novo.
+        const reactivated = await this.prisma.$transaction(async tx => {
+            await tx.escalationLog.update({
+                where: { id: escalationId },
+                data: {
+                    resolvedAt: new Date(),
+                    resolutionNotes: dto.notes ?? null,
+                },
+            });
 
-        this.logger.warn(
-            `[ESCALATION_RESOLVED]: Escalation ${escalationId} marked as resolved for tenant ${tenantId}`,
-        );
+            const conversation = await tx.conversation.findUnique({
+                where: { id: escalation.conversationId },
+            });
+            if (!conversation) return false;
 
-        // Resolver sempre reativa a Presencia — não existe mais opção separada.
-        const conversation = await this.prisma.conversation.findUnique({
-            where: { id: escalation.conversationId },
-        });
-
-        if (conversation) {
-            await this.prisma.conversation.update({
+            await tx.conversation.update({
                 where: { id: escalation.conversationId },
                 data: { presenciaEnabled: true },
             });
@@ -280,9 +281,9 @@ export class EscalationAdminService {
             // pendingData.escalated) re-desabilita presenciaEnabled
             // sozinho na próxima mensagem do cliente, reabrindo a
             // escalação já resolvida e recriando o loop de lembretes.
-            const state = await this.conversationStateRepo.findByConversationId(
-                escalation.conversationId,
-            );
+            const state = await tx.conversationState.findUnique({
+                where: { conversationId: escalation.conversationId },
+            });
             const pendingData = (state?.pendingData as Record<string, unknown> | null) ?? {};
             const escalationKeys = [
                 'escalated',
@@ -294,10 +295,24 @@ export class EscalationAdminService {
             const clearedPendingData = Object.fromEntries(
                 Object.entries(pendingData).filter(([key]) => !escalationKeys.includes(key)),
             );
-            await this.conversationStateRepo.upsert(escalation.conversationId, tenantId, {
-                pendingData: clearedPendingData,
+            await tx.conversationState.upsert({
+                where: { conversationId: escalation.conversationId },
+                create: {
+                    conversationId: escalation.conversationId,
+                    tenantId,
+                    pendingData: clearedPendingData as object,
+                },
+                update: { pendingData: clearedPendingData as object },
             });
 
+            return true;
+        });
+
+        this.logger.warn(
+            `[ESCALATION_RESOLVED]: Escalation ${escalationId} marked as resolved for tenant ${tenantId}`,
+        );
+
+        if (reactivated) {
             this.logger.debug(
                 `[PRESENCIA_REACTIVATED]: Presencia reactivated for conversation ${escalation.conversationId}`,
             );
