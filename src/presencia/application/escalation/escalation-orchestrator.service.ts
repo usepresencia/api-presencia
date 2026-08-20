@@ -114,6 +114,14 @@ export class EscalationOrchestratorService {
             this.logger.warn(
                 `[POST_GUARD_ESCALATION]: Post-guard blocked category=${input.blockedCategory} for conversation ${conversationId}`,
             );
+            const escalationLogId = await this.createEscalationLog(
+                tenantId,
+                conversationId,
+                contactName,
+                contactPhone,
+                'tool_error_after_retries',
+                'high',
+            );
             await this.persistAndNotify(
                 conversationId,
                 tenantId,
@@ -124,7 +132,7 @@ export class EscalationOrchestratorService {
                     detected: true,
                     reason: 'tool_error_after_retries' as any,
                     priority: 'high' as any,
-                    escalationLogId: 'post-guard',
+                    escalationLogId,
                     message: `Post-guard bloqueou categoria ${input.blockedCategory}`,
                 },
             );
@@ -140,6 +148,14 @@ export class EscalationOrchestratorService {
             this.logger.error(
                 `[HALLUCINATION_ESCALATION]: Grounding factual falhou para conversation ${conversationId}`,
             );
+            const escalationLogId = await this.createEscalationLog(
+                tenantId,
+                conversationId,
+                contactName,
+                contactPhone,
+                'data_not_found',
+                'high',
+            );
             await this.persistAndNotify(
                 conversationId,
                 tenantId,
@@ -150,7 +166,7 @@ export class EscalationOrchestratorService {
                     detected: true,
                     reason: 'data_not_found' as any,
                     priority: 'high' as any,
-                    escalationLogId: 'hallucination',
+                    escalationLogId,
                     message: 'LLM afirmou fatos sem respaldo de tool results (grounding falhou)',
                 },
             );
@@ -166,6 +182,14 @@ export class EscalationOrchestratorService {
             this.logger.error(
                 `[TURN_TIMEOUT_ESCALATION]: Turn timeout forcing escalation for conversation ${conversationId}`,
             );
+            const escalationLogId = await this.createEscalationLog(
+                tenantId,
+                conversationId,
+                contactName,
+                contactPhone,
+                'turn_timeout',
+                'high',
+            );
             await this.persistAndNotify(
                 conversationId,
                 tenantId,
@@ -176,7 +200,7 @@ export class EscalationOrchestratorService {
                     detected: true,
                     reason: 'tool_error_after_retries' as any,
                     priority: 'high' as any,
-                    escalationLogId: 'turn-timeout',
+                    escalationLogId,
                     message: 'Turno de IA excedeu o tempo limite de 30s',
                 },
             );
@@ -192,6 +216,14 @@ export class EscalationOrchestratorService {
             this.logger.error(
                 `[TOOL_LOOP_EXHAUSTED]: Forcing escalation for conversation ${conversationId}`,
             );
+            const escalationLogId = await this.createEscalationLog(
+                tenantId,
+                conversationId,
+                contactName,
+                contactPhone,
+                'tool_error_after_retries',
+                'high',
+            );
             await this.persistAndNotify(
                 conversationId,
                 tenantId,
@@ -202,7 +234,7 @@ export class EscalationOrchestratorService {
                     detected: true,
                     reason: 'tool_error_after_retries' as any,
                     priority: 'high' as any,
-                    escalationLogId: 'fallback',
+                    escalationLogId,
                     message: 'Loop de chamadas de ferramenta esgotado',
                 },
             );
@@ -234,6 +266,29 @@ export class EscalationOrchestratorService {
         );
 
         return { escalated: true, reason: escalationResult.reason, message: ESCALATION_REPLY };
+    }
+
+    /**
+     * Persiste uma EscalationLog real para os triggers "forçados" (post-guard,
+     * hallucination, turn timeout, tool loop exhausted), que antes usavam IDs
+     * fixos em string (ex: 'fallback', 'post-guard') em vez de um id real do
+     * banco. Isso fazia `notifyAdmin` sempre lançar ao tentar atualizar
+     * `EscalationLog.notificationSentAt` por um id inexistente (P2025), e
+     * deixava a conversa travada com presenciaEnabled=false para sempre —
+     * sem nenhuma EscalationLog real para resolver pelo painel.
+     */
+    private async createEscalationLog(
+        tenantId: string,
+        conversationId: string,
+        contactName: string,
+        contactPhone: string,
+        reason: string,
+        priority: 'critical' | 'high' | 'normal',
+    ): Promise<string> {
+        const log = await this.prisma.escalationLog.create({
+            data: { tenantId, conversationId, contactName, contactPhone, reason, priority },
+        });
+        return log.id;
     }
 
     private async persistAndNotify(
