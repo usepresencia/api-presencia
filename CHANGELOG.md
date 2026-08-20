@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.21](https://github.com/useagendaflow/api-presencia/compare/v0.0.20...v0.0.21) (2026-08-20)
+
+### Bug Fixes
+
+- **presencia:** triggers forçados de escalação persistem EscalationLog real ([61fec63](https://github.com/useagendaflow/api-presencia/commit/61fec63d6b82cf54cba64ce80cee7a1c409a1338))
+
 ### [0.0.20](https://github.com/useagendaflow/api-presencia/compare/v0.0.19...v0.0.20) (2026-08-20)
 
 ### Bug Fixes
