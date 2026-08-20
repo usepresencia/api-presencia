@@ -330,6 +330,7 @@ enum PlatformRole {
   INTERNAL_ADMIN
   INTERNAL_SUPPORT
   INTERNAL_BILLING
+  COPYWRITE
 }
 
 enum PlanCode {
