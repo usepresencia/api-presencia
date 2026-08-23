@@ -30,6 +30,7 @@ export type SessionUser =
           phone: string | null;
           isFounder: boolean;
           activationCompleted: boolean;
+          ouvidoriaAccess: boolean;
           memberships: SessionUserMembership[];
           platformRole?: undefined;
       }
@@ -43,6 +44,7 @@ export type SessionUser =
           phone: string | null;
           isFounder: boolean;
           activationCompleted: boolean;
+          ouvidoriaAccess: boolean;
           memberships: SessionUserMembership[];
           platformRole: PlatformRole;
       };
