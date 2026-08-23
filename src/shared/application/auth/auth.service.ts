@@ -195,6 +195,7 @@ export class AuthService {
                 },
             })),
             activationCompleted: decodedToken['activationCompleted'] === true,
+            ouvidoriaAccess: decodedToken['ouvidoriaAccess'] === true,
             ...(resolvedPlatformRole
                 ? { isPlatformUser: true as const, platformRole: resolvedPlatformRole }
                 : { isPlatformUser: false as const }),
