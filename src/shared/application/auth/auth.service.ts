@@ -105,7 +105,7 @@ export class AuthService {
     async getUserMemberships(userId: string) {
         return this.prisma.membership.findMany({
             where: { userId, isActive: true },
-            include: { tenant: true },
+            include: { tenant: { include: { entitlement: true } } },
         });
     }
 
@@ -358,7 +358,13 @@ export class AuthService {
             // when it exists and falls back to SUPPORT (consistent with TenantIsolationGuard).
             const [allTenants, userMemberships] = await Promise.all([
                 this.prisma.tenant.findMany({
-                    select: { id: true, name: true, slug: true, isSandbox: true },
+                    select: {
+                        id: true,
+                        name: true,
+                        slug: true,
+                        isSandbox: true,
+                        entitlement: { select: { plan: true } },
+                    },
                     orderBy: { name: 'asc' },
                 }),
                 this.prisma.membership.findMany({
@@ -391,6 +397,7 @@ export class AuthService {
                         isActive: m?.isActive ?? true,
                         isSandbox: t.isSandbox,
                         joinedAt: m?.joinedAt ?? null,
+                        plan: t.entitlement?.plan ?? null,
                     };
                 }),
                 isFirstLogin: false,
@@ -476,6 +483,7 @@ export class AuthService {
                 isActive: m.isActive,
                 isSandbox: m.tenant.isSandbox,
                 joinedAt: m.joinedAt,
+                plan: m.tenant.entitlement?.plan ?? null,
             })),
             isFirstLogin,
         };
