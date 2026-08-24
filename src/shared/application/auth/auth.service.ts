@@ -105,7 +105,7 @@ export class AuthService {
     async getUserMemberships(userId: string) {
         return this.prisma.membership.findMany({
             where: { userId, isActive: true },
-            include: { tenant: { include: { entitlement: true } } },
+            include: { tenant: { include: { entitlement: { select: { plan: true } } } } },
         });
     }
 
