@@ -514,13 +514,20 @@ export class AuthService {
         const plan = workspace.planId as PlanCode;
 
         await this.prisma.$transaction(async tx => {
+            // O owner real do tenant é quem o Firestore aponta em workspace.ownerId
+            // (pode ser diferente de quem está logando agora, ex.: um funcionario
+            // RECEPTION fazendo o primeiro login antes do gestor).
+            const ownerUser = await tx.user.findUnique({
+                where: { firebaseUid: workspace.ownerId },
+            });
+
             const tenant = await tx.tenant.upsert({
                 where: { firestoreWorkspaceId: workspaceId },
                 create: {
                     id: workspaceId,
                     name: workspace.onboarding?.businessName ?? workspaceId,
                     firestoreWorkspaceId: workspaceId,
-                    ownerUserId: userId,
+                    ownerUserId: ownerUser?.id ?? userId,
                 },
                 update: {},
             });
