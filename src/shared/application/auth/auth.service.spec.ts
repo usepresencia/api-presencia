@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Logger } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { firebaseAuth } from '@/shared/infrastructure/auth/firebase.config';
 
@@ -101,7 +101,7 @@ describe('AuthService.setupPassword', () => {
  */
 function buildSetupFirstLoginMocks(overrides: {
     workspaceOwnerId: string;
-    membershipRole?: 'ADMIN' | 'RECEPTION';
+    membershipRole?: string;
     ownerUserRow?: { id: string; name: string } | null;
 }) {
     const tx = {
@@ -202,6 +202,24 @@ describe('AuthService.setupFirstLogin', () => {
                 create: expect.objectContaining({ role: 'RECEPTION' }),
             }),
         );
+    });
+
+    it('faz fallback para ADMIN e registra warning quando fsUser.membershipRole é um valor não reconhecido', async () => {
+        const warnSpy = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+        const { service, tx, fsUser } = buildSetupFirstLoginMocks({
+            workspaceOwnerId: 'owner-fb-uid',
+            membershipRole: 'OWNER',
+        });
+
+        await callSetupFirstLogin(service, fsUser, 'user-1');
+
+        expect(tx.membership.upsert).toHaveBeenCalledWith(
+            expect.objectContaining({
+                create: expect.objectContaining({ role: 'ADMIN' }),
+            }),
+        );
+        expect(warnSpy).toHaveBeenCalledOnce();
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('OWNER'));
     });
 
     it('ownerUserId do tenant criado vem do owner real do workspace, não de quem está logando', async () => {
