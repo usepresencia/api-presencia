@@ -522,7 +522,12 @@ export class AuthService {
 
             await tx.membership.upsert({
                 where: { tenantId_userId: { tenantId: tenant.id, userId } },
-                create: { tenantId: tenant.id, userId, role: 'ADMIN', isActive: true },
+                create: {
+                    tenantId: tenant.id,
+                    userId,
+                    role: fsUser.membershipRole ?? 'ADMIN',
+                    isActive: true,
+                },
                 update: {},
             });
 

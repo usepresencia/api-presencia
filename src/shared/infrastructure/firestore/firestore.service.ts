@@ -10,6 +10,7 @@ export interface FirestoreUser {
     phone?: string;
     workspaceId?: string;
     activationStatus: string;
+    membershipRole?: 'ADMIN' | 'RECEPTION';
     address?: {
         cep?: string;
         street?: string;
