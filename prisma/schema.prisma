@@ -337,6 +337,7 @@ enum PlanCode {
   essential
   pro
   studio
+  ouvidoria
 }
 
 enum ContactSource {
