@@ -1,3 +1,4 @@
+import { describe, it, expect, vi } from 'vitest';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { firebaseAuth } from '@/shared/infrastructure/auth/firebase.config';
@@ -90,5 +91,221 @@ describe('AuthService.setupPassword', () => {
         const user = { userId: 'u1', firebaseUid: 'fb-1' } as never;
         await expect(service.setupPassword(user, 'qualquer')).rejects.toBe(originalError);
         expect(createSessionSpy).not.toHaveBeenCalled();
+    });
+});
+
+/**
+ * Monta os mocks usados por setupFirstLogin: firestore + transação Prisma.
+ * tx.user.findUnique diferencia a busca do owner real (by firebaseUid) da
+ * busca do nome para o ProfessionalProfile (by id).
+ */
+function buildSetupFirstLoginMocks(overrides: {
+    workspaceOwnerId: string;
+    membershipRole?: 'ADMIN' | 'RECEPTION';
+    ownerUserRow?: { id: string; name: string } | null;
+}) {
+    const tx = {
+        tenant: {
+            upsert: vi.fn().mockResolvedValue({ id: 'workspace-1' }),
+        },
+        membership: {
+            upsert: vi.fn().mockResolvedValue({}),
+        },
+        entitlement: {
+            upsert: vi.fn().mockResolvedValue({}),
+        },
+        user: {
+            findUnique: vi
+                .fn()
+                .mockImplementation((args: { where: { firebaseUid?: string; id?: string } }) => {
+                    if (args.where.firebaseUid) {
+                        return overrides.ownerUserRow ?? null;
+                    }
+                    if (args.where.id) {
+                        return { name: 'Usuário Logado' };
+                    }
+                    return null;
+                }),
+        },
+        professionalProfile: {
+            upsert: vi.fn().mockResolvedValue({ id: 'profile-1' }),
+        },
+        address: {
+            findFirst: vi.fn().mockResolvedValue(null),
+        },
+    };
+
+    const prisma = {
+        $transaction: vi.fn().mockImplementation((cb: (tx: unknown) => unknown) => cb(tx)),
+    };
+
+    const firestore = {
+        getWorkspaceById: vi.fn().mockResolvedValue({
+            ownerId: overrides.workspaceOwnerId,
+            status: 'active',
+            planId: 'essential',
+            onboarding: { businessName: 'Negócio Teste' },
+        }),
+    };
+
+    const eventEmitter = { emit: vi.fn() };
+
+    const service = new AuthService(
+        prisma as never,
+        {} as never, // ContactLinkerService
+        firestore as never,
+        {} as never, // ConfigService
+        eventEmitter as never,
+    );
+
+    const fsUser = {
+        workspaceId: 'workspace-1',
+        activationStatus: 'completed',
+        membershipRole: overrides.membershipRole,
+    };
+
+    return { service, tx, prisma, firestore, eventEmitter, fsUser };
+}
+
+/** setupFirstLogin é privado; acessado via cast para pinar seu comportamento interno. */
+function callSetupFirstLogin(service: AuthService, fsUser: unknown, userId: string): Promise<void> {
+    return (
+        service as unknown as { setupFirstLogin: (u: unknown, id: string) => Promise<void> }
+    ).setupFirstLogin(fsUser, userId);
+}
+
+describe('AuthService.setupFirstLogin', () => {
+    it('usa role ADMIN quando fsUser.membershipRole não está definido', async () => {
+        const { service, tx, fsUser } = buildSetupFirstLoginMocks({
+            workspaceOwnerId: 'owner-fb-uid',
+        });
+
+        await callSetupFirstLogin(service, fsUser, 'user-1');
+
+        expect(tx.membership.upsert).toHaveBeenCalledWith(
+            expect.objectContaining({
+                create: expect.objectContaining({ role: 'ADMIN' }),
+            }),
+        );
+    });
+
+    it('usa role RECEPTION quando fsUser.membershipRole é RECEPTION', async () => {
+        const { service, tx, fsUser } = buildSetupFirstLoginMocks({
+            workspaceOwnerId: 'owner-fb-uid',
+            membershipRole: 'RECEPTION',
+        });
+
+        await callSetupFirstLogin(service, fsUser, 'funcionario-user-id');
+
+        expect(tx.membership.upsert).toHaveBeenCalledWith(
+            expect.objectContaining({
+                create: expect.objectContaining({ role: 'RECEPTION' }),
+            }),
+        );
+    });
+
+    it('ownerUserId do tenant criado vem do owner real do workspace, não de quem está logando', async () => {
+        const { service, tx, fsUser } = buildSetupFirstLoginMocks({
+            workspaceOwnerId: 'owner-fb-uid',
+            membershipRole: 'RECEPTION',
+            ownerUserRow: { id: 'owner-user-id', name: 'Gestor Real' },
+        });
+
+        // Funcionario RECEPTION é o primeiro a logar; tenant ainda não existe.
+        await callSetupFirstLogin(service, fsUser, 'funcionario-user-id');
+
+        expect(tx.tenant.upsert).toHaveBeenCalledWith(
+            expect.objectContaining({
+                create: expect.objectContaining({ ownerUserId: 'owner-user-id' }),
+            }),
+        );
+        const call = tx.tenant.upsert.mock.calls[0][0];
+        expect(call.create.ownerUserId).not.toBe('funcionario-user-id');
+    });
+
+    it('faz fallback para o userId logando quando o owner real ainda não tem User no Postgres', async () => {
+        const { service, tx, fsUser } = buildSetupFirstLoginMocks({
+            workspaceOwnerId: 'owner-fb-uid',
+            membershipRole: 'RECEPTION',
+            ownerUserRow: null,
+        });
+
+        await callSetupFirstLogin(service, fsUser, 'funcionario-user-id');
+
+        expect(tx.tenant.upsert).toHaveBeenCalledWith(
+            expect.objectContaining({
+                create: expect.objectContaining({ ownerUserId: 'funcionario-user-id' }),
+            }),
+        );
+    });
+});
+
+describe('AuthService.createSession (usuário regular)', () => {
+    it('surfaces entitlement.plan por tenant, com null quando não há entitlement', async () => {
+        const memberships = [
+            {
+                tenantId: 'tenant-1',
+                role: 'ADMIN',
+                isActive: true,
+                joinedAt: new Date('2026-01-01T00:00:00.000Z'),
+                tenant: {
+                    id: 'tenant-1',
+                    name: 'Tenant Com Plano',
+                    slug: 'tenant-1',
+                    isSandbox: false,
+                    entitlement: { plan: 'pro' },
+                },
+            },
+            {
+                tenantId: 'tenant-2',
+                role: 'RECEPTION',
+                isActive: true,
+                joinedAt: new Date('2026-01-02T00:00:00.000Z'),
+                tenant: {
+                    id: 'tenant-2',
+                    name: 'Tenant Sem Plano',
+                    slug: 'tenant-2',
+                    isSandbox: false,
+                    entitlement: null,
+                },
+            },
+        ];
+
+        const prisma = {
+            membership: { findMany: vi.fn().mockResolvedValue(memberships) },
+            tenant: { findUnique: vi.fn().mockResolvedValue(null) },
+        };
+        const firestore = {
+            getFirestoreUser: vi.fn().mockResolvedValue({ activationStatus: 'completed' }),
+        };
+        const contactLinker = { linkByUserIdentity: vi.fn().mockResolvedValue(undefined) };
+
+        const service = new AuthService(
+            prisma as never,
+            contactLinker as never,
+            firestore as never,
+            {} as never, // ConfigService
+            { emit: vi.fn() } as never, // EventEmitter2
+        );
+
+        const user = {
+            isPlatformUser: false as const,
+            userId: 'user-1',
+            firebaseUid: 'fb-1',
+            email: 'user@example.com',
+            name: 'Usuário',
+            avatarUrl: null,
+            phone: null,
+            isFounder: false,
+            activationCompleted: true,
+            memberships: [],
+        };
+
+        const result = await service.createSession(user as never);
+
+        expect(result.tenants).toEqual([
+            expect.objectContaining({ tenantId: 'tenant-1', plan: 'pro' }),
+            expect.objectContaining({ tenantId: 'tenant-2', plan: null }),
+        ]);
     });
 });
