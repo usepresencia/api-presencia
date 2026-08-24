@@ -92,7 +92,6 @@ export class FirebaseAuthStrategy extends PassportStrategy(Strategy, 'firebase')
                 isFounder: user.isFounder,
                 memberships: user.memberships.map(toMembershipShape),
                 activationCompleted: decodedToken['activationCompleted'] === true,
-                ouvidoriaAccess: decodedToken['ouvidoriaAccess'] === true,
             };
 
             // Resolve platform role: Postgres é a fonte de verdade após o primeiro login.
