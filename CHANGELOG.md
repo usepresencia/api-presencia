@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.24](https://github.com/useagendaflow/api-presencia/compare/v0.0.23...v0.0.24) (2026-08-25)
+
+### Features
+
+- route ouvidoria tenants to the complaint-intake pipeline ([25f00a1](https://github.com/useagendaflow/api-presencia/commit/25f00a1048d0a84a492ae26e292cf531c77c3a1d))
+- transcribe and describe images/audio for ouvidoria via WhatsApp ([68022bc](https://github.com/useagendaflow/api-presencia/commit/68022bc451a950b8220c29d2b7ba7b9f436032be))
+
+### Bug Fixes
+
+- harden the ouvidoria WhatsApp bridge per e2e review findings ([540aebb](https://github.com/useagendaflow/api-presencia/commit/540aebba023833a7ad188d543af015bba73c695a))
+
 ### [0.0.23](https://github.com/useagendaflow/api-presencia/compare/v0.0.22...v0.0.23) (2026-08-25)
 
 ### Bug Fixes
