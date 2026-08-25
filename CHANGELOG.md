@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.23](https://github.com/useagendaflow/api-presencia/compare/v0.0.22...v0.0.23) (2026-08-25)
+
+### Bug Fixes
+
+- resolveMembershipRole falha seguro para RECEPTION em valor invalido ([fe0fa9c](https://github.com/useagendaflow/api-presencia/commit/fe0fa9c94ad5f867bb68532a09e26ce521024b72))
+
 ### [0.0.22](https://github.com/useagendaflow/api-presencia/compare/v0.0.21...v0.0.22) (2026-08-25)
 
 ### Features
