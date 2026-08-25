@@ -10,6 +10,7 @@ import { GuardLoggingInterceptor } from './infrastructure/interceptors/guard-log
 import { PatternMatcherHelper } from './domain/guards/pattern-matcher.helper';
 import { AIDetectionPatterns } from './domain/guards/ai-detection.patterns';
 import { AvailabilityModule } from '@/shared/application/availability/availability.module';
+import { MediaModule } from '@/shared/application/media/media.module';
 import {
     GetPresenciaLevelService,
     GET_PRESENCIA_LEVEL_PORT,
@@ -119,6 +120,7 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         AuthModule,
         AvailabilityModule,
         RedisCacheModule,
+        MediaModule,
     ],
     controllers: [
         WhatsappWebhookController,

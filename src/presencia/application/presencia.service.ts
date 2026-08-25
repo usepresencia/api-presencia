@@ -154,6 +154,8 @@ export class PresenciaService {
         autoReplyEnabled: boolean;
         presenciaEnabled: boolean;
         replyToExternalId?: string;
+        mediaId?: string;
+        mediaKind?: 'image' | 'audio';
     }): Promise<string> {
         const { tenantId, conversationId, autoReplyEnabled, presenciaEnabled, ...rest } = params;
 
@@ -180,6 +182,8 @@ export class PresenciaService {
                 tenantId,
                 clientIdentifier: rest.clientIdentifier,
                 contentText: rest.contentText,
+                mediaId: rest.mediaId,
+                mediaKind: rest.mediaKind,
             });
         }
 

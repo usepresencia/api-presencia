@@ -25,7 +25,7 @@ interface WhatsAppWebhookValue {
         from: string;
         type: string;
         text?: { body: string };
-        image?: { caption?: string };
+        image?: { id?: string; caption?: string };
         audio?: { id: string };
         context?: { id?: string };
     }>;
@@ -75,6 +75,7 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
 
         const contentText =
             msg.text?.body ?? msg.image?.caption ?? (msg.type === 'text' ? '' : `[${msg.type}]`);
+        const mediaId = msg.image?.id ?? msg.audio?.id ?? undefined;
         return {
             tenantId: connection.tenantId,
             clientIdentifier: normalizePhoneNumber(msg.from),
@@ -86,6 +87,8 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
                 messageType: msg.type,
                 profileName: value.contacts?.[0]?.profile?.name ?? null,
                 replyToExternalId: msg.context?.id ?? undefined,
+                mediaId,
+                mediaKind: msg.image ? 'image' : msg.audio ? 'audio' : undefined,
             },
         };
     }
@@ -269,6 +272,62 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
             this.logger.warn(
                 `[TYPING_INDICATOR_ERROR]: ${error instanceof Error ? error.message : String(error)}`,
             );
+        }
+    }
+
+    /**
+     * Resolve um media id recebido no webhook (imagem/áudio) para os bytes
+     * originais: 1) consulta a Graph API pelo media id pra pegar a URL
+     * temporária de download, 2) baixa os bytes com o mesmo token da conexão
+     * (a URL da Meta exige Bearer, não é publicamente acessível). Usado só
+     * quando alguém (ex.: o bridge da ouvidoria) precisa repassar a mídia pra
+     * um serviço externo (OpenAI), que não teria como autenticar contra a Meta.
+     */
+    async resolveIncomingMedia(
+        tenantId: string,
+        mediaId: string,
+    ): Promise<{ buffer: Buffer; mimeType: string } | null> {
+        const connection = await this.connectionRepo.findDefaultByTenantId(tenantId);
+        if (!connection) return null;
+
+        const token = this.getEffectiveToken(connection);
+        const appSecret = this.config.get<string>('META_APP_SECRET');
+        const proof = appSecret ? generateAppsecretProof(token, appSecret) : null;
+
+        const metaUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${mediaId}${proof ? `?appsecret_proof=${proof}` : ''}`;
+
+        try {
+            const metaRes = await fetch(metaUrl, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            if (!metaRes.ok) {
+                this.logger.error(
+                    `[WHATSAPP_MEDIA_RESOLVE]: Graph API retornou ${metaRes.status} pro media id ${mediaId}`,
+                );
+                return null;
+            }
+            const meta = (await metaRes.json()) as { url?: string; mime_type?: string };
+            if (!meta.url) return null;
+
+            const mediaRes = await fetch(meta.url, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            if (!mediaRes.ok) {
+                this.logger.error(
+                    `[WHATSAPP_MEDIA_DOWNLOAD]: Falha ao baixar mídia ${mediaId} (status ${mediaRes.status})`,
+                );
+                return null;
+            }
+
+            const buffer = Buffer.from(await mediaRes.arrayBuffer());
+            return { buffer, mimeType: meta.mime_type ?? 'application/octet-stream' };
+        } catch (error) {
+            this.logger.error(
+                `[WHATSAPP_MEDIA_RESOLVE]: Falha ao resolver media id ${mediaId}: ${
+                    error instanceof Error ? error.message : String(error)
+                }`,
+            );
+            return null;
         }
     }
 
