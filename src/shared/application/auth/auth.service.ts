@@ -488,18 +488,20 @@ export class AuthService {
 
     /**
      * Valida o `membershipRole` lido do Firestore, campo escrito por outro repo
-     * (web-admin-console). Um valor inesperado (typo, bug futuro) faria o Prisma
-     * rejeitar a transação de setupFirstLogin com um erro pouco acionável; aqui
-     * fazemos fallback seguro para ADMIN e registramos um aviso.
+     * (web-admin-console). Um valor ausente indica o primeiro login do dono do
+     * tenant (nenhum role explícito foi definido) e faz fallback legítimo para
+     * ADMIN. Já um valor presente porém não reconhecido (typo, bug futuro na
+     * escrita) faria o Prisma rejeitar a transação de setupFirstLogin com um
+     * erro pouco acionável; aqui fazemos fallback seguro para RECEPTION, o role
+     * menos privilegiado, e registramos um aviso.
      */
     private resolveMembershipRole(role: string | undefined): 'ADMIN' | 'RECEPTION' {
         if (role === 'ADMIN' || role === 'RECEPTION') return role;
-        if (role) {
-            this.logger.warn(
-                `[AuthService] membershipRole inválido no Firestore: "${role}", usando ADMIN como fallback`,
-            );
-        }
-        return 'ADMIN';
+        if (role === undefined) return 'ADMIN';
+        this.logger.warn(
+            `[AuthService] membershipRole inválido no Firestore: "${role}", usando RECEPTION como fallback`,
+        );
+        return 'RECEPTION';
     }
 
     /**
