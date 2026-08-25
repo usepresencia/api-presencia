@@ -35,6 +35,7 @@ export const envSchema = z.object({
     WHATSAPP_WEBHOOK_VERIFY_TOKEN: z.string().optional(),
     PLATFORM_ALERTS_TENANT_ID: z.string().optional(),
     OUVIDORIA_MUNICIPAL_URL: z.string().optional(),
+    OUVIDORIA_INGEST_SECRET: z.string().optional(),
 
     GOOGLE_CLIENT_ID: z.string().optional(),
     GOOGLE_CLIENT_SECRET: z.string().optional(),

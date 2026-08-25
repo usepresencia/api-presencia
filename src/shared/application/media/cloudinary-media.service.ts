@@ -96,7 +96,10 @@ export class CloudinaryMediaService {
     ): Promise<string | null> {
         if (!this.configured) return null;
 
-        return new Promise(resolve => {
+        // Deadline próprio: se o callback do upload_stream nunca disparar (rede
+        // travada, etc.), a Promise original nunca resolveria e quem chamou
+        // ficaria pendurado indefinidamente.
+        const upload = new Promise<string | null>(resolve => {
             const stream = cloudinary.uploader.upload_stream(
                 { resource_type: options.resourceType, folder: options.folder },
                 (error, result) => {
@@ -112,5 +115,14 @@ export class CloudinaryMediaService {
             );
             stream.end(buffer);
         });
+
+        const timeout = new Promise<null>(resolve => {
+            setTimeout(() => {
+                this.logger.warn('Timeout ao subir mídia pro Cloudinary (20s).');
+                resolve(null);
+            }, 20_000);
+        });
+
+        return Promise.race([upload, timeout]);
     }
 }

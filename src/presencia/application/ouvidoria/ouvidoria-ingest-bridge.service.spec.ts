@@ -4,8 +4,8 @@ import type { CloudinaryMediaService } from '@/shared/application/media/cloudina
 import type { WhatsAppChannelProvider } from '../../infrastructure/channels/whatsapp/whatsapp-channel.provider';
 import { OuvidoriaIngestBridgeService } from './ouvidoria-ingest-bridge.service';
 
-function makeConfig(url: string | undefined): ConfigService {
-    return { get: vi.fn().mockReturnValue(url) } as unknown as ConfigService;
+function makeConfig(values: Record<string, string | undefined>): ConfigService {
+    return { get: vi.fn((key: string) => values[key]) } as unknown as ConfigService;
 }
 
 function makeWhatsappProvider(
@@ -30,7 +30,7 @@ describe('OuvidoriaIngestBridgeService', () => {
         vi.restoreAllMocks();
     });
 
-    it('encaminha a mensagem pro /api/ingest e junta replyMessages com linha dupla', async () => {
+    it('encaminha a mensagem pro /api/ingest e junta replyMessages com o marcador de bolhas', async () => {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
             json: async () => ({ replyMessages: ['Entendi.', 'Vou registrar sua reclamação.'] }),
@@ -38,7 +38,7 @@ describe('OuvidoriaIngestBridgeService', () => {
         global.fetch = fetchMock as unknown as typeof fetch;
 
         const service = new OuvidoriaIngestBridgeService(
-            makeConfig('https://ouvidoria.example.com'),
+            makeConfig({ OUVIDORIA_MUNICIPAL_URL: 'https://ouvidoria.example.com' }),
             makeWhatsappProvider(),
             makeCloudinaryMedia(),
         );
@@ -63,7 +63,60 @@ describe('OuvidoriaIngestBridgeService', () => {
                 }),
             }),
         );
-        expect(result).toBe('Entendi.\n\nVou registrar sua reclamação.');
+        expect(result).toBe('Entendi.---MSG_BREAK---Vou registrar sua reclamação.');
+    });
+
+    it('manda o header x-internal-token quando OUVIDORIA_INGEST_SECRET está configurado', async () => {
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValue({ ok: true, json: async () => ({ replyMessages: ['ok'] }) });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const service = new OuvidoriaIngestBridgeService(
+            makeConfig({
+                OUVIDORIA_MUNICIPAL_URL: 'https://ouvidoria.example.com',
+                OUVIDORIA_INGEST_SECRET: 'segredo-123',
+            }),
+            makeWhatsappProvider(),
+            makeCloudinaryMedia(),
+        );
+
+        await service.handleIncomingMessage({
+            tenantId: 'tenant-1',
+            clientIdentifier: '+5511999999999',
+            contentText: 'oi',
+        });
+
+        const [, options] = fetchMock.mock.calls[0] as [
+            string,
+            { headers: Record<string, string> },
+        ];
+        expect(options.headers['x-internal-token']).toBe('segredo-123');
+    });
+
+    it('não manda o header x-internal-token quando OUVIDORIA_INGEST_SECRET não está configurado', async () => {
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValue({ ok: true, json: async () => ({ replyMessages: ['ok'] }) });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const service = new OuvidoriaIngestBridgeService(
+            makeConfig({ OUVIDORIA_MUNICIPAL_URL: 'https://ouvidoria.example.com' }),
+            makeWhatsappProvider(),
+            makeCloudinaryMedia(),
+        );
+
+        await service.handleIncomingMessage({
+            tenantId: 'tenant-1',
+            clientIdentifier: '+5511999999999',
+            contentText: 'oi',
+        });
+
+        const [, options] = fetchMock.mock.calls[0] as [
+            string,
+            { headers: Record<string, string> },
+        ];
+        expect(options.headers['x-internal-token']).toBeUndefined();
     });
 
     it('retorna mensagem de fallback quando OUVIDORIA_MUNICIPAL_URL nao esta configurado', async () => {
@@ -71,7 +124,7 @@ describe('OuvidoriaIngestBridgeService', () => {
         global.fetch = fetchMock as unknown as typeof fetch;
 
         const service = new OuvidoriaIngestBridgeService(
-            makeConfig(undefined),
+            makeConfig({}),
             makeWhatsappProvider(),
             makeCloudinaryMedia(),
         );
@@ -91,7 +144,7 @@ describe('OuvidoriaIngestBridgeService', () => {
         global.fetch = fetchMock as unknown as typeof fetch;
 
         const service = new OuvidoriaIngestBridgeService(
-            makeConfig('https://ouvidoria.example.com'),
+            makeConfig({ OUVIDORIA_MUNICIPAL_URL: 'https://ouvidoria.example.com' }),
             makeWhatsappProvider(),
             makeCloudinaryMedia(),
         );
@@ -110,7 +163,7 @@ describe('OuvidoriaIngestBridgeService', () => {
         global.fetch = fetchMock as unknown as typeof fetch;
 
         const service = new OuvidoriaIngestBridgeService(
-            makeConfig('https://ouvidoria.example.com'),
+            makeConfig({ OUVIDORIA_MUNICIPAL_URL: 'https://ouvidoria.example.com' }),
             makeWhatsappProvider(),
             makeCloudinaryMedia(),
         );
@@ -122,6 +175,55 @@ describe('OuvidoriaIngestBridgeService', () => {
         });
 
         expect(result).toContain('não consegui registrar');
+    });
+
+    it('retorna mensagem de fallback quando replyMessages vem vazio', async () => {
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValue({ ok: true, json: async () => ({ replyMessages: [] }) });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const service = new OuvidoriaIngestBridgeService(
+            makeConfig({ OUVIDORIA_MUNICIPAL_URL: 'https://ouvidoria.example.com' }),
+            makeWhatsappProvider(),
+            makeCloudinaryMedia(),
+        );
+
+        const result = await service.handleIncomingMessage({
+            tenantId: 'tenant-1',
+            clientIdentifier: '+5511999999999',
+            contentText: 'bom dia',
+        });
+
+        expect(result).toContain('não consegui registrar');
+    });
+
+    it('neutraliza uma mensagem que reproduza o marcador de bolhas literal', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ replyMessages: ['---MSG_BREAK---', 'segunda mensagem'] }),
+        });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const service = new OuvidoriaIngestBridgeService(
+            makeConfig({ OUVIDORIA_MUNICIPAL_URL: 'https://ouvidoria.example.com' }),
+            makeWhatsappProvider(),
+            makeCloudinaryMedia(),
+        );
+
+        const result = await service.handleIncomingMessage({
+            tenantId: 'tenant-1',
+            clientIdentifier: '+5511999999999',
+            contentText: 'oi',
+        });
+
+        // O parser real do outro lado faz um split ingênuo por substring
+        // ('---MSG_BREAK---'); se a mensagem original (que É esse texto
+        // literal) não fosse neutralizada, a contagem de ocorrências seria 2
+        // (a dela + o separador real do join), corrompendo a divisão em bolhas.
+        const separatorCount = result.split('---MSG_BREAK---').length - 1;
+        expect(separatorCount).toBe(1);
+        expect(result).toContain('segunda mensagem');
     });
 
     it('resolve a mídia de imagem, sobe pro Cloudinary e manda contentImageUrl pro ingest', async () => {
@@ -138,7 +240,7 @@ describe('OuvidoriaIngestBridgeService', () => {
         );
 
         const service = new OuvidoriaIngestBridgeService(
-            makeConfig('https://ouvidoria.example.com'),
+            makeConfig({ OUVIDORIA_MUNICIPAL_URL: 'https://ouvidoria.example.com' }),
             whatsappProvider,
             cloudinaryMedia,
         );
@@ -180,7 +282,7 @@ describe('OuvidoriaIngestBridgeService', () => {
         );
 
         const service = new OuvidoriaIngestBridgeService(
-            makeConfig('https://ouvidoria.example.com'),
+            makeConfig({ OUVIDORIA_MUNICIPAL_URL: 'https://ouvidoria.example.com' }),
             whatsappProvider,
             cloudinaryMedia,
         );
@@ -199,17 +301,17 @@ describe('OuvidoriaIngestBridgeService', () => {
         });
     });
 
-    it('segue sem contentImageUrl quando resolveIncomingMedia retorna null', async () => {
+    it('segue sem contentImageUrl quando resolveIncomingMedia retorna null, e troca o texto placeholder', async () => {
         const fetchMock = vi
             .fn()
-            .mockResolvedValue({ ok: true, json: async () => ({ replyMessages: [] }) });
+            .mockResolvedValue({ ok: true, json: async () => ({ replyMessages: ['ok'] }) });
         global.fetch = fetchMock as unknown as typeof fetch;
 
         const whatsappProvider = makeWhatsappProvider(null);
         const cloudinaryMedia = makeCloudinaryMedia();
 
         const service = new OuvidoriaIngestBridgeService(
-            makeConfig('https://ouvidoria.example.com'),
+            makeConfig({ OUVIDORIA_MUNICIPAL_URL: 'https://ouvidoria.example.com' }),
             whatsappProvider,
             cloudinaryMedia,
         );
@@ -225,5 +327,10 @@ describe('OuvidoriaIngestBridgeService', () => {
         expect(cloudinaryMedia.uploadBuffer).not.toHaveBeenCalled();
         const [, options] = fetchMock.mock.calls[0] as [string, { body: string }];
         expect(options.body).not.toContain('contentImageUrl');
+        // O placeholder cru "[image]" não deve ir pro classificador como se fosse
+        // o que o cidadão escreveu; vira um sinal explícito de falha de leitura.
+        const body = JSON.parse(options.body) as { contentText: string };
+        expect(body.contentText).not.toBe('[image]');
+        expect(body.contentText).toContain('não pôde ser lido');
     });
 });
