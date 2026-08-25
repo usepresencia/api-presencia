@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.22](https://github.com/useagendaflow/api-presencia/compare/v0.0.21...v0.0.22) (2026-08-25)
+
+### Features
+
+- add ouvidoria plan code ([33d057d](https://github.com/useagendaflow/api-presencia/commit/33d057d69ce3b44e122828940888eaaf56110230))
+- **auth:** add ouvidoriaAccess to SessionUser ([d23f42b](https://github.com/useagendaflow/api-presencia/commit/d23f42bff740c8e883510e4d3694804f125ffc73))
+- **auth:** forward ouvidoriaAccess in the session response ([080af2f](https://github.com/useagendaflow/api-presencia/commit/080af2f4a9362e5e916ef2326a777be7dcc10211))
+- **auth:** read ouvidoriaAccess claim in both session-resolution paths ([92c2ac5](https://github.com/useagendaflow/api-presencia/commit/92c2ac5fd6d03edfed0031900b7bb90dc976bc03))
+- include the tenant plan in createSession's response ([8bf22c1](https://github.com/useagendaflow/api-presencia/commit/8bf22c171656a651bdd108c7aa1cdb7396f41bef))
+- let setupFirstLogin join an existing tenant as a non-owner member ([c16b2f3](https://github.com/useagendaflow/api-presencia/commit/c16b2f3763ef4bb5c9f5e6c292dd011d875ee685))
+- recognize the ouvidoria plan in PLAN_TO_LEVEL and FirestoreWorkspace ([e66cb22](https://github.com/useagendaflow/api-presencia/commit/e66cb22c747729b94beba2a638d77e23950e859d))
+
+### Bug Fixes
+
+- align GET /auth/tenants tenant shape with session's plan field ([3a3a42d](https://github.com/useagendaflow/api-presencia/commit/3a3a42d28988e85e091802fdccd29243f0d0a532))
+- derive tenant ownerUserId from firestore workspace owner ([606f51d](https://github.com/useagendaflow/api-presencia/commit/606f51d69a9b0146acfd93c6b12347a184a5fedb))
+- remove the ouvidoriaAccess claim, superseded by the ouvidoria plan ([4fb05b3](https://github.com/useagendaflow/api-presencia/commit/4fb05b3d2c8be7f2d2458d09beadd2d9f9b0a51e))
+- validate Firestore membershipRole before use in setupFirstLogin ([fbe8074](https://github.com/useagendaflow/api-presencia/commit/fbe80746ba3a2a6cf68c210a3ca42116b878c41c))
+
 ### [0.0.21](https://github.com/useagendaflow/api-presencia/compare/v0.0.20...v0.0.21) (2026-08-20)
 
 ### Bug Fixes
