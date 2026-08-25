@@ -1,6 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+interface CloudinaryUploadResult {
+    secure_url: string;
+}
+
 const cloudinary = require('cloudinary').v2 as {
     config: (opts: { cloud_name: string; api_key: string; api_secret: string }) => void;
     uploader: {
@@ -8,6 +12,13 @@ const cloudinary = require('cloudinary').v2 as {
             publicId: string,
             opts?: { resource_type?: string },
         ) => Promise<{ result: string }>;
+        upload_stream: (
+            opts: { resource_type: string; folder?: string },
+            callback: (
+                error: Error | undefined,
+                result: CloudinaryUploadResult | undefined,
+            ) => void,
+        ) => { end: (buffer: Buffer) => void };
     };
 };
 
@@ -71,5 +82,47 @@ export class CloudinaryMediaService {
                 `Falha ao deletar mídia no Cloudinary (public_id=${publicId}): ${err instanceof Error ? err.message : String(err)}`,
             );
         }
+    }
+
+    /**
+     * Sobe um buffer de bytes pro Cloudinary e retorna a URL pública resultante.
+     * `resourceType: 'video'` é o valor que o Cloudinary usa também pra áudio
+     * (não existe um resource_type 'audio' dedicado na API deles).
+     * Retorna null se o Cloudinary não estiver configurado ou o upload falhar.
+     */
+    async uploadBuffer(
+        buffer: Buffer,
+        options: { resourceType: 'image' | 'video'; folder?: string },
+    ): Promise<string | null> {
+        if (!this.configured) return null;
+
+        // Deadline próprio: se o callback do upload_stream nunca disparar (rede
+        // travada, etc.), a Promise original nunca resolveria e quem chamou
+        // ficaria pendurado indefinidamente.
+        const upload = new Promise<string | null>(resolve => {
+            const stream = cloudinary.uploader.upload_stream(
+                { resource_type: options.resourceType, folder: options.folder },
+                (error, result) => {
+                    if (error || !result) {
+                        this.logger.warn(
+                            `Falha ao subir mídia pro Cloudinary: ${error instanceof Error ? error.message : String(error)}`,
+                        );
+                        resolve(null);
+                        return;
+                    }
+                    resolve(result.secure_url);
+                },
+            );
+            stream.end(buffer);
+        });
+
+        const timeout = new Promise<null>(resolve => {
+            setTimeout(() => {
+                this.logger.warn('Timeout ao subir mídia pro Cloudinary (20s).');
+                resolve(null);
+            }, 20_000);
+        });
+
+        return Promise.race([upload, timeout]);
     }
 }

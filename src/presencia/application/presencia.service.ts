@@ -41,6 +41,7 @@ import { TenantContextService } from './tenant-context.service';
 import { TextRedactionService } from './helpers/text-redaction.service';
 import { serializeError } from '@/shared/infrastructure/logging/safe-error.serializer';
 import { EscalationOrchestratorService } from './escalation/escalation-orchestrator.service';
+import { OuvidoriaIngestBridgeService } from './ouvidoria/ouvidoria-ingest-bridge.service';
 import { RedisService } from '@/shared/infrastructure/cache/redis.service';
 import { TurnAccumulator } from './turn-accumulator';
 import { PostLLMGuard } from '../domain/guards/post-llm.guard';
@@ -60,6 +61,7 @@ const MAX_TOOL_ITERATIONS = 5;
 const UNKNOWN_STREAK_THRESHOLD = 3;
 /** Sprint 2 #2.8 — deadline global por turno (AI + tool loop). */
 const TURN_TIMEOUT_MS = 30_000;
+const OUVIDORIA_RATE_LIMIT_PER_MINUTE = 10;
 
 // Task 7 (Round 3, achado Minor): mesmos marcadores que message-splitter.util.ts
 // reconhece pra montar bolhas de resposta citada. Duplicados aqui (não
@@ -131,6 +133,7 @@ export class PresenciaService {
         private readonly postLlmGuard: PostLLMGuard,
         private readonly factualGrounding: FactualGroundingService,
         private readonly config: ConfigService,
+        private readonly ouvidoriaBridge: OuvidoriaIngestBridgeService,
     ) {}
 
     /**
@@ -152,6 +155,9 @@ export class PresenciaService {
         autoReplyEnabled: boolean;
         presenciaEnabled: boolean;
         replyToExternalId?: string;
+        contactNome?: string;
+        mediaId?: string;
+        mediaKind?: 'image' | 'audio';
     }): Promise<string> {
         const { tenantId, conversationId, autoReplyEnabled, presenciaEnabled, ...rest } = params;
 
@@ -165,6 +171,76 @@ export class PresenciaService {
 
         if (!autoReplyEnabled) {
             return '';
+        }
+
+        // Tenants com plano "ouvidoria" não usam a Persona genérica de agendamento:
+        // a mensagem vai pro pipeline de classificação de reclamações do
+        // ouvidoria-municipal, que decide o setor e cria a Task. Checagem por
+        // `plan`, não por `isActive`: um entitlement suspenso/inadimplente não
+        // deve fazer a prefeitura cair na Lucy (agendamento de serviços), só
+        // silencia. Sem try/catch aqui, uma falha no banco derrubava a
+        // mensagem inteira sem nenhuma resposta ao cidadão.
+        let entitlement: { plan: string; isActive: boolean } | null = null;
+        try {
+            entitlement = await this.prisma.entitlement.findUnique({ where: { tenantId } });
+        } catch (error) {
+            this.logger.error(
+                `[OUVIDORIA_ROUTING]: Falha ao consultar entitlement do tenant ${tenantId}: ${
+                    error instanceof Error ? error.message : String(error)
+                }`,
+            );
+        }
+        if (entitlement?.plan === 'ouvidoria') {
+            if (!entitlement.isActive) {
+                this.logger.warn(
+                    `[OUVIDORIA_ENTITLEMENT_INACTIVE]: tenant ${tenantId} tem plano ouvidoria mas entitlement inativo. Nenhuma resposta será gerada.`,
+                );
+                return '';
+            }
+            // Canal "app" é o sandbox de teste da própria plataforma AgendaFlow
+            // (autenticado, não é como o cidadão fala com a prefeitura). Não
+            // faz sentido registrar isso como reclamação real nem gravar um
+            // userId interno como se fosse telefone de contato no Firestore.
+            if (rest.channel !== 'whatsapp') {
+                this.logger.debug(
+                    `[OUVIDORIA_UNSUPPORTED_CHANNEL]: canal "${rest.channel}" ignorado para tenant ouvidoria ${tenantId}.`,
+                );
+                return '';
+            }
+
+            // Rate limit próprio (sem policiesService/aiRateLimitPerMinute, que
+            // são conceitos da Persona genérica): cada mensagem de ouvidoria
+            // dispara Meta Graph API + Cloudinary + 1-2 chamadas à OpenAI, então
+            // o custo de abuso é real mesmo sem nenhuma "tool" envolvida.
+            const rateLimitKey = `rate_limit:ai:${conversationId}`;
+            const reqCount = await this.redis.throttledIncr(rateLimitKey, 60);
+            if (reqCount > OUVIDORIA_RATE_LIMIT_PER_MINUTE) {
+                this.logger.warn(
+                    `[OUVIDORIA_RATE_LIMIT_EXCEEDED]: tenant ${tenantId} (req=${reqCount}/${OUVIDORIA_RATE_LIMIT_PER_MINUTE} por 60s)`,
+                );
+                return 'Estou recebendo muitas mensagens em pouco tempo. Por favor, aguarde um momento antes de continuar.';
+            }
+
+            // O debounce de rajada no controller descarta o processamento de
+            // mensagens intermediárias assumindo que "a próxima mensagem vai
+            // reler tudo do banco", o que é verdade pro processMessage (Persona
+            // genérica, lê o histórico completo), mas falso aqui: sem isso, o
+            // bridge só veria o texto da última mensagem da rajada, perdendo
+            // o resto (ex.: "tem um buraco na Rua X" seguido, 2s depois, de
+            // "perto do mercado" chegaria só como "perto do mercado").
+            const contentText = await this.aggregateUnansweredClientText(
+                conversationId,
+                rest.contentText,
+            );
+
+            return this.ouvidoriaBridge.handleIncomingMessage({
+                tenantId,
+                clientIdentifier: rest.clientIdentifier,
+                contentText,
+                contactNome: rest.contactNome,
+                mediaId: rest.mediaId,
+                mediaKind: rest.mediaKind,
+            });
         }
 
         if (!presenciaEnabled) {
@@ -181,6 +257,47 @@ export class PresenciaService {
      * controlar o próximo cooldown. Retorna '' quando ainda dentro do
      * cooldown (silêncio, evita spam).
      */
+    /**
+     * Reconstrói o texto combinado de todas as mensagens do cidadão ainda não
+     * respondidas nesta conversa (mesma lógica de burstStart usada em
+     * processMessage), pra compensar mensagens que o debounce de rajada do
+     * controller pulou. `fallbackContentText` cobre o caso de erro na leitura
+     * do histórico ou conversa sem nenhuma mensagem "client" (não deveria
+     * acontecer, mas nunca deixa o texto vazio).
+     */
+    private async aggregateUnansweredClientText(
+        conversationId: string,
+        fallbackContentText: string,
+    ): Promise<string> {
+        try {
+            const history = await this.messageRepo.findManyByConversationId(conversationId, {
+                limit: 30,
+            });
+
+            let burstStart = history.length;
+            for (let i = history.length - 1; i >= 0; i--) {
+                if (history[i].sender === 'client') {
+                    burstStart = i;
+                } else {
+                    break;
+                }
+            }
+            const unanswered = history
+                .slice(burstStart)
+                .map(m => m.contentText)
+                .filter(text => text.trim().length > 0);
+
+            return unanswered.length > 0 ? unanswered.join('\n') : fallbackContentText;
+        } catch (error) {
+            this.logger.error(
+                `[OUVIDORIA_BURST_AGGREGATION]: Falha ao reconstruir histórico da conversa ${conversationId}: ${
+                    error instanceof Error ? error.message : String(error)
+                }`,
+            );
+            return fallbackContentText;
+        }
+    }
+
     private async buildEscalationReminderIfDue(
         tenantId: string,
         conversationId: string,

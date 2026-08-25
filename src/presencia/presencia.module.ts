@@ -10,6 +10,7 @@ import { GuardLoggingInterceptor } from './infrastructure/interceptors/guard-log
 import { PatternMatcherHelper } from './domain/guards/pattern-matcher.helper';
 import { AIDetectionPatterns } from './domain/guards/ai-detection.patterns';
 import { AvailabilityModule } from '@/shared/application/availability/availability.module';
+import { MediaModule } from '@/shared/application/media/media.module';
 import {
     GetPresenciaLevelService,
     GET_PRESENCIA_LEVEL_PORT,
@@ -23,6 +24,7 @@ import { IntentDetectorService } from './application/intent/intent-detector.serv
 import { ToolsRegistryService } from './application/tools/tools-registry.service';
 import { LIST_APPOINTMENTS_FOR_TENANT_PORT } from './infrastructure/tools/basics-tools.provider';
 import { PresenciaService } from './application/presencia.service';
+import { OuvidoriaIngestBridgeService } from './application/ouvidoria/ouvidoria-ingest-bridge.service';
 import { ChannelProviderRegistry } from './application/channel-provider.registry';
 import { DomainEventEmitterService } from './application/events/domain-event-emitter.service';
 import { DomainEventPersistenceListener } from './application/events/domain-event-persistence.listener';
@@ -118,6 +120,7 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         AuthModule,
         AvailabilityModule,
         RedisCacheModule,
+        MediaModule,
     ],
     controllers: [
         WhatsappWebhookController,
@@ -215,6 +218,7 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         FacebookComplianceService,
         ChannelProviderRegistry,
         WhatsAppChannelProvider,
+        OuvidoriaIngestBridgeService,
         PresenciaService,
         PresenciaPromptBuilderService,
         TenantContextService,

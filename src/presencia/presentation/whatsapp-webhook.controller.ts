@@ -389,6 +389,9 @@ export class WhatsappWebhookController {
                             replyToExternalId: (
                                 metadata as { replyToExternalId?: string } | undefined
                             )?.replyToExternalId,
+                            mediaId: (metadata as { mediaId?: string } | undefined)?.mediaId,
+                            mediaKind: (metadata as { mediaKind?: 'image' | 'audio' } | undefined)
+                                ?.mediaKind,
                         });
 
                         // Se rate limit ou timeout ocorrer, service retorna string vazia
