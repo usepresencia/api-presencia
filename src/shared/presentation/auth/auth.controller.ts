@@ -83,6 +83,7 @@ export class AuthController {
             isActive: m.isActive,
             isSandbox: m.tenant.isSandbox,
             joinedAt: m.joinedAt,
+            plan: m.tenant.entitlement?.plan ?? null,
         }));
     }
 

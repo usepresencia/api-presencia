@@ -10,6 +10,7 @@ export interface FirestoreUser {
     phone?: string;
     workspaceId?: string;
     activationStatus: string;
+    membershipRole?: 'ADMIN' | 'RECEPTION';
     address?: {
         cep?: string;
         street?: string;
@@ -24,7 +25,7 @@ export interface FirestoreUser {
 export interface FirestoreWorkspace {
     ownerId: string;
     status: string;
-    planId: 'essential' | 'pro' | 'studio';
+    planId: 'essential' | 'pro' | 'studio' | 'ouvidoria';
     createdAt: string;
     sourcePaymentId?: string;
     onboarding?: {

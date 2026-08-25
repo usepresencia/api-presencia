@@ -7,6 +7,7 @@ const PLAN_TO_LEVEL: Record<PlanCode, PresenciaLevel> = {
     essential: 1,
     pro: 2,
     studio: 2,
+    ouvidoria: 1,
 };
 
 @Injectable()

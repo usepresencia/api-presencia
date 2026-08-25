@@ -105,7 +105,7 @@ export class AuthService {
     async getUserMemberships(userId: string) {
         return this.prisma.membership.findMany({
             where: { userId, isActive: true },
-            include: { tenant: true },
+            include: { tenant: { include: { entitlement: { select: { plan: true } } } } },
         });
     }
 
@@ -357,7 +357,13 @@ export class AuthService {
             // when it exists and falls back to SUPPORT (consistent with TenantIsolationGuard).
             const [allTenants, userMemberships] = await Promise.all([
                 this.prisma.tenant.findMany({
-                    select: { id: true, name: true, slug: true, isSandbox: true },
+                    select: {
+                        id: true,
+                        name: true,
+                        slug: true,
+                        isSandbox: true,
+                        entitlement: { select: { plan: true } },
+                    },
                     orderBy: { name: 'asc' },
                 }),
                 this.prisma.membership.findMany({
@@ -389,6 +395,7 @@ export class AuthService {
                         isActive: m?.isActive ?? true,
                         isSandbox: t.isSandbox,
                         joinedAt: m?.joinedAt ?? null,
+                        plan: t.entitlement?.plan ?? null,
                     };
                 }),
                 isFirstLogin: false,
@@ -473,9 +480,26 @@ export class AuthService {
                 isActive: m.isActive,
                 isSandbox: m.tenant.isSandbox,
                 joinedAt: m.joinedAt,
+                plan: m.tenant.entitlement?.plan ?? null,
             })),
             isFirstLogin,
         };
+    }
+
+    /**
+     * Valida o `membershipRole` lido do Firestore, campo escrito por outro repo
+     * (web-admin-console). Um valor inesperado (typo, bug futuro) faria o Prisma
+     * rejeitar a transação de setupFirstLogin com um erro pouco acionável; aqui
+     * fazemos fallback seguro para ADMIN e registramos um aviso.
+     */
+    private resolveMembershipRole(role: string | undefined): 'ADMIN' | 'RECEPTION' {
+        if (role === 'ADMIN' || role === 'RECEPTION') return role;
+        if (role) {
+            this.logger.warn(
+                `[AuthService] membershipRole inválido no Firestore: "${role}", usando ADMIN como fallback`,
+            );
+        }
+        return 'ADMIN';
     }
 
     /**
@@ -506,20 +530,32 @@ export class AuthService {
         const plan = workspace.planId as PlanCode;
 
         await this.prisma.$transaction(async tx => {
+            // O owner real do tenant é quem o Firestore aponta em workspace.ownerId
+            // (pode ser diferente de quem está logando agora, ex.: um funcionario
+            // RECEPTION fazendo o primeiro login antes do gestor).
+            const ownerUser = await tx.user.findUnique({
+                where: { firebaseUid: workspace.ownerId },
+            });
+
             const tenant = await tx.tenant.upsert({
                 where: { firestoreWorkspaceId: workspaceId },
                 create: {
                     id: workspaceId,
                     name: workspace.onboarding?.businessName ?? workspaceId,
                     firestoreWorkspaceId: workspaceId,
-                    ownerUserId: userId,
+                    ownerUserId: ownerUser?.id ?? userId,
                 },
                 update: {},
             });
 
             await tx.membership.upsert({
                 where: { tenantId_userId: { tenantId: tenant.id, userId } },
-                create: { tenantId: tenant.id, userId, role: 'ADMIN', isActive: true },
+                create: {
+                    tenantId: tenant.id,
+                    userId,
+                    role: this.resolveMembershipRole(fsUser.membershipRole),
+                    isActive: true,
+                },
                 update: {},
             });
 
