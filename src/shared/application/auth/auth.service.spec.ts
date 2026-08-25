@@ -204,7 +204,7 @@ describe('AuthService.setupFirstLogin', () => {
         );
     });
 
-    it('faz fallback para ADMIN e registra warning quando fsUser.membershipRole é um valor não reconhecido', async () => {
+    it('faz fallback para RECEPTION e registra warning quando fsUser.membershipRole é um valor não reconhecido', async () => {
         const warnSpy = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
         const { service, tx, fsUser } = buildSetupFirstLoginMocks({
             workspaceOwnerId: 'owner-fb-uid',
@@ -215,7 +215,7 @@ describe('AuthService.setupFirstLogin', () => {
 
         expect(tx.membership.upsert).toHaveBeenCalledWith(
             expect.objectContaining({
-                create: expect.objectContaining({ role: 'ADMIN' }),
+                create: expect.objectContaining({ role: 'RECEPTION' }),
             }),
         );
         expect(warnSpy).toHaveBeenCalledOnce();
