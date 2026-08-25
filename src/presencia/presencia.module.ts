@@ -23,6 +23,7 @@ import { IntentDetectorService } from './application/intent/intent-detector.serv
 import { ToolsRegistryService } from './application/tools/tools-registry.service';
 import { LIST_APPOINTMENTS_FOR_TENANT_PORT } from './infrastructure/tools/basics-tools.provider';
 import { PresenciaService } from './application/presencia.service';
+import { OuvidoriaIngestBridgeService } from './application/ouvidoria/ouvidoria-ingest-bridge.service';
 import { ChannelProviderRegistry } from './application/channel-provider.registry';
 import { DomainEventEmitterService } from './application/events/domain-event-emitter.service';
 import { DomainEventPersistenceListener } from './application/events/domain-event-persistence.listener';
@@ -215,6 +216,7 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         FacebookComplianceService,
         ChannelProviderRegistry,
         WhatsAppChannelProvider,
+        OuvidoriaIngestBridgeService,
         PresenciaService,
         PresenciaPromptBuilderService,
         TenantContextService,

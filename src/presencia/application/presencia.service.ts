@@ -41,6 +41,7 @@ import { TenantContextService } from './tenant-context.service';
 import { TextRedactionService } from './helpers/text-redaction.service';
 import { serializeError } from '@/shared/infrastructure/logging/safe-error.serializer';
 import { EscalationOrchestratorService } from './escalation/escalation-orchestrator.service';
+import { OuvidoriaIngestBridgeService } from './ouvidoria/ouvidoria-ingest-bridge.service';
 import { RedisService } from '@/shared/infrastructure/cache/redis.service';
 import { TurnAccumulator } from './turn-accumulator';
 import { PostLLMGuard } from '../domain/guards/post-llm.guard';
@@ -131,6 +132,7 @@ export class PresenciaService {
         private readonly postLlmGuard: PostLLMGuard,
         private readonly factualGrounding: FactualGroundingService,
         private readonly config: ConfigService,
+        private readonly ouvidoriaBridge: OuvidoriaIngestBridgeService,
     ) {}
 
     /**
@@ -165,6 +167,20 @@ export class PresenciaService {
 
         if (!autoReplyEnabled) {
             return '';
+        }
+
+        // Tenants com plano "ouvidoria" não usam a Persona genérica de agendamento:
+        // a mensagem vai pro pipeline de classificação de reclamações do
+        // ouvidoria-municipal, que decide o setor e cria a Task.
+        const entitlement = await this.prisma.entitlement.findUnique({
+            where: { tenantId, isActive: true },
+        });
+        if (entitlement?.plan === 'ouvidoria') {
+            return this.ouvidoriaBridge.handleIncomingMessage({
+                tenantId,
+                clientIdentifier: rest.clientIdentifier,
+                contentText: rest.contentText,
+            });
         }
 
         if (!presenciaEnabled) {
