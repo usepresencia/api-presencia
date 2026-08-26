@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.25](https://github.com/useagendaflow/api-presencia/compare/v0.0.24...v0.0.25) (2026-08-26)
+
+### Bug Fixes
+
+- stay silent when ouvidoria-municipal reports a deliberately ignored duplicate ([eb706bf](https://github.com/useagendaflow/api-presencia/commit/eb706bf27e4cf46e90097f9072ccc9880627f4e7))
+
 ### [0.0.24](https://github.com/useagendaflow/api-presencia/compare/v0.0.23...v0.0.24) (2026-08-25)
 
 ### Features
