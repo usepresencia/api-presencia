@@ -198,6 +198,30 @@ describe('OuvidoriaIngestBridgeService', () => {
         expect(result).toContain('não consegui registrar');
     });
 
+    it('fica em silencio, sem fallback, quando o ingest devolve silent: true', async () => {
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValue({
+                ok: true,
+                json: async () => ({ replyMessages: [], silent: true }),
+            });
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const service = new OuvidoriaIngestBridgeService(
+            makeConfig({ OUVIDORIA_MUNICIPAL_URL: 'https://ouvidoria.example.com' }),
+            makeWhatsappProvider(),
+            makeCloudinaryMedia(),
+        );
+
+        const result = await service.handleIncomingMessage({
+            tenantId: 'tenant-1',
+            clientIdentifier: '+5511999999999',
+            contentText: 'bom dia',
+        });
+
+        expect(result).toBe('');
+    });
+
     it('neutraliza uma mensagem que reproduza o marcador de bolhas literal', async () => {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,

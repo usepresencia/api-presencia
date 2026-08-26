@@ -114,7 +114,15 @@ export class OuvidoriaIngestBridgeService {
                 return FALLBACK_REPLY;
             }
 
-            const data = (await res.json()) as { replyMessages?: string[] };
+            const data = (await res.json()) as { replyMessages?: string[]; silent?: boolean };
+            // silent: true é o ouvidoria-municipal avisando que ignorou de propósito
+            // uma mensagem duplicada (ex: o WhatsApp do cidadão reentregando a mesma
+            // mensagem com um id novo). Precisa ser checado ANTES do fallback abaixo,
+            // senão um replyMessages vazio proposital vira uma resposta de erro
+            // indevida pro cidadão.
+            if (data.silent) {
+                return '';
+            }
             const replyMessages = data.replyMessages ?? [];
             if (replyMessages.length === 0) {
                 // O classificador sempre gera pelo menos 1 mensagem no caminho normal
