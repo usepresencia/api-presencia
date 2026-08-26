@@ -199,12 +199,10 @@ describe('OuvidoriaIngestBridgeService', () => {
     });
 
     it('fica em silencio, sem fallback, quando o ingest devolve silent: true', async () => {
-        const fetchMock = vi
-            .fn()
-            .mockResolvedValue({
-                ok: true,
-                json: async () => ({ replyMessages: [], silent: true }),
-            });
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ replyMessages: [], silent: true }),
+        });
         global.fetch = fetchMock as unknown as typeof fetch;
 
         const service = new OuvidoriaIngestBridgeService(
