@@ -68,6 +68,7 @@ import { WhatsAppTemplatesController } from './presentation/whatsapp-templates.c
 import { PresenciaWebSocketGateway } from './presentation/websocket.gateway';
 import { AssistantProfileService } from './application/assistant/assistant-profile.service';
 import { WhatsAppConnectionsService } from './application/whatsapp-connections.service';
+import { WhatsAppDashboardStatsService } from './application/whatsapp-dashboard-stats.service';
 import { MetaWhatsAppClient } from './infrastructure/channels/whatsapp/meta-whatsapp.client';
 import { WhatsAppActivationService } from './application/whatsapp-activation.service';
 import { WhatsAppHealthSnapshotCronService } from './application/whatsapp-health-snapshot.cron';
@@ -213,6 +214,7 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
             useExisting: CONVERSATION_STATE_REPOSITORY,
         },
         WhatsAppConnectionsService,
+        WhatsAppDashboardStatsService,
         EncryptionService,
         MetaWhatsAppClient,
         WhatsAppActivationService,
