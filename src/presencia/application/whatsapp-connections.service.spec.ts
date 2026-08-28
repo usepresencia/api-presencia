@@ -40,6 +40,7 @@ describe('WhatsAppConnectionsService', () => {
     let prisma: {
         entitlement: { findUnique: ReturnType<typeof vi.fn> };
         assistantProfile: { findFirst: ReturnType<typeof vi.fn> };
+        whatsAppHealthSnapshot: { findMany: ReturnType<typeof vi.fn> };
     };
 
     beforeEach(() => {
@@ -60,6 +61,7 @@ describe('WhatsAppConnectionsService', () => {
         prisma = {
             entitlement: { findUnique: vi.fn().mockResolvedValue({ plan: 'essential' }) },
             assistantProfile: { findFirst: vi.fn().mockResolvedValue({ isActive: true }) },
+            whatsAppHealthSnapshot: { findMany: vi.fn().mockResolvedValue([]) },
         };
         const config = {
             get: (key: string) =>
@@ -206,6 +208,35 @@ describe('WhatsAppConnectionsService', () => {
 
         expect(item.planCode).toBeNull();
         expect(item.botActive).toBeNull();
+    });
+
+    it('list inclui tendência quando há snapshot de ontem', async () => {
+        repo.findManyByTenantId.mockResolvedValue([
+            { ...baseConnection, qualityRating: 'GREEN', conversationsUsedToday: 47 },
+        ]);
+        prisma.whatsAppHealthSnapshot.findMany.mockResolvedValue([
+            {
+                connectionId: 'conn_1',
+                qualityRating: 'YELLOW',
+                conversationsUsedToday: 40,
+                capturedAt: new Date(Date.now() - 24 * 60 * 60 * 1000),
+            },
+        ]);
+
+        const [item] = await service.list('tenant_1');
+
+        expect(item.qualityRatingTrend).toBe('up');
+        expect(item.messagingUsageTrendPct).toBe(18);
+    });
+
+    it('list devolve tendência null sem snapshot anterior', async () => {
+        repo.findManyByTenantId.mockResolvedValue([baseConnection]);
+        prisma.whatsAppHealthSnapshot.findMany.mockResolvedValue([]);
+
+        const [item] = await service.list('tenant_1');
+
+        expect(item.qualityRatingTrend).toBeNull();
+        expect(item.messagingUsageTrendPct).toBeNull();
     });
 
     describe('refresh', () => {
