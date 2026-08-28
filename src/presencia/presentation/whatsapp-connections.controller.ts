@@ -5,6 +5,7 @@ import {
     Delete,
     ForbiddenException,
     Get,
+    NotFoundException,
     Param,
     Patch,
     Post,
@@ -17,7 +18,7 @@ import { TenantEntitlementGuard } from '@/shared/infrastructure/auth/tenant-enti
 import { ProfessionalGuard } from '@/shared/infrastructure/auth/professional.guard';
 import { TenantContext } from '@/shared/infrastructure/auth/tenant-context.decorator';
 import { WhatsAppConnectionsService } from '../application/whatsapp-connections.service';
-import type { WhatsAppConnectionEntity } from '../domain/whatsapp-connection.types';
+import { WhatsAppDashboardStatsService } from '../application/whatsapp-dashboard-stats.service';
 import type { SessionUser } from '@/shared/infrastructure/auth/auth-user.types';
 import {
     CreateWhatsAppConnectionBodyDto,
@@ -29,12 +30,20 @@ import {
 @Controller('whatsapp/connections')
 @UseGuards(FirebaseAuthGuard, TenantIsolationGuard, TenantEntitlementGuard, ProfessionalGuard)
 export class WhatsappConnectionsController {
-    constructor(private readonly connectionsService: WhatsAppConnectionsService) {}
+    constructor(
+        private readonly connectionsService: WhatsAppConnectionsService,
+        private readonly dashboardStatsService: WhatsAppDashboardStatsService,
+    ) {}
 
     @Get()
     async list(@TenantContext() ctx: { tenantId: string }) {
         const connections = await this.connectionsService.list(ctx.tenantId);
         return { connections };
+    }
+
+    @Get('dashboard-stats')
+    async dashboardStats(@TenantContext() ctx: { tenantId: string }) {
+        return this.dashboardStatsService.getStats(ctx.tenantId);
     }
 
     /** Registra uma conexão WhatsApp. COEX requer `code` OAuth; platform_exclusive requer acesso de plataforma e sandbox. */
@@ -64,7 +73,7 @@ export class WhatsappConnectionsController {
                     display_name: body.display_name,
                 },
             );
-            return this.mapConnectionResponse(connection);
+            return this.enriched(ctx.tenantId, connection.id);
         }
 
         if (!body.code) {
@@ -77,7 +86,7 @@ export class WhatsappConnectionsController {
             connection_type: body.connection_type,
             display_name: body.display_name,
         });
-        return this.mapConnectionResponse(connection);
+        return this.enriched(ctx.tenantId, connection.id);
     }
 
     /** Portfólio Centralizado: Passo 1 (Solicitar OTP) */
@@ -97,14 +106,14 @@ export class WhatsappConnectionsController {
         @Body() body: VerifyPlatformOTPBodyDto,
     ) {
         const connection = await this.connectionsService.verifyPlatformOTP(ctx.tenantId, body);
-        return this.mapConnectionResponse(connection);
+        return this.enriched(ctx.tenantId, connection.id);
     }
 
     /** Re-consulta o health_status na Meta e atualiza o cache de blockers. */
     @Post(':id/refresh')
     async refresh(@TenantContext() ctx: { tenantId: string }, @Param('id') id: string) {
-        const connection = await this.connectionsService.refresh(ctx.tenantId, id);
-        return this.mapConnectionResponse(connection);
+        await this.connectionsService.refresh(ctx.tenantId, id);
+        return this.enriched(ctx.tenantId, id);
     }
 
     @Patch(':id')
@@ -113,11 +122,11 @@ export class WhatsappConnectionsController {
         @Param('id') id: string,
         @Body() body: UpdateWhatsAppConnectionBodyDto,
     ) {
-        const connection = await this.connectionsService.update(ctx.tenantId, id, {
+        await this.connectionsService.update(ctx.tenantId, id, {
             displayName: body.displayName,
             isDefault: body.isDefault,
         });
-        return this.mapConnectionResponse(connection);
+        return this.enriched(ctx.tenantId, id);
     }
 
     @Delete(':id')
@@ -128,20 +137,15 @@ export class WhatsappConnectionsController {
         await this.connectionsService.delete(ctx.tenantId, id);
     }
 
-    private mapConnectionResponse(connection: WhatsAppConnectionEntity) {
-        return {
-            id: connection.id,
-            connectionType: connection.connectionType,
-            detectedMode: connection.detectedMode,
-            phoneNumberMasked: connection.phoneNumberMasked,
-            displayName: connection.displayName,
-            isDefault: connection.isDefault,
-            status: connection.status,
-            wabaId: connection.whatsAppBusinessAccountId,
-            canReceive: connection.canReceive,
-            canSendBusinessInitiated: connection.canSendBusinessInitiated,
-            blockers: connection.healthBlockers ?? [],
-            lastHealthCheckAt: connection.lastHealthCheckAt,
-        };
+    /**
+     * Devolve o item já enriquecido (quality rating, verificação, limite de
+     * mensagens, tendências) que `list()` monta — reaproveitado aqui em vez de
+     * duplicar a lógica de enriquecimento pra cada endpoint que muda uma conexão.
+     */
+    private async enriched(tenantId: string, connectionId: string) {
+        const list = await this.connectionsService.list(tenantId);
+        const item = list.find(c => c.id === connectionId);
+        if (!item) throw new NotFoundException('WhatsApp connection not found');
+        return item;
     }
 }
