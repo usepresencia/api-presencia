@@ -139,4 +139,117 @@ describe('MetaWhatsAppClient', () => {
             });
         });
     });
+
+    describe('getMessageTemplates', () => {
+        it('devolve a lista de templates em caso de sucesso', async () => {
+            fetchMock.mockResolvedValueOnce(
+                jsonResponse(200, {
+                    data: [
+                        {
+                            id: '1',
+                            name: 'hello_world',
+                            status: 'APPROVED',
+                            category: 'UTILITY',
+                            language: 'pt_BR',
+                        },
+                    ],
+                }),
+            );
+            const templates = await client.getMessageTemplates('waba_1', 'tok');
+            expect(templates).toEqual([
+                {
+                    id: '1',
+                    name: 'hello_world',
+                    status: 'APPROVED',
+                    category: 'UTILITY',
+                    language: 'pt_BR',
+                },
+            ]);
+            const url = String(fetchMock.mock.calls[0][0]);
+            expect(url).toContain('/waba_1/message_templates');
+            expect(url).toContain('fields=name%2Cstatus%2Ccategory%2Clanguage');
+        });
+
+        it('devolve null em erro HTTP', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(403, {}));
+            expect(await client.getMessageTemplates('waba_1', 'tok')).toBeNull();
+        });
+
+        it('devolve null em erro de rede', async () => {
+            fetchMock.mockRejectedValueOnce(new Error('network down'));
+            expect(await client.getMessageTemplates('waba_1', 'tok')).toBeNull();
+        });
+    });
+
+    describe('createMessageTemplate', () => {
+        it('devolve ok com id/status/category em caso de sucesso', async () => {
+            fetchMock.mockResolvedValueOnce(
+                jsonResponse(200, { id: 'tpl_1', status: 'PENDING', category: 'UTILITY' }),
+            );
+            const result = await client.createMessageTemplate('waba_1', 'tok', {
+                name: 'hello_world',
+                language: 'pt_BR',
+                category: 'UTILITY',
+                bodyText: 'Olá!',
+            });
+            expect(result).toEqual({
+                ok: true,
+                id: 'tpl_1',
+                status: 'PENDING',
+                category: 'UTILITY',
+            });
+            const [, init] = fetchMock.mock.calls[0];
+            const body = JSON.parse(String((init as RequestInit).body));
+            expect(body.components).toEqual([{ type: 'BODY', text: 'Olá!' }]);
+        });
+
+        it('devolve ok:false com errorUserMsg quando a Meta rejeita por política', async () => {
+            fetchMock.mockResolvedValueOnce(
+                jsonResponse(400, {
+                    error: {
+                        message: 'Invalid parameter',
+                        error_user_msg:
+                            'O texto do template contém linguagem promocional não permitida.',
+                    },
+                }),
+            );
+            const result = await client.createMessageTemplate('waba_1', 'tok', {
+                name: 'promo',
+                language: 'pt_BR',
+                category: 'MARKETING',
+            });
+            expect(result).toEqual({
+                ok: false,
+                errorMessage: 'Invalid parameter',
+                errorUserMsg: 'O texto do template contém linguagem promocional não permitida.',
+            });
+        });
+
+        it('devolve ok:false em erro de rede', async () => {
+            fetchMock.mockRejectedValueOnce(new Error('network down'));
+            const result = await client.createMessageTemplate('waba_1', 'tok', {
+                name: 'x',
+                language: 'pt_BR',
+                category: 'UTILITY',
+            });
+            expect(result.ok).toBe(false);
+        });
+    });
+
+    describe('deleteMessageTemplate', () => {
+        it('devolve true em caso de sucesso, usando name na query', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(200, { success: true }));
+            const ok = await client.deleteMessageTemplate('waba_1', 'tok', 'hello_world');
+            expect(ok).toBe(true);
+            const url = String(fetchMock.mock.calls[0][0]);
+            expect(url).toContain('name=hello_world');
+            const [, init] = fetchMock.mock.calls[0];
+            expect((init as RequestInit).method).toBe('DELETE');
+        });
+
+        it('devolve false em erro HTTP', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(404, {}));
+            expect(await client.deleteMessageTemplate('waba_1', 'tok', 'x')).toBe(false);
+        });
+    });
 });

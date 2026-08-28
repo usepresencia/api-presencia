@@ -8,6 +8,11 @@ import type {
     RawPhoneMetadata,
     RegisterResult,
 } from '../../../domain/whatsapp-health.types';
+import type {
+    CreateMessageTemplatePayload,
+    CreateTemplateResult,
+    RawMessageTemplate,
+} from '../../../domain/whatsapp-template.types';
 
 const META_GRAPH_VERSION = 'v25.0';
 const GRAPH_BASE = `https://graph.facebook.com/${META_GRAPH_VERSION}`;
@@ -232,6 +237,113 @@ export class MetaWhatsAppClient {
             };
         } catch (err) {
             return { ok: false, errorCode: null, errorMessage: String(err) };
+        }
+    }
+
+    /**
+     * Lista templates de mensagem do WABA (só a primeira página, sem paginação).
+     * Null em falha (rede/token); quem chama decide o fallback.
+     */
+    async getMessageTemplates(
+        wabaId: string,
+        accessToken: string,
+    ): Promise<RawMessageTemplate[] | null> {
+        try {
+            const params = new URLSearchParams({
+                fields: 'name,status,category,language',
+                access_token: accessToken,
+            });
+            const res = await fetch(
+                `${GRAPH_BASE}/${wabaId}/message_templates?${params.toString()}`,
+            );
+            if (!res.ok) {
+                const body = await res.text().catch(() => '');
+                this.logger.error(
+                    `[MetaWhatsAppClient] Falha ao listar templates de ${wabaId}: ${res.status} ${body}`,
+                );
+                return null;
+            }
+            const json = (await res.json()) as { data?: RawMessageTemplate[] };
+            return json.data ?? [];
+        } catch (err) {
+            this.logger.error(
+                `[MetaWhatsAppClient] Erro de rede ao listar templates: ${String(err)}`,
+            );
+            return null;
+        }
+    }
+
+    /** Cria um template de mensagem real no WABA. Sujeito à revisão de política da Meta. */
+    async createMessageTemplate(
+        wabaId: string,
+        accessToken: string,
+        payload: CreateMessageTemplatePayload,
+    ): Promise<CreateTemplateResult> {
+        try {
+            const res = await fetch(`${GRAPH_BASE}/${wabaId}/message_templates`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${accessToken}`,
+                },
+                body: JSON.stringify({
+                    name: payload.name,
+                    language: payload.language,
+                    category: payload.category,
+                    components: payload.bodyText ? [{ type: 'BODY', text: payload.bodyText }] : [],
+                }),
+            });
+            const json = (await res.json().catch(() => ({}))) as {
+                id?: string;
+                status?: string;
+                category?: string;
+                error?: { message?: string; error_user_msg?: string };
+            };
+            if (!res.ok || !json.id) {
+                this.logger.error(
+                    `[MetaWhatsAppClient] Falha ao criar template ${payload.name}: ${res.status} ${JSON.stringify(json)}`,
+                );
+                return {
+                    ok: false,
+                    errorMessage: json.error?.message ?? `HTTP ${res.status}`,
+                    errorUserMsg: json.error?.error_user_msg,
+                };
+            }
+            return {
+                ok: true,
+                id: json.id,
+                status: json.status ?? 'PENDING',
+                category: json.category ?? payload.category,
+            };
+        } catch (err) {
+            return { ok: false, errorMessage: String(err) };
+        }
+    }
+
+    /** Remove um template real pelo nome (a Meta identifica templates por nome no delete, não por id). */
+    async deleteMessageTemplate(
+        wabaId: string,
+        accessToken: string,
+        templateName: string,
+    ): Promise<boolean> {
+        try {
+            const params = new URLSearchParams({ name: templateName, access_token: accessToken });
+            const res = await fetch(
+                `${GRAPH_BASE}/${wabaId}/message_templates?${params.toString()}`,
+                { method: 'DELETE' },
+            );
+            if (!res.ok) {
+                const body = await res.text().catch(() => '');
+                this.logger.error(
+                    `[MetaWhatsAppClient] Falha ao remover template ${templateName}: ${res.status} ${body}`,
+                );
+            }
+            return res.ok;
+        } catch (err) {
+            this.logger.error(
+                `[MetaWhatsAppClient] Erro de rede ao remover template: ${String(err)}`,
+            );
+            return false;
         }
     }
 }
