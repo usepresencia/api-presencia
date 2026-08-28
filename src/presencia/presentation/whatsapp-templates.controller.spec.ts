@@ -1,0 +1,225 @@
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { WhatsAppTemplatesController } from './whatsapp-templates.controller';
+import type { MetaWhatsAppClient } from '../infrastructure/channels/whatsapp/meta-whatsapp.client';
+import type { IWhatsAppConnectionRepository } from '../domain/whatsapp-connection.repository.interface';
+import type { WhatsAppConnectionEntity } from '../domain/whatsapp-connection.types';
+
+function makeConnection(
+    overrides: Partial<WhatsAppConnectionEntity> = {},
+): WhatsAppConnectionEntity {
+    return {
+        id: 'conn_1',
+        tenantId: 'tenant_1',
+        phoneNumberId: 'phone_1',
+        whatsAppBusinessAccountId: 'waba_real_1',
+        accessToken: 'tok_real',
+        accessTokenExpiresAt: null,
+        facebookUserId: null,
+        connectionType: 'coex',
+        phoneNumberMasked: null,
+        displayName: null,
+        isDefault: true,
+        status: 'connected',
+        provider: 'meta_cloud',
+        detectedMode: 'coexistence',
+        twoStepPin: null,
+        healthBlockers: null,
+        canReceive: true,
+        canSendBusinessInitiated: true,
+        lastHealthCheckAt: null,
+        qualityRating: null,
+        businessVerificationStatus: null,
+        messagingLimitTier: null,
+        conversationsUsedToday: null,
+        usageCheckedAt: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        ...overrides,
+    } as WhatsAppConnectionEntity;
+}
+
+describe('WhatsAppTemplatesController', () => {
+    let prisma: {
+        whatsAppTemplate: {
+            findMany: ReturnType<typeof vi.fn>;
+            create: ReturnType<typeof vi.fn>;
+            findUnique: ReturnType<typeof vi.fn>;
+            delete: ReturnType<typeof vi.fn>;
+        };
+    };
+    let metaClient: {
+        getMessageTemplates: ReturnType<typeof vi.fn>;
+        createMessageTemplate: ReturnType<typeof vi.fn>;
+        deleteMessageTemplate: ReturnType<typeof vi.fn>;
+    };
+    let connectionRepo: { findDefaultByTenantId: ReturnType<typeof vi.fn> };
+    let config: { get: ReturnType<typeof vi.fn> };
+    let controller: WhatsAppTemplatesController;
+
+    beforeEach(() => {
+        prisma = {
+            whatsAppTemplate: {
+                findMany: vi.fn().mockResolvedValue([]),
+                create: vi.fn(),
+                findUnique: vi.fn(),
+                delete: vi.fn().mockResolvedValue(undefined),
+            },
+        };
+        metaClient = {
+            getMessageTemplates: vi.fn(),
+            createMessageTemplate: vi.fn(),
+            deleteMessageTemplate: vi.fn(),
+        };
+        connectionRepo = { findDefaultByTenantId: vi.fn().mockResolvedValue(makeConnection()) };
+        config = { get: vi.fn().mockReturnValue('sys_tok') };
+        controller = new WhatsAppTemplatesController(
+            prisma as any,
+            metaClient as unknown as MetaWhatsAppClient,
+            config as any,
+            connectionRepo as unknown as IWhatsAppConnectionRepository,
+        );
+    });
+
+    describe('listTemplates', () => {
+        it('sandbox: lista da tabela local, sem chamar a Meta', async () => {
+            prisma.whatsAppTemplate.findMany.mockResolvedValue([
+                {
+                    id: 'row_1',
+                    name: 'hello',
+                    language: 'pt_BR',
+                    wabaId: 'x',
+                    category: 'UTILITY',
+                    bodyText: null,
+                    createdAt: new Date(),
+                },
+            ]);
+
+            const result = await controller.listTemplates({ tenantId: 't1', isSandbox: true });
+
+            expect(result).toHaveLength(1);
+            expect(metaClient.getMessageTemplates).not.toHaveBeenCalled();
+        });
+
+        it('real: chama a Meta com o waba/token da conexão default e mapeia id=name', async () => {
+            metaClient.getMessageTemplates.mockResolvedValue([
+                {
+                    id: 'meta_1',
+                    name: 'hello_world',
+                    status: 'APPROVED',
+                    category: 'UTILITY',
+                    language: 'pt_BR',
+                },
+            ]);
+
+            const result = await controller.listTemplates({ tenantId: 't1', isSandbox: false });
+
+            expect(metaClient.getMessageTemplates).toHaveBeenCalledWith('waba_real_1', 'tok_real');
+            expect(result).toEqual([
+                {
+                    id: 'hello_world',
+                    name: 'hello_world',
+                    language: 'pt_BR',
+                    category: 'UTILITY',
+                    bodyText: null,
+                    status: 'APPROVED',
+                },
+            ]);
+        });
+
+        it('real: devolve lista vazia sem conexão, sem lançar', async () => {
+            connectionRepo.findDefaultByTenantId.mockResolvedValue(null);
+
+            const result = await controller.listTemplates({ tenantId: 't1', isSandbox: false });
+
+            expect(result).toEqual([]);
+            expect(metaClient.getMessageTemplates).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('createTemplate', () => {
+        const dto = {
+            name: 'hello_world',
+            language: 'pt_BR',
+            category: 'UTILITY' as const,
+            waba_id: 'ignored_for_real',
+            bodyText: 'Olá!',
+        };
+
+        it('real: cria via Meta usando o waba da conexão, ignora waba_id do body', async () => {
+            metaClient.createMessageTemplate.mockResolvedValue({
+                ok: true,
+                id: 'tpl_1',
+                status: 'PENDING',
+                category: 'UTILITY',
+            });
+
+            const result = await controller.createTemplate(
+                { tenantId: 't1', isSandbox: false },
+                dto,
+            );
+
+            expect(metaClient.createMessageTemplate).toHaveBeenCalledWith(
+                'waba_real_1',
+                'tok_real',
+                {
+                    name: 'hello_world',
+                    language: 'pt_BR',
+                    category: 'UTILITY',
+                    bodyText: 'Olá!',
+                },
+            );
+            expect(result.status).toBe('PENDING');
+        });
+
+        it('real: propaga error_user_msg da Meta como BadRequestException', async () => {
+            metaClient.createMessageTemplate.mockResolvedValue({
+                ok: false,
+                errorMessage: 'Invalid parameter',
+                errorUserMsg: 'Linguagem promocional não permitida.',
+            });
+
+            await expect(
+                controller.createTemplate({ tenantId: 't1', isSandbox: false }, dto),
+            ).rejects.toThrow(BadRequestException);
+        });
+
+        it('real: sem conexão lança BadRequestException sem chamar a Meta', async () => {
+            connectionRepo.findDefaultByTenantId.mockResolvedValue(null);
+
+            await expect(
+                controller.createTemplate({ tenantId: 't1', isSandbox: false }, dto),
+            ).rejects.toThrow(BadRequestException);
+            expect(metaClient.createMessageTemplate).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('removeTemplate', () => {
+        it('sandbox: 404 quando o template não existe na tabela local', async () => {
+            prisma.whatsAppTemplate.findUnique.mockResolvedValue(null);
+
+            await expect(
+                controller.removeTemplate({ tenantId: 't1', isSandbox: true }, 'row_x'),
+            ).rejects.toThrow(NotFoundException);
+        });
+
+        it('real: usa o id recebido como name no delete da Meta', async () => {
+            metaClient.deleteMessageTemplate.mockResolvedValue(true);
+
+            await controller.removeTemplate({ tenantId: 't1', isSandbox: false }, 'hello_world');
+
+            expect(metaClient.deleteMessageTemplate).toHaveBeenCalledWith(
+                'waba_real_1',
+                'tok_real',
+                'hello_world',
+            );
+        });
+
+        it('real: falha na Meta vira BadRequestException', async () => {
+            metaClient.deleteMessageTemplate.mockResolvedValue(false);
+
+            await expect(
+                controller.removeTemplate({ tenantId: 't1', isSandbox: false }, 'hello_world'),
+            ).rejects.toThrow(BadRequestException);
+        });
+    });
+});
