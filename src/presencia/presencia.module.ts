@@ -70,6 +70,7 @@ import { AssistantProfileService } from './application/assistant/assistant-profi
 import { WhatsAppConnectionsService } from './application/whatsapp-connections.service';
 import { MetaWhatsAppClient } from './infrastructure/channels/whatsapp/meta-whatsapp.client';
 import { WhatsAppActivationService } from './application/whatsapp-activation.service';
+import { WhatsAppHealthSnapshotCronService } from './application/whatsapp-health-snapshot.cron';
 import { EncryptionService } from '@/shared/infrastructure/crypto/encryption.service';
 import { FacebookComplianceService } from './application/facebook-compliance.service';
 import { GoogleCalendarWebhookController } from '@/integrations/google/google-calendar-webhook.controller';
@@ -265,6 +266,7 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         MetaSignatureGuard,
         EscalationOrchestratorService,
         StateCleanupCronService,
+        WhatsAppHealthSnapshotCronService,
         WhatsAppTokenExpiredListener,
         WhatsAppWindowService,
     ],
