@@ -564,7 +564,7 @@ async function main() {
 
     // Conexão WhatsApp mock: em produção isso vem do Embedded Signup real na Meta,
     // mas sem ela a tela de Configurações > WhatsApp fica vazia em dev local.
-    await prisma.whatsAppConnection.create({
+    const seededWhatsAppConnection = await prisma.whatsAppConnection.create({
         data: {
             tenantId: tenant.id,
             phoneNumberId: 'seed-phone-number-id',
@@ -578,11 +578,26 @@ async function main() {
             canReceive: true,
             canSendBusinessInitiated: true,
             lastHealthCheckAt: new Date(),
-            qualityRating: 'GREEN',
+            qualityRating: 'YELLOW',
             businessVerificationStatus: 'verified',
             messagingLimitTier: 'TIER_1K',
             conversationsUsedToday: 47,
             usageCheckedAt: new Date(),
+        },
+    });
+
+    // Snapshot de "ontem" pra exercitar a tendência (qualidade caiu de Alta pra
+    // Média, uso de mensagens subiu ~18%) sem precisar esperar o cron rodar.
+    const snapshotYesterday = new Date();
+    snapshotYesterday.setDate(snapshotYesterday.getDate() - 1);
+    snapshotYesterday.setHours(3, 0, 0, 0);
+    await prisma.whatsAppHealthSnapshot.create({
+        data: {
+            connectionId: seededWhatsAppConnection.id,
+            qualityRating: 'GREEN',
+            messagingLimitTier: 'TIER_1K',
+            conversationsUsedToday: 40,
+            capturedAt: snapshotYesterday,
         },
     });
 
