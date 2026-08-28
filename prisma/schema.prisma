@@ -579,12 +579,28 @@ model WhatsAppConnection {
   createdAt                  DateTime                 @default(now())
   updatedAt                  DateTime                 @updatedAt
   tenant                     Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  snapshots                  WhatsAppHealthSnapshot[]
 
   @@unique([tenantId, phoneNumberId])
   @@index([tenantId])
   @@index([tenantId, isDefault])
   @@index([phoneNumberId])
   @@index([facebookUserId])
+}
+
+model WhatsAppHealthSnapshot {
+  id                     String             @id @default(cuid())
+  connectionId           String
+  /// Raw quality_rating no momento do snapshot (GREEN/YELLOW/RED), espelha WhatsAppConnection.qualityRating.
+  qualityRating          String?
+  /// Raw messaging tier no momento do snapshot, espelha WhatsAppConnection.messagingLimitTier.
+  messagingLimitTier     String?
+  /// conversationsUsedToday no momento do snapshot (dia anterior já fechado, já que o cron roda às 3h AM).
+  conversationsUsedToday Int?
+  capturedAt             DateTime           @default(now())
+  connection             WhatsAppConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@index([connectionId, capturedAt])
 }
 
 enum FacebookDeletionStatus {
