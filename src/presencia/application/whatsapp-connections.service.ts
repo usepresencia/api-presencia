@@ -7,6 +7,7 @@ import {
     Inject,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { MetaWhatsAppClient } from '../infrastructure/channels/whatsapp/meta-whatsapp.client';
 import { WhatsAppActivationService } from './whatsapp-activation.service';
 import { mapMessagingTier, mapQualityRating } from './whatsapp-health.mapper';
@@ -62,6 +63,11 @@ export interface WhatsAppConnectionListItem {
     /** business_verification_status cru da Meta (ex.: 'verified', 'not_verified'). Null se nunca consultado. */
     businessVerificationStatus: string | null;
     messagingTier: WhatsAppMessagingTier | null;
+    connectedAt: string;
+    /** Entitlement.plan do tenant. Null se o tenant não tem entitlement configurado. */
+    planCode: string | null;
+    /** AssistantProfile.isActive do perfil padrão do tenant. Null se não há perfil default. */
+    botActive: boolean | null;
 }
 
 export interface UpdateConnectionDto {
@@ -75,6 +81,7 @@ export class WhatsAppConnectionsService {
 
     constructor(
         private readonly config: ConfigService,
+        private readonly prisma: PrismaService,
         @Inject('IWhatsAppConnectionRepository')
         private readonly connectionRepo: IWhatsAppConnectionRepository,
         private readonly metaClient: MetaWhatsAppClient,
@@ -205,7 +212,14 @@ export class WhatsAppConnectionsService {
     }
 
     async list(tenantId: string): Promise<WhatsAppConnectionListItem[]> {
-        const connections = await this.connectionRepo.findManyByTenantId(tenantId);
+        const [connections, entitlement, defaultProfile] = await Promise.all([
+            this.connectionRepo.findManyByTenantId(tenantId),
+            this.prisma.entitlement.findUnique({ where: { tenantId } }),
+            this.prisma.assistantProfile.findFirst({ where: { tenantId, isDefault: true } }),
+        ]);
+        const planCode = entitlement?.plan ?? null;
+        const botActive = defaultProfile?.isActive ?? null;
+
         return connections.map(c => ({
             id: c.id,
             connectionType: c.connectionType,
@@ -222,6 +236,9 @@ export class WhatsAppConnectionsService {
             qualityRating: mapQualityRating(c.qualityRating),
             businessVerificationStatus: c.businessVerificationStatus,
             messagingTier: mapMessagingTier(c.messagingLimitTier, c.conversationsUsedToday ?? 0),
+            connectedAt: c.createdAt.toISOString(),
+            planCode,
+            botActive,
         }));
     }
 
