@@ -78,8 +78,6 @@ async function main() {
     await prisma.platformAccess.deleteMany();
     await prisma.membership.deleteMany();
     await prisma.entitlement.deleteMany();
-    await prisma.subscription.deleteMany();
-    await prisma.payment.deleteMany();
     await prisma.notification.deleteMany();
     await prisma.automationActivityEvent.deleteMany();
     await prisma.tenant.deleteMany();
@@ -123,20 +121,6 @@ async function main() {
         },
     });
 
-    // Assinatura ativa para o TenantBillingGuard
-    const oneYearFromNow = new Date();
-    oneYearFromNow.setFullYear(oneYearFromNow.getFullYear() + 1);
-    await prisma.subscription.create({
-        data: {
-            tenantId: tenant.id,
-            status: 'active',
-            plan: 'essential',
-            provider: 'other',
-            currentPeriodStart: new Date(),
-            currentPeriodEnd: oneYearFromNow,
-        },
-    });
-
     // Membership do owner
     await prisma.membership.create({
         data: {
@@ -160,11 +144,12 @@ async function main() {
         }),
     );
 
-    // Utilizador plataforma (SUPPORT) – mesmo owner para testar GET /platform/tenants e acesso a qualquer tenant
+    // Utilizador plataforma (INTERNAL_ADMIN) – mesmo owner para testar GET /platform/tenants,
+    // acesso a qualquer tenant e o painel administrador (web-admin-console)
     await prisma.platformAccess.create({
         data: {
             userId: owner.id,
-            role: 'SUPPORT',
+            role: 'INTERNAL_ADMIN',
             reason: 'Seed ambiente de teste',
         },
     });
@@ -964,16 +949,6 @@ async function main() {
             }),
         },
     });
-    await prisma.subscription.create({
-        data: {
-            tenantId: tenant2.id,
-            status: 'active',
-            plan: 'pro',
-            provider: 'other',
-            currentPeriodStart: new Date(),
-            currentPeriodEnd: oneYearFromNow,
-        },
-    });
     await prisma.membership.create({
         data: {
             tenantId: tenant2.id,
@@ -1001,7 +976,7 @@ async function main() {
         clientId: client.id,
         professionals: profiles.length,
         conversationId: conversation.id,
-        platformAccess: 'owner (SUPPORT)',
+        platformAccess: 'owner (INTERNAL_ADMIN)',
     });
 }
 

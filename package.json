@@ -38,6 +38,7 @@
         "prisma:deploy": "prisma migrate deploy",
         "prisma:studio": "prisma studio --browser none",
         "prisma:seed": "ts-node prisma/clientSeed.ts",
+        "seed:emulator-user": "ts-node prisma/seedEmulatorUser.ts",
         "scripts:sync-platform-users": "npx ts-node scripts/sync-platform-users.ts",
         "docs": "typedoc",
         "docs:watch": "typedoc --watch",

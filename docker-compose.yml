@@ -55,6 +55,23 @@ services:
             retries: 10
             start_period: 3s
 
+    firebase-emulator:
+        image: node:20-alpine
+        container_name: presencia_firebase_emulator
+        working_dir: /app
+        volumes:
+            - .:/app
+            - firebase_tools_cache:/root/.npm
+        command:
+            [
+                'sh',
+                '-c',
+                'npm install -g firebase-tools && firebase emulators:start --only auth --project demo-presencia',
+            ]
+        ports:
+            - '9099:9099'
+            - '4000:4000'
+
     api:
         build:
             context: .
@@ -65,6 +82,8 @@ services:
                 condition: service_healthy
             redis:
                 condition: service_healthy
+            firebase-emulator:
+                condition: service_started
         ports:
             - '${PORT:-3333}:3333'
             - '51212:51212'
@@ -76,6 +95,18 @@ services:
             PORT: ${PORT:-3333}
             DATABASE_URL: 'postgresql://${POSTGRES_USER:-admin}:${POSTGRES_PASSWORD:-admin123}@db:5432/${POSTGRES_DB:-presencia_dev}?schema=public'
             REDIS_URL: 'redis://:${REDIS_PASSWORD:-redis123}@redis:6379/0'
+            # Redireciona todas as chamadas de Auth do Admin SDK (verifyIdToken,
+            # createUser, etc) pro emulador local em vez do Firebase real. Comente
+            # as duas linhas abaixo pra voltar a falar com o Firebase real.
+            FIREBASE_AUTH_EMULATOR_HOST: 'firebase-emulator:9099'
+            # O emulador roda com um único projeto "demo" (definido em .firebaserc),
+            # e todo signInWithPassword feito pelo web-presencia (fora do docker,
+            # falando com localhost:9099) cai nesse projeto por padrão. O Admin SDK
+            # aqui dentro PRECISA inicializar com o mesmo project id, senão
+            # verifyIdToken rejeita o token por vir de um projeto diferente do
+            # configurado em FIREBASE_PROJECT_ID (o valor real do .env, usado em
+            # produção). Sobrescreve só aqui, sem tocar no .env.
+            FIREBASE_PROJECT_ID: 'demo-presencia'
 
         volumes:
             - .:/app
@@ -98,3 +129,4 @@ services:
 volumes:
     postgres_data:
     redis_data:
+    firebase_tools_cache:
