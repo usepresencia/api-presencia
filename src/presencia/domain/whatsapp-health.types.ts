@@ -81,6 +81,8 @@ export interface RawConversationAnalytics {
 
 export type WhatsAppQualityRating = 'high' | 'medium' | 'low' | 'unknown';
 
+export type WhatsAppQualityTrend = 'up' | 'down' | 'stable' | null;
+
 export interface WhatsAppMessagingTier {
     /** Limite atual de conversas iniciadas pelo negócio em 24h corridas. Null = TIER_UNLIMITED. */
     current: number | null;

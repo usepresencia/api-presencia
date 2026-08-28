@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { mapWhatsAppHealth } from './whatsapp-health.mapper';
+import {
+    mapMessagingUsageTrend,
+    mapQualityRatingTrend,
+    mapWhatsAppHealth,
+} from './whatsapp-health.mapper';
 import {
     blockedExclusiveHealthFixture,
     healthyHealthFixture,
@@ -85,5 +89,43 @@ describe('mapWhatsAppHealth', () => {
                 blockers: [],
             });
         });
+    });
+});
+
+describe('mapQualityRatingTrend', () => {
+    it('retorna null sem snapshot anterior', () => {
+        expect(mapQualityRatingTrend('GREEN', null)).toBeNull();
+    });
+
+    it('retorna up quando a qualidade melhorou', () => {
+        expect(mapQualityRatingTrend('GREEN', 'YELLOW')).toBe('up');
+    });
+
+    it('retorna down quando a qualidade piorou', () => {
+        expect(mapQualityRatingTrend('YELLOW', 'GREEN')).toBe('down');
+    });
+
+    it('retorna stable quando não mudou', () => {
+        expect(mapQualityRatingTrend('GREEN', 'GREEN')).toBe('stable');
+    });
+
+    it('retorna null se algum dos dois lados não é um rating reconhecido', () => {
+        expect(mapQualityRatingTrend('GREEN', 'UNKNOWN')).toBeNull();
+        expect(mapQualityRatingTrend(null, 'GREEN')).toBeNull();
+    });
+});
+
+describe('mapMessagingUsageTrend', () => {
+    it('retorna null sem snapshot anterior', () => {
+        expect(mapMessagingUsageTrend(50, null)).toBeNull();
+    });
+
+    it('retorna null quando o uso anterior era zero (divisão por zero)', () => {
+        expect(mapMessagingUsageTrend(10, 0)).toBeNull();
+    });
+
+    it('calcula a variação percentual arredondada', () => {
+        expect(mapMessagingUsageTrend(47, 40)).toBe(18);
+        expect(mapMessagingUsageTrend(20, 40)).toBe(-50);
     });
 });
