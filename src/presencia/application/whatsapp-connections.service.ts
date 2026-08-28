@@ -9,9 +9,14 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { MetaWhatsAppClient } from '../infrastructure/channels/whatsapp/meta-whatsapp.client';
 import { WhatsAppActivationService } from './whatsapp-activation.service';
+import { mapMessagingTier, mapQualityRating } from './whatsapp-health.mapper';
 import type { IWhatsAppConnectionRepository } from '../domain/whatsapp-connection.repository.interface';
 import type { WhatsAppConnectionEntity } from '../domain/whatsapp-connection.types';
-import type { WhatsAppBlocker } from '../domain/whatsapp-health.types';
+import type {
+    WhatsAppBlocker,
+    WhatsAppMessagingTier,
+    WhatsAppQualityRating,
+} from '../domain/whatsapp-health.types';
 import { WhatsAppConnectionStatus, WhatsAppConnectionType } from '@prisma/client';
 
 const META_GRAPH_VERSION = 'v25.0';
@@ -53,6 +58,10 @@ export interface WhatsAppConnectionListItem {
     canSendBusinessInitiated: boolean;
     blockers: WhatsAppBlocker[];
     lastHealthCheckAt: Date | null;
+    qualityRating: WhatsAppQualityRating;
+    /** business_verification_status cru da Meta (ex.: 'verified', 'not_verified'). Null se nunca consultado. */
+    businessVerificationStatus: string | null;
+    messagingTier: WhatsAppMessagingTier | null;
 }
 
 export interface UpdateConnectionDto {
@@ -210,6 +219,9 @@ export class WhatsAppConnectionsService {
             canSendBusinessInitiated: c.canSendBusinessInitiated,
             blockers: c.healthBlockers ?? [],
             lastHealthCheckAt: c.lastHealthCheckAt,
+            qualityRating: mapQualityRating(c.qualityRating),
+            businessVerificationStatus: c.businessVerificationStatus,
+            messagingTier: mapMessagingTier(c.messagingLimitTier, c.conversationsUsedToday ?? 0),
         }));
     }
 

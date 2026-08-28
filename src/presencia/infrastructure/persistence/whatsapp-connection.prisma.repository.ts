@@ -32,6 +32,11 @@ type WhatsAppConnectionRow = {
     canReceive: boolean;
     canSendBusinessInitiated: boolean;
     lastHealthCheckAt: Date | null;
+    qualityRating: string | null;
+    businessVerificationStatus: string | null;
+    messagingLimitTier: string | null;
+    conversationsUsedToday: number | null;
+    usageCheckedAt: Date | null;
     createdAt: Date;
     updatedAt: Date;
 };
@@ -233,6 +238,17 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
                 ...(data.phoneNumberMasked !== undefined && {
                     phoneNumberMasked: data.phoneNumberMasked,
                 }),
+                ...(data.qualityRating !== undefined && { qualityRating: data.qualityRating }),
+                ...(data.businessVerificationStatus !== undefined && {
+                    businessVerificationStatus: data.businessVerificationStatus,
+                }),
+                ...(data.messagingLimitTier !== undefined && {
+                    messagingLimitTier: data.messagingLimitTier,
+                }),
+                ...(data.conversationsUsedToday !== undefined && {
+                    conversationsUsedToday: data.conversationsUsedToday,
+                }),
+                ...(data.usageCheckedAt !== undefined && { usageCheckedAt: data.usageCheckedAt }),
                 updatedAt: new Date(),
             },
         });
@@ -267,6 +283,11 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
             canReceive: row.canReceive,
             canSendBusinessInitiated: row.canSendBusinessInitiated,
             lastHealthCheckAt: row.lastHealthCheckAt,
+            qualityRating: row.qualityRating,
+            businessVerificationStatus: row.businessVerificationStatus,
+            messagingLimitTier: row.messagingLimitTier,
+            conversationsUsedToday: row.conversationsUsedToday,
+            usageCheckedAt: row.usageCheckedAt,
             createdAt: row.createdAt,
             updatedAt: row.updatedAt,
         };

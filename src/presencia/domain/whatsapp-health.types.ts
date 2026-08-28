@@ -45,12 +45,48 @@ export interface RawHealthStatus {
     entities?: RawHealthEntity[];
 }
 
-/** Metadados de GET /{phone_number_id}?fields=display_phone_number,verified_name,platform_type,status */
+/**
+ * Metadados de
+ * GET /{phone_number_id}?fields=display_phone_number,verified_name,platform_type,status,quality_rating,whatsapp_business_manager_messaging_limit
+ * quality_rating: GREEN|YELLOW|RED|UNKNOWN. whatsapp_business_manager_messaging_limit
+ * substitui o deprecated messaging_limit_tier (ex.: "TIER_1K", "TIER_10K").
+ */
 export interface RawPhoneMetadata {
     display_phone_number?: string;
     verified_name?: string;
     platform_type?: string;
     status?: string;
+    quality_rating?: string;
+    whatsapp_business_manager_messaging_limit?: string;
+}
+
+/** GET /{waba_id}?fields=business_verification_status */
+export interface RawBusinessVerification {
+    business_verification_status?: string;
+}
+
+/** Um data_point de GET /{waba_id}?fields=conversation_analytics.start(X).end(Y).granularity(DAILY) */
+export interface RawConversationAnalyticsDataPoint {
+    start: number;
+    end: number;
+    conversation: number;
+    cost?: number;
+}
+
+export interface RawConversationAnalytics {
+    conversation_analytics?: {
+        data?: [{ data_points?: RawConversationAnalyticsDataPoint[] }];
+    };
+}
+
+export type WhatsAppQualityRating = 'high' | 'medium' | 'low' | 'unknown';
+
+export interface WhatsAppMessagingTier {
+    /** Limite atual de conversas iniciadas pelo negócio em 24h corridas. Null = TIER_UNLIMITED. */
+    current: number | null;
+    /** Próximo tier acima do atual. Null se já no topo (TIER_UNLIMITED) ou tier não reconhecido. */
+    next: number | null;
+    usedToday: number;
 }
 
 export type RegisterResult =

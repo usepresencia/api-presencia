@@ -4,7 +4,7 @@ import { randomInt } from 'crypto';
 import { WhatsAppConnectionStatus } from '@prisma/client';
 import { MetaWhatsAppClient } from '../infrastructure/channels/whatsapp/meta-whatsapp.client';
 import { EncryptionService } from '@/shared/infrastructure/crypto/encryption.service';
-import { mapWhatsAppHealth } from './whatsapp-health.mapper';
+import { mapWhatsAppHealth, sumConversationsToday } from './whatsapp-health.mapper';
 import type { IWhatsAppConnectionRepository } from '../domain/whatsapp-connection.repository.interface';
 import type { WhatsAppConnectionEntity } from '../domain/whatsapp-connection.types';
 import type { RegisterResult, WhatsAppBlocker } from '../domain/whatsapp-health.types';
@@ -159,6 +159,20 @@ export class WhatsAppActivationService {
             return connection;
         }
         const health = mapWhatsAppHealth(raw);
+
+        // Quality rating, verificação do negócio e uso do dia são consultas à
+        // parte (não fazem parte do health_status) — best-effort, cada uma
+        // degrada pra null/0 na própria falha sem derrubar o refresh do health.
+        const [metadata, verification, analytics] = await Promise.all([
+            this.metaClient.getPhoneMetadata(connection.phoneNumberId, token),
+            this.metaClient.getBusinessVerification(connection.whatsAppBusinessAccountId, token),
+            this.metaClient.getConversationAnalyticsToday(
+                connection.whatsAppBusinessAccountId,
+                token,
+            ),
+        ]);
+        const usedToday = sumConversationsToday(analytics);
+
         await this.connectionRepo.updateHealth(connection.id, {
             // Modo já detectado não regride para o palpite do mapper.
             detectedMode:
@@ -167,6 +181,14 @@ export class WhatsAppActivationService {
             canReceive: health.canReceive,
             canSendBusinessInitiated: health.canSendBusinessInitiated,
             lastHealthCheckAt: new Date(),
+            qualityRating: metadata?.quality_rating ?? connection.qualityRating,
+            businessVerificationStatus:
+                verification?.business_verification_status ?? connection.businessVerificationStatus,
+            messagingLimitTier:
+                metadata?.whatsapp_business_manager_messaging_limit ??
+                connection.messagingLimitTier,
+            conversationsUsedToday: usedToday,
+            usageCheckedAt: new Date(),
         });
         if (health.canReceive && connection.status !== WhatsAppConnectionStatus.connected) {
             await this.connectionRepo.updateStatus(connection.id, {

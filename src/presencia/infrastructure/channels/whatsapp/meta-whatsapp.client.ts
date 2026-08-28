@@ -2,6 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { generateAppsecretProof } from './whatsapp.utils';
 import type {
+    RawBusinessVerification,
+    RawConversationAnalytics,
     RawHealthStatus,
     RawPhoneMetadata,
     RegisterResult,
@@ -107,14 +109,17 @@ export class MetaWhatsAppClient {
         }
     }
 
-    /** Metadados do número (display_phone_number, platform_type, status). Null em falha. */
+    /**
+     * Metadados do número (display_phone_number, platform_type, status,
+     * quality_rating, whatsapp_business_manager_messaging_limit). Null em falha.
+     */
     async getPhoneMetadata(
         phoneNumberId: string,
         accessToken: string,
     ): Promise<RawPhoneMetadata | null> {
         try {
             const params = new URLSearchParams({
-                fields: 'display_phone_number,verified_name,platform_type,status',
+                fields: 'display_phone_number,verified_name,platform_type,status,quality_rating,whatsapp_business_manager_messaging_limit',
                 access_token: accessToken,
             });
             const res = await fetch(`${GRAPH_BASE}/${phoneNumberId}?${params.toString()}`);
@@ -128,6 +133,65 @@ export class MetaWhatsAppClient {
             return (await res.json()) as RawPhoneMetadata;
         } catch (err) {
             this.logger.error(`[MetaWhatsAppClient] Erro de rede nos metadados: ${String(err)}`);
+            return null;
+        }
+    }
+
+    /** Status de verificação do negócio (WABA). Null em falha. */
+    async getBusinessVerification(
+        wabaId: string,
+        accessToken: string,
+    ): Promise<RawBusinessVerification | null> {
+        try {
+            const params = new URLSearchParams({
+                fields: 'business_verification_status',
+                access_token: accessToken,
+            });
+            const res = await fetch(`${GRAPH_BASE}/${wabaId}?${params.toString()}`);
+            if (!res.ok) {
+                const body = await res.text().catch(() => '');
+                this.logger.error(
+                    `[MetaWhatsAppClient] Falha na verificação do negócio de ${wabaId}: ${res.status} ${body}`,
+                );
+                return null;
+            }
+            return (await res.json()) as RawBusinessVerification;
+        } catch (err) {
+            this.logger.error(
+                `[MetaWhatsAppClient] Erro de rede na verificação do negócio: ${String(err)}`,
+            );
+            return null;
+        }
+    }
+
+    /**
+     * conversation_analytics do WABA, granularidade diária, restrito ao dia
+     * corrente (meia-noite UTC até agora). Null em falha.
+     */
+    async getConversationAnalyticsToday(
+        wabaId: string,
+        accessToken: string,
+    ): Promise<RawConversationAnalytics | null> {
+        try {
+            const now = Math.floor(Date.now() / 1000);
+            const startOfDayUtc = Math.floor(
+                new Date(new Date().toISOString().slice(0, 10)).getTime() / 1000,
+            );
+            const fields = `conversation_analytics.start(${startOfDayUtc}).end(${now}).granularity(DAILY)`;
+            const params = new URLSearchParams({ fields, access_token: accessToken });
+            const res = await fetch(`${GRAPH_BASE}/${wabaId}?${params.toString()}`);
+            if (!res.ok) {
+                const body = await res.text().catch(() => '');
+                this.logger.error(
+                    `[MetaWhatsAppClient] Falha no conversation_analytics de ${wabaId}: ${res.status} ${body}`,
+                );
+                return null;
+            }
+            return (await res.json()) as RawConversationAnalytics;
+        } catch (err) {
+            this.logger.error(
+                `[MetaWhatsAppClient] Erro de rede no conversation_analytics: ${String(err)}`,
+            );
             return null;
         }
     }

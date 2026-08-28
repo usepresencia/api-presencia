@@ -1,7 +1,10 @@
 import type {
+    RawConversationAnalytics,
     RawHealthStatus,
     WhatsAppBlocker,
     WhatsAppHealth,
+    WhatsAppMessagingTier,
+    WhatsAppQualityRating,
 } from '../domain/whatsapp-health.types';
 
 /** Número não vinculado à Cloud API: precisa de POST /{phone_number_id}/register. */
@@ -79,4 +82,53 @@ export function mapWhatsAppHealth(raw: RawHealthStatus | null): WhatsAppHealth {
     }
 
     return { canReceive, canSendBusinessInitiated, mode, needsRegister, blockers };
+}
+
+/** GREEN/YELLOW/RED da Meta → nossa escala. Qualquer outra coisa (ou ausente) = 'unknown'. */
+export function mapQualityRating(raw: string | null | undefined): WhatsAppQualityRating {
+    switch (raw?.toUpperCase()) {
+        case 'GREEN':
+            return 'high';
+        case 'YELLOW':
+            return 'medium';
+        case 'RED':
+            return 'low';
+        default:
+            return 'unknown';
+    }
+}
+
+/**
+ * Tiers documentados da Meta (whatsapp_business_manager_messaging_limit), em
+ * ordem crescente. TIER_UNLIMITED não tem "próximo" nem limite numérico —
+ * current fica null nesse caso (ver mapMessagingTier).
+ */
+const TIER_LIMITS: { key: string; limit: number }[] = [
+    { key: 'TIER_50', limit: 50 },
+    { key: 'TIER_250', limit: 250 },
+    { key: 'TIER_1K', limit: 1_000 },
+    { key: 'TIER_10K', limit: 10_000 },
+    { key: 'TIER_100K', limit: 100_000 },
+];
+
+/** Traduz o tier raw da Meta + contagem do dia em algo consumível pela UI. */
+export function mapMessagingTier(
+    tierRaw: string | null | undefined,
+    usedToday: number,
+): WhatsAppMessagingTier | null {
+    if (!tierRaw) return null;
+    if (tierRaw === 'TIER_UNLIMITED') return { current: null, next: null, usedToday };
+
+    const index = TIER_LIMITS.findIndex(t => t.key === tierRaw);
+    if (index === -1) return { current: null, next: null, usedToday };
+
+    const current = TIER_LIMITS[index].limit;
+    const next = TIER_LIMITS[index + 1]?.limit ?? null;
+    return { current, next, usedToday };
+}
+
+/** Soma conversation_analytics.data_points[].conversation do dia (0 se ausente/falha). */
+export function sumConversationsToday(raw: RawConversationAnalytics | null): number {
+    const points = raw?.conversation_analytics?.data?.[0]?.data_points ?? [];
+    return points.reduce((total, point) => total + (point.conversation ?? 0), 0);
 }
