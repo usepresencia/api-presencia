@@ -40,4 +40,7 @@ export interface IWhatsAppConnectionRepository {
 
     /** Todas as conexões de um WABA (para webhooks de estado da Meta). */
     findManyByWabaId(wabaId: string): Promise<WhatsAppConnectionEntity[]>;
+
+    /** Todas as conexões `connected` de todos os tenants (cron de snapshot diário). */
+    findAllConnected(): Promise<WhatsAppConnectionEntity[]>;
 }

@@ -262,6 +262,14 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
         return rows.map(r => this.toEntity(r as WhatsAppConnectionRow));
     }
 
+    /** Todas as conexões `connected` de todos os tenants (cron de snapshot diário). */
+    async findAllConnected(): Promise<WhatsAppConnectionEntity[]> {
+        const rows = await this.prisma.whatsAppConnection.findMany({
+            where: { status: WhatsAppConnectionStatus.connected },
+        });
+        return rows.map(r => this.toEntity(r as WhatsAppConnectionRow));
+    }
+
     private toEntity(row: WhatsAppConnectionRow): WhatsAppConnectionEntity {
         return {
             id: row.id,
