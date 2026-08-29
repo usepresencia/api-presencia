@@ -95,6 +95,7 @@ describe('WhatsAppTemplatesController', () => {
                     category: 'UTILITY',
                     bodyText: null,
                     createdAt: new Date(),
+                    updatedAt: new Date(),
                 },
             ]);
 

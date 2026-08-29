@@ -167,6 +167,7 @@ export class WhatsAppTemplatesController {
                 footerText: r.footerText,
                 buttons: (r.buttons as unknown as { type: string; text: string }[] | null) ?? [],
                 createdAt: r.createdAt.toISOString(),
+                updatedAt: r.updatedAt.toISOString(),
             }));
         }
 
@@ -288,6 +289,7 @@ export class WhatsAppTemplatesController {
                 footerText: row.footerText,
                 buttons: (row.buttons as unknown as { type: string; text: string }[] | null) ?? [],
                 createdAt: row.createdAt.toISOString(),
+                updatedAt: row.updatedAt.toISOString(),
             };
         }
 
