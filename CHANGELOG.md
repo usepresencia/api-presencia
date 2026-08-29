@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.27](https://github.com/useagendaflow/api-presencia/compare/v0.0.26...v0.0.27) (2026-08-29)
+
+### Features
+
+- adiciona colunas de header/footer/botoes ao WhatsAppTemplate sandbox ([5cbb078](https://github.com/useagendaflow/api-presencia/commit/5cbb078e76981c4924cddebf2526e2027291dba0))
+- adiciona model WhatsAppHealthSnapshot para histórico de tendências ([24543cd](https://github.com/useagendaflow/api-presencia/commit/24543cd88d4f62afab7decd5f0632bb101d8102a))
+- adiciona service de stats de dashboard do WhatsApp com cache de 60s ([ea583f6](https://github.com/useagendaflow/api-presencia/commit/ea583f688c2cdc1fb504213965fe6eaea7af95ab))
+- adiciona tipos de header/footer/botoes e achatamento de components de template ([dfc4f19](https://github.com/useagendaflow/api-presencia/commit/dfc4f1943302359b38896d7fb3b28e892cf9f45c))
+- adiciona upload de midia e monta header/footer/botoes na criacao de templates ([1d4fc94](https://github.com/useagendaflow/api-presencia/commit/1d4fc94685347b369d8a5cc270afeaf73f772a7b))
+- calcula tempo médio de resposta da Presencia no MetricsService ([055d1f9](https://github.com/useagendaflow/api-presencia/commit/055d1f9bf00030a3266686057282e88d0ab51d88))
+- cliente Meta ganha leitura e escrita de templates reais ([1148540](https://github.com/useagendaflow/api-presencia/commit/11485408444cf521eb47ac53d741e7e08b2bf723))
+- consultar quality rating, verificação de negócio e limite de mensagens da Meta ([b360a38](https://github.com/useagendaflow/api-presencia/commit/b360a38e566059288853b2778b1142b92086ba96))
+- cron diário de snapshot de saúde do WhatsApp ([6c7cc41](https://github.com/useagendaflow/api-presencia/commit/6c7cc4121dc091451b98c397bbbde386ecd7c750))
+- endpoint de upload de midia e criacao completa de templates com header/footer/botoes ([ec3f01f](https://github.com/useagendaflow/api-presencia/commit/ec3f01fc188613008a477660f6bdcd4eb939ef1d))
+- expoe updatedAt real do template sandbox na listagem e criacao ([f98cc75](https://github.com/useagendaflow/api-presencia/commit/f98cc756c3ac0d6c89c0dde692af39d6f737672f))
+- expor connectedAt, planCode e botActive na listagem de conexões WhatsApp ([6534965](https://github.com/useagendaflow/api-presencia/commit/653496577fa086c627f1d1d35388e6974e096aa8))
+- expor tendência de quality rating e uso de mensagens na listagem ([bcb635d](https://github.com/useagendaflow/api-presencia/commit/bcb635d1414ea160cc79783c3aad146d8de0e308))
+- findAllConnected no repositório de conexões WhatsApp ([a75e002](https://github.com/useagendaflow/api-presencia/commit/a75e002a21a6cc0ee542004220972fd6389cc49b))
+- funções puras de tendência de quality rating e uso de mensagens ([9b07e4b](https://github.com/useagendaflow/api-presencia/commit/9b07e4b027d7a751f18cfa6ea712834b394bd39d))
+- rastreia quando o status real do template mudou pra alimentar atualizado ha X ([9413e0c](https://github.com/useagendaflow/api-presencia/commit/9413e0ca01847b2a970dc4661cbfdb37227e5dc0))
+- seed grava snapshot de ontem para exercitar tendência do WhatsApp ([cee2757](https://github.com/useagendaflow/api-presencia/commit/cee275702bf24d619cbdbfc91ddf3b9de8327937))
+- templates fora do sandbox usam a Meta real em vez de 403 ([e4dee8f](https://github.com/useagendaflow/api-presencia/commit/e4dee8fb07b76bf5118cc0961bc49da227a1028c))
+
+### Bug Fixes
+
+- seed do dev cria conexão WhatsApp mock e remove modelos obsoletos ([f2a72fe](https://github.com/useagendaflow/api-presencia/commit/f2a72fe032082c01de4892d2e66f3528bc947dec))
+- unifica resposta dos endpoints de conexão e adiciona GET dashboard-stats ([c5c2c47](https://github.com/useagendaflow/api-presencia/commit/c5c2c47062fea51de3cd6a0a3b853c93be39dab6))
+
 ### [0.0.26](https://github.com/useagendaflow/api-presencia/compare/v0.0.25...v0.0.26) (2026-08-29)
 
 ### Features
