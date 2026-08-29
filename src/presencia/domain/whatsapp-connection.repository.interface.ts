@@ -20,6 +20,9 @@ export interface IWhatsAppConnectionRepository {
 
     findByPhoneNumberId(phoneNumberId: string): Promise<WhatsAppConnectionEntity | null>;
 
+    /** Busca uma conexão Evolution pelo nome da instância (usado pelo webhook de estado). */
+    findByEvolutionInstanceName(instanceName: string): Promise<WhatsAppConnectionEntity | null>;
+
     update(id: string, data: UpdateWhatsAppConnectionData): Promise<WhatsAppConnectionEntity>;
 
     updateToken(id: string, data: UpdateWhatsAppConnectionTokenData): Promise<void>;

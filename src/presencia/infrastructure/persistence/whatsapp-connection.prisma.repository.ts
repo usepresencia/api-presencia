@@ -26,6 +26,7 @@ type WhatsAppConnectionRow = {
     isDefault: boolean;
     status: string;
     provider: string;
+    evolutionInstanceName: string | null;
     detectedMode: string;
     twoStepPin: string | null;
     healthBlockers: unknown;
@@ -59,6 +60,7 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
                 displayName: data.displayName ?? null,
                 isDefault: data.isDefault ?? false,
                 status: data.status,
+                provider: data.provider ?? 'meta_cloud',
             },
         });
         return this.toEntity(row as WhatsAppConnectionRow);
@@ -104,6 +106,16 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
     async findByPhoneNumberId(phoneNumberId: string): Promise<WhatsAppConnectionEntity | null> {
         const row = await this.prisma.whatsAppConnection.findFirst({
             where: { phoneNumberId, status: WhatsAppConnectionStatus.connected },
+        });
+        return row ? this.toEntity(row as WhatsAppConnectionRow) : null;
+    }
+
+    /** Busca uma conexão Evolution pelo nome da instância (usado pelo webhook de estado). */
+    async findByEvolutionInstanceName(
+        instanceName: string,
+    ): Promise<WhatsAppConnectionEntity | null> {
+        const row = await this.prisma.whatsAppConnection.findFirst({
+            where: { evolutionInstanceName: instanceName },
         });
         return row ? this.toEntity(row as WhatsAppConnectionRow) : null;
     }
@@ -249,6 +261,13 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
                     conversationsUsedToday: data.conversationsUsedToday,
                 }),
                 ...(data.usageCheckedAt !== undefined && { usageCheckedAt: data.usageCheckedAt }),
+                ...(data.evolutionInstanceName !== undefined && {
+                    evolutionInstanceName: data.evolutionInstanceName,
+                }),
+                ...(data.phoneNumberId !== undefined && { phoneNumberId: data.phoneNumberId }),
+                ...(data.whatsAppBusinessAccountId !== undefined && {
+                    whatsAppBusinessAccountId: data.whatsAppBusinessAccountId,
+                }),
                 updatedAt: new Date(),
             },
         });
@@ -285,6 +304,7 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
             isDefault: row.isDefault,
             status: row.status as WhatsAppConnectionEntity['status'],
             provider: row.provider as WhatsAppConnectionEntity['provider'],
+            evolutionInstanceName: row.evolutionInstanceName,
             detectedMode: row.detectedMode as WhatsAppConnectionEntity['detectedMode'],
             twoStepPin: row.twoStepPin,
             healthBlockers: (row.healthBlockers as WhatsAppBlocker[] | null) ?? null,
