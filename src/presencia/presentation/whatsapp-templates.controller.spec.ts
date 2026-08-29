@@ -51,6 +51,8 @@ describe('WhatsAppTemplatesController', () => {
         getMessageTemplates: ReturnType<typeof vi.fn>;
         createMessageTemplate: ReturnType<typeof vi.fn>;
         deleteMessageTemplate: ReturnType<typeof vi.fn>;
+        createUploadSession: ReturnType<typeof vi.fn>;
+        uploadTemplateMedia: ReturnType<typeof vi.fn>;
     };
     let connectionRepo: { findDefaultByTenantId: ReturnType<typeof vi.fn> };
     let config: { get: ReturnType<typeof vi.fn> };
@@ -69,6 +71,8 @@ describe('WhatsAppTemplatesController', () => {
             getMessageTemplates: vi.fn(),
             createMessageTemplate: vi.fn(),
             deleteMessageTemplate: vi.fn(),
+            createUploadSession: vi.fn(),
+            uploadTemplateMedia: vi.fn(),
         };
         connectionRepo = { findDefaultByTenantId: vi.fn().mockResolvedValue(makeConnection()) };
         config = { get: vi.fn().mockReturnValue('sys_tok') };
@@ -121,6 +125,11 @@ describe('WhatsAppTemplatesController', () => {
                     language: 'pt_BR',
                     category: 'UTILITY',
                     bodyText: null,
+                    headerFormat: null,
+                    headerText: null,
+                    headerMediaHandle: null,
+                    footerText: null,
+                    buttons: [],
                     status: 'APPROVED',
                 },
             ]);
@@ -219,6 +228,111 @@ describe('WhatsAppTemplatesController', () => {
 
             await expect(
                 controller.removeTemplate({ tenantId: 't1', isSandbox: false }, 'hello_world'),
+            ).rejects.toThrow(BadRequestException);
+        });
+    });
+
+    describe('uploadMedia', () => {
+        it('sandbox: devolve um handle fabricado sem chamar a Meta', async () => {
+            const file = {
+                mimetype: 'image/jpeg',
+                size: 1024,
+                buffer: Buffer.from('fake'),
+                originalname: 'foto.jpg',
+            } as Express.Multer.File;
+
+            const result = await controller.uploadMedia({ tenantId: 't1', isSandbox: true }, file);
+
+            expect(result.handle).toMatch(/^sandbox-media-/);
+            expect(metaClient.createUploadSession).not.toHaveBeenCalled();
+        });
+
+        it('caminho real: encadeia createUploadSession e uploadTemplateMedia', async () => {
+            metaClient.createUploadSession.mockResolvedValue('upload:abc');
+            metaClient.uploadTemplateMedia.mockResolvedValue('handle_x');
+            const file = {
+                mimetype: 'image/jpeg',
+                size: 1024,
+                buffer: Buffer.from('fake'),
+                originalname: 'foto.jpg',
+            } as Express.Multer.File;
+
+            const result = await controller.uploadMedia({ tenantId: 't1', isSandbox: false }, file);
+
+            expect(result.handle).toBe('handle_x');
+            expect(metaClient.createUploadSession).toHaveBeenCalledWith(
+                'sys_tok',
+                'tok_real',
+                'foto.jpg',
+                1024,
+                'image/jpeg',
+            );
+            expect(metaClient.uploadTemplateMedia).toHaveBeenCalledWith(
+                'upload:abc',
+                'tok_real',
+                file.buffer,
+                'image/jpeg',
+            );
+        });
+
+        it('rejeita mimetype não suportado', async () => {
+            const file = {
+                mimetype: 'application/zip',
+                size: 1024,
+                buffer: Buffer.from('fake'),
+                originalname: 'arquivo.zip',
+            } as Express.Multer.File;
+
+            await expect(
+                controller.uploadMedia({ tenantId: 't1', isSandbox: true }, file),
+            ).rejects.toThrow(BadRequestException);
+        });
+
+        it('rejeita arquivo maior que o limite do tipo (imagem > 5MB)', async () => {
+            const file = {
+                mimetype: 'image/jpeg',
+                size: 6 * 1024 * 1024,
+                buffer: Buffer.from('fake'),
+                originalname: 'foto.jpg',
+            } as Express.Multer.File;
+
+            await expect(
+                controller.uploadMedia({ tenantId: 't1', isSandbox: true }, file),
+            ).rejects.toThrow(BadRequestException);
+        });
+    });
+
+    describe('createTemplate — limite de botões', () => {
+        it('rejeita mais de 10 botões no total', async () => {
+            const buttons = Array.from({ length: 11 }, (_, i) => ({
+                type: 'QUICK_REPLY' as const,
+                text: `opção ${i}`,
+            }));
+
+            await expect(
+                controller.createTemplate({ tenantId: 't1', isSandbox: true }, {
+                    name: 'x',
+                    language: 'pt_BR',
+                    waba_id: '123',
+                    buttons,
+                } as never),
+            ).rejects.toThrow(BadRequestException);
+        });
+
+        it('rejeita mais de 2 botões URL', async () => {
+            const buttons = [
+                { type: 'URL' as const, text: 'a', url: 'https://a.com' },
+                { type: 'URL' as const, text: 'b', url: 'https://b.com' },
+                { type: 'URL' as const, text: 'c', url: 'https://c.com' },
+            ];
+
+            await expect(
+                controller.createTemplate({ tenantId: 't1', isSandbox: true }, {
+                    name: 'x',
+                    language: 'pt_BR',
+                    waba_id: '123',
+                    buttons,
+                } as never),
             ).rejects.toThrow(BadRequestException);
         });
     });
