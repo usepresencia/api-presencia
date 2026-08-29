@@ -19,6 +19,7 @@ import { ProfessionalGuard } from '@/shared/infrastructure/auth/professional.gua
 import { TenantContext } from '@/shared/infrastructure/auth/tenant-context.decorator';
 import { WhatsAppConnectionsService } from '../application/whatsapp-connections.service';
 import { WhatsAppDashboardStatsService } from '../application/whatsapp-dashboard-stats.service';
+import { WhatsAppEvolutionActivationService } from '../application/whatsapp-evolution-activation.service';
 import type { SessionUser } from '@/shared/infrastructure/auth/auth-user.types';
 import {
     CreateWhatsAppConnectionBodyDto,
@@ -33,6 +34,7 @@ export class WhatsappConnectionsController {
     constructor(
         private readonly connectionsService: WhatsAppConnectionsService,
         private readonly dashboardStatsService: WhatsAppDashboardStatsService,
+        private readonly evolutionActivation: WhatsAppEvolutionActivationService,
     ) {}
 
     @Get()
@@ -87,6 +89,21 @@ export class WhatsappConnectionsController {
             display_name: body.display_name,
         });
         return this.enriched(ctx.tenantId, connection.id);
+    }
+
+    /** Inicia uma conexão via Evolution API (QR Code não-oficial): cria a instância e devolve o QR. */
+    @Post('evolution/start')
+    async startEvolution(@TenantContext() ctx: { tenantId: string }) {
+        return this.evolutionActivation.start(ctx.tenantId);
+    }
+
+    /** Gera um QR Code novo para uma conexão Evolution existente (o anterior expirou). */
+    @Post(':id/evolution/qrcode')
+    async regenerateEvolutionQrCode(
+        @TenantContext() ctx: { tenantId: string },
+        @Param('id') id: string,
+    ) {
+        return this.evolutionActivation.regenerateQrCode(ctx.tenantId, id);
     }
 
     /** Portfólio Centralizado: Passo 1 (Solicitar OTP) */
