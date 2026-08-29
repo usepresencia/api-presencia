@@ -250,7 +250,7 @@ export class MetaWhatsAppClient {
     ): Promise<RawMessageTemplate[] | null> {
         try {
             const params = new URLSearchParams({
-                fields: 'name,status,category,language',
+                fields: 'name,status,category,language,components',
                 access_token: accessToken,
             });
             const res = await fetch(
@@ -290,7 +290,7 @@ export class MetaWhatsAppClient {
                     name: payload.name,
                     language: payload.language,
                     category: payload.category,
-                    components: payload.bodyText ? [{ type: 'BODY', text: payload.bodyText }] : [],
+                    components: this.buildTemplateComponents(payload),
                 }),
             });
             const json = (await res.json().catch(() => ({}))) as {
@@ -317,6 +317,117 @@ export class MetaWhatsAppClient {
             };
         } catch (err) {
             return { ok: false, errorMessage: String(err) };
+        }
+    }
+
+    /** Monta o array `components` da Meta a partir do payload completo (header/body/footer/buttons). */
+    private buildTemplateComponents(
+        payload: CreateMessageTemplatePayload,
+    ): Record<string, unknown>[] {
+        const components: Record<string, unknown>[] = [];
+        if (payload.header) {
+            components.push(
+                payload.header.format === 'TEXT'
+                    ? { type: 'HEADER', format: 'TEXT', text: payload.header.text }
+                    : {
+                          type: 'HEADER',
+                          format: payload.header.format,
+                          example: { header_handle: [payload.header.mediaHandle] },
+                      },
+            );
+        }
+        if (payload.bodyText) {
+            components.push({
+                type: 'BODY',
+                text: payload.bodyText,
+                ...(payload.bodyExamples?.length && {
+                    example: { body_text: [payload.bodyExamples] },
+                }),
+            });
+        }
+        if (payload.footerText) {
+            components.push({ type: 'FOOTER', text: payload.footerText });
+        }
+        if (payload.buttons?.length) {
+            components.push({
+                type: 'BUTTONS',
+                buttons: payload.buttons.map(b => {
+                    if (b.type === 'URL') return { type: 'URL', text: b.text, url: b.url };
+                    if (b.type === 'PHONE_NUMBER')
+                        return { type: 'PHONE_NUMBER', text: b.text, phone_number: b.phoneNumber };
+                    return { type: b.type, text: b.text };
+                }),
+            });
+        }
+        return components;
+    }
+
+    /** Abre uma sessão de upload resumível (Resumable Upload API). Devolve "upload:<id>" ou null em falha. */
+    async createUploadSession(
+        appId: string,
+        accessToken: string,
+        fileName: string,
+        fileLength: number,
+        fileType: string,
+    ): Promise<string | null> {
+        try {
+            const params = new URLSearchParams({
+                file_name: fileName,
+                file_length: String(fileLength),
+                file_type: fileType,
+                access_token: accessToken,
+            });
+            const res = await fetch(`${GRAPH_BASE}/${appId}/uploads?${params.toString()}`, {
+                method: 'POST',
+            });
+            if (!res.ok) {
+                const body = await res.text().catch(() => '');
+                this.logger.error(
+                    `[MetaWhatsAppClient] Falha ao abrir sessão de upload: ${res.status} ${body}`,
+                );
+                return null;
+            }
+            const json = (await res.json()) as { id?: string };
+            return json.id ?? null;
+        } catch (err) {
+            this.logger.error(
+                `[MetaWhatsAppClient] Erro de rede ao abrir sessão de upload: ${String(err)}`,
+            );
+            return null;
+        }
+    }
+
+    /** Envia os bytes pra uma sessão de upload já aberta. Devolve o handle (h) ou null em falha. */
+    async uploadTemplateMedia(
+        uploadSessionId: string,
+        accessToken: string,
+        bytes: Buffer,
+        mimeType: string,
+    ): Promise<string | null> {
+        try {
+            const res = await fetch(`${GRAPH_BASE}/${uploadSessionId}`, {
+                method: 'POST',
+                headers: {
+                    Authorization: `OAuth ${accessToken}`,
+                    file_offset: '0',
+                    'Content-Type': mimeType,
+                },
+                body: bytes as unknown as BodyInit,
+            });
+            if (!res.ok) {
+                const body = await res.text().catch(() => '');
+                this.logger.error(
+                    `[MetaWhatsAppClient] Falha no upload de mídia: ${res.status} ${body}`,
+                );
+                return null;
+            }
+            const json = (await res.json()) as { h?: string };
+            return json.h ?? null;
+        } catch (err) {
+            this.logger.error(
+                `[MetaWhatsAppClient] Erro de rede no upload de mídia: ${String(err)}`,
+            );
+            return null;
         }
     }
 
