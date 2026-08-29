@@ -144,7 +144,8 @@ async function main() {
         }),
     );
 
-    // Utilizador plataforma (INTERNAL_ADMIN) – mesmo owner para testar GET /platform/tenants e acesso a qualquer tenant
+    // Utilizador plataforma (INTERNAL_ADMIN) – mesmo owner para testar GET /platform/tenants,
+    // acesso a qualquer tenant e o painel administrador (web-admin-console)
     await prisma.platformAccess.create({
         data: {
             userId: owner.id,
