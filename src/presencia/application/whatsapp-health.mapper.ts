@@ -1,3 +1,4 @@
+import { calcPercentDelta } from './percent-delta.util';
 import type {
     RawConversationAnalytics,
     RawHealthStatus,
@@ -160,6 +161,5 @@ export function mapQualityRatingTrend(
  * Null sem baseline ou quando o uso anterior era zero (divisão por zero).
  */
 export function mapMessagingUsageTrend(current: number, previous: number | null): number | null {
-    if (!previous) return null;
-    return Math.round(((current - previous) / previous) * 100);
+    return calcPercentDelta(current, previous);
 }

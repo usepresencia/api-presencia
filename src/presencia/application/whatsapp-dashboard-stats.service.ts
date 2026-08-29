@@ -10,6 +10,7 @@
  */
 import { Injectable } from '@nestjs/common';
 import { MetricsService } from './observability/metrics.service';
+import { calcPercentDelta } from './percent-delta.util';
 
 export interface WhatsAppDashboardStats {
     conversationsToday: number;
@@ -21,11 +22,6 @@ export interface WhatsAppDashboardStats {
 }
 
 const CACHE_TTL_MS = 60_000;
-
-function calcDeltaPct(current: number, previous: number): number | null {
-    if (!previous) return null;
-    return Math.round(((current - previous) / previous) * 100);
-}
 
 @Injectable()
 export class WhatsAppDashboardStatsService {
@@ -64,7 +60,7 @@ export class WhatsAppDashboardStatsService {
         const avgResponseTimeDeltaPct =
             todayResponse.avgResponseTimeSeconds !== null &&
             yesterdayResponse.avgResponseTimeSeconds !== null
-                ? calcDeltaPct(
+                ? calcPercentDelta(
                       todayResponse.avgResponseTimeSeconds,
                       yesterdayResponse.avgResponseTimeSeconds,
                   )
@@ -72,12 +68,12 @@ export class WhatsAppDashboardStatsService {
 
         const data: WhatsAppDashboardStats = {
             conversationsToday: todayMetrics.totalConversations,
-            conversationsDeltaPct: calcDeltaPct(
+            conversationsDeltaPct: calcPercentDelta(
                 todayMetrics.totalConversations,
                 yesterdayMetrics.totalConversations,
             ),
             appointmentsToday: todayMetrics.totalAppointments,
-            appointmentsDeltaPct: calcDeltaPct(
+            appointmentsDeltaPct: calcPercentDelta(
                 todayMetrics.totalAppointments,
                 yesterdayMetrics.totalAppointments,
             ),
