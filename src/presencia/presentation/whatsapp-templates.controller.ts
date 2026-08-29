@@ -178,14 +178,55 @@ export class WhatsAppTemplatesController {
             resolved.wabaId,
             resolved.token,
         );
-        return (templates ?? []).map(t => ({
-            id: t.name,
-            name: t.name,
-            language: t.language,
-            category: t.category,
-            status: t.status,
-            ...flattenTemplateComponents(t.components),
-        }));
+        return Promise.all(
+            (templates ?? []).map(async t => {
+                const statusChangedAt = await this.resolveStatusChangedAt(
+                    resolved.wabaId,
+                    t.name,
+                    t.language,
+                    t.status,
+                );
+                return {
+                    id: t.name,
+                    name: t.name,
+                    language: t.language,
+                    category: t.category,
+                    status: t.status,
+                    ...flattenTemplateComponents(t.components),
+                    updatedAt: statusChangedAt.toISOString(),
+                };
+            }),
+        );
+    }
+
+    /**
+     * Devolve quando o status de um template real mudou pela última vez que
+     * consultamos, gravando/atualizando o log na primeira vez que percebemos
+     * a mudança (a Meta não expõe esse timestamp diretamente).
+     */
+    private async resolveStatusChangedAt(
+        wabaId: string,
+        name: string,
+        language: string,
+        status: string,
+    ): Promise<Date> {
+        const existing = await this.prisma.whatsAppTemplateStatusLog.findUnique({
+            where: { wabaId_name_language: { wabaId, name, language } },
+        });
+        if (!existing) {
+            const created = await this.prisma.whatsAppTemplateStatusLog.create({
+                data: { wabaId, name, language, status },
+            });
+            return created.statusChangedAt;
+        }
+        if (existing.status !== status) {
+            const updated = await this.prisma.whatsAppTemplateStatusLog.update({
+                where: { id: existing.id },
+                data: { status, statusChangedAt: new Date() },
+            });
+            return updated.statusChangedAt;
+        }
+        return existing.statusChangedAt;
     }
 
     @Post('media')
@@ -315,6 +356,12 @@ export class WhatsAppTemplatesController {
         if (!result.ok) {
             throw new BadRequestException(result.errorUserMsg ?? result.errorMessage);
         }
+        const statusChangedAt = await this.resolveStatusChangedAt(
+            resolved.wabaId,
+            body.name,
+            body.language,
+            result.status,
+        );
         return {
             id: result.id,
             name: body.name,
@@ -327,6 +374,7 @@ export class WhatsAppTemplatesController {
             footerText: body.footerText ?? null,
             buttons: body.buttons ?? [],
             status: result.status,
+            updatedAt: statusChangedAt.toISOString(),
         };
     }
 

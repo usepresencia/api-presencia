@@ -1161,3 +1161,20 @@ model WhatsAppTemplate {
   @@unique([name, language, wabaId])
   @@index([wabaId])
 }
+
+/**
+ * Rastreia quando o status de um template real da Meta mudou pela última vez
+ * (a Meta não expõe esse timestamp). Atualizado sempre que listTemplates/
+ * createTemplate percebem um status diferente do que tinha na última consulta.
+ */
+model WhatsAppTemplateStatusLog {
+  id              String   @id @default(cuid())
+  wabaId          String
+  name            String
+  language        String
+  status          String
+  statusChangedAt DateTime @default(now())
+
+  @@unique([wabaId, name, language])
+  @@index([wabaId])
+}

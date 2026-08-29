@@ -46,6 +46,11 @@ describe('WhatsAppTemplatesController', () => {
             findUnique: ReturnType<typeof vi.fn>;
             delete: ReturnType<typeof vi.fn>;
         };
+        whatsAppTemplateStatusLog: {
+            findUnique: ReturnType<typeof vi.fn>;
+            create: ReturnType<typeof vi.fn>;
+            update: ReturnType<typeof vi.fn>;
+        };
     };
     let metaClient: {
         getMessageTemplates: ReturnType<typeof vi.fn>;
@@ -65,6 +70,11 @@ describe('WhatsAppTemplatesController', () => {
                 create: vi.fn(),
                 findUnique: vi.fn(),
                 delete: vi.fn().mockResolvedValue(undefined),
+            },
+            whatsAppTemplateStatusLog: {
+                findUnique: vi.fn().mockResolvedValue(null),
+                create: vi.fn().mockResolvedValue({ statusChangedAt: new Date('2026-01-01') }),
+                update: vi.fn().mockResolvedValue({ statusChangedAt: new Date('2026-01-01') }),
             },
         };
         metaClient = {
@@ -132,6 +142,7 @@ describe('WhatsAppTemplatesController', () => {
                     footerText: null,
                     buttons: [],
                     status: 'APPROVED',
+                    updatedAt: new Date('2026-01-01').toISOString(),
                 },
             ]);
         });
@@ -143,6 +154,79 @@ describe('WhatsAppTemplatesController', () => {
 
             expect(result).toEqual([]);
             expect(metaClient.getMessageTemplates).not.toHaveBeenCalled();
+        });
+
+        it('real: grava um novo log de status na primeira vez que vê o template', async () => {
+            metaClient.getMessageTemplates.mockResolvedValue([
+                {
+                    id: '1',
+                    name: 'hello',
+                    status: 'PENDING',
+                    category: 'UTILITY',
+                    language: 'pt_BR',
+                },
+            ]);
+
+            await controller.listTemplates({ tenantId: 't1', isSandbox: false });
+
+            expect(prisma.whatsAppTemplateStatusLog.create).toHaveBeenCalledWith({
+                data: {
+                    wabaId: 'waba_real_1',
+                    name: 'hello',
+                    language: 'pt_BR',
+                    status: 'PENDING',
+                },
+            });
+            expect(prisma.whatsAppTemplateStatusLog.update).not.toHaveBeenCalled();
+        });
+
+        it('real: atualiza o log quando o status mudou desde a última consulta', async () => {
+            prisma.whatsAppTemplateStatusLog.findUnique.mockResolvedValue({
+                id: 'log_1',
+                status: 'PENDING',
+                statusChangedAt: new Date('2026-01-01'),
+            });
+            metaClient.getMessageTemplates.mockResolvedValue([
+                {
+                    id: '1',
+                    name: 'hello',
+                    status: 'APPROVED',
+                    category: 'UTILITY',
+                    language: 'pt_BR',
+                },
+            ]);
+
+            await controller.listTemplates({ tenantId: 't1', isSandbox: false });
+
+            expect(prisma.whatsAppTemplateStatusLog.update).toHaveBeenCalledWith({
+                where: { id: 'log_1' },
+                data: { status: 'APPROVED', statusChangedAt: expect.any(Date) },
+            });
+            expect(prisma.whatsAppTemplateStatusLog.create).not.toHaveBeenCalled();
+        });
+
+        it('real: não atualiza o log quando o status é o mesmo da última consulta', async () => {
+            const unchangedAt = new Date('2026-01-01');
+            prisma.whatsAppTemplateStatusLog.findUnique.mockResolvedValue({
+                id: 'log_1',
+                status: 'APPROVED',
+                statusChangedAt: unchangedAt,
+            });
+            metaClient.getMessageTemplates.mockResolvedValue([
+                {
+                    id: '1',
+                    name: 'hello',
+                    status: 'APPROVED',
+                    category: 'UTILITY',
+                    language: 'pt_BR',
+                },
+            ]);
+
+            const result = await controller.listTemplates({ tenantId: 't1', isSandbox: false });
+
+            expect(prisma.whatsAppTemplateStatusLog.update).not.toHaveBeenCalled();
+            expect(prisma.whatsAppTemplateStatusLog.create).not.toHaveBeenCalled();
+            expect((result[0] as { updatedAt: string }).updatedAt).toBe(unchangedAt.toISOString());
         });
     });
 
