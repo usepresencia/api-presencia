@@ -7,11 +7,23 @@ import {
     Inject,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { MetaWhatsAppClient } from '../infrastructure/channels/whatsapp/meta-whatsapp.client';
 import { WhatsAppActivationService } from './whatsapp-activation.service';
+import {
+    mapMessagingTier,
+    mapMessagingUsageTrend,
+    mapQualityRating,
+    mapQualityRatingTrend,
+} from './whatsapp-health.mapper';
 import type { IWhatsAppConnectionRepository } from '../domain/whatsapp-connection.repository.interface';
 import type { WhatsAppConnectionEntity } from '../domain/whatsapp-connection.types';
-import type { WhatsAppBlocker } from '../domain/whatsapp-health.types';
+import type {
+    WhatsAppBlocker,
+    WhatsAppMessagingTier,
+    WhatsAppQualityRating,
+    WhatsAppQualityTrend,
+} from '../domain/whatsapp-health.types';
 import { WhatsAppConnectionStatus, WhatsAppConnectionType } from '@prisma/client';
 
 const META_GRAPH_VERSION = 'v25.0';
@@ -53,6 +65,17 @@ export interface WhatsAppConnectionListItem {
     canSendBusinessInitiated: boolean;
     blockers: WhatsAppBlocker[];
     lastHealthCheckAt: Date | null;
+    qualityRating: WhatsAppQualityRating;
+    /** business_verification_status cru da Meta (ex.: 'verified', 'not_verified'). Null se nunca consultado. */
+    businessVerificationStatus: string | null;
+    messagingTier: WhatsAppMessagingTier | null;
+    connectedAt: string;
+    /** Entitlement.plan do tenant. Null se o tenant não tem entitlement configurado. */
+    planCode: string | null;
+    /** AssistantProfile.isActive do perfil padrão do tenant. Null se não há perfil default. */
+    botActive: boolean | null;
+    qualityRatingTrend: WhatsAppQualityTrend;
+    messagingUsageTrendPct: number | null;
 }
 
 export interface UpdateConnectionDto {
@@ -66,6 +89,7 @@ export class WhatsAppConnectionsService {
 
     constructor(
         private readonly config: ConfigService,
+        private readonly prisma: PrismaService,
         @Inject('IWhatsAppConnectionRepository')
         private readonly connectionRepo: IWhatsAppConnectionRepository,
         private readonly metaClient: MetaWhatsAppClient,
@@ -196,21 +220,65 @@ export class WhatsAppConnectionsService {
     }
 
     async list(tenantId: string): Promise<WhatsAppConnectionListItem[]> {
-        const connections = await this.connectionRepo.findManyByTenantId(tenantId);
-        return connections.map(c => ({
-            id: c.id,
-            connectionType: c.connectionType,
-            detectedMode: c.detectedMode,
-            phoneNumberMasked: c.phoneNumberMasked,
-            displayName: c.displayName,
-            isDefault: c.isDefault,
-            status: c.status,
-            wabaId: c.whatsAppBusinessAccountId,
-            canReceive: c.canReceive,
-            canSendBusinessInitiated: c.canSendBusinessInitiated,
-            blockers: c.healthBlockers ?? [],
-            lastHealthCheckAt: c.lastHealthCheckAt,
-        }));
+        const [connections, entitlement, defaultProfile] = await Promise.all([
+            this.connectionRepo.findManyByTenantId(tenantId),
+            this.prisma.entitlement.findUnique({ where: { tenantId } }),
+            this.prisma.assistantProfile.findFirst({ where: { tenantId, isDefault: true } }),
+        ]);
+        const planCode = entitlement?.plan ?? null;
+        const botActive = defaultProfile?.isActive ?? null;
+
+        const startOfToday = new Date();
+        startOfToday.setHours(0, 0, 0, 0);
+        const snapshots = await this.prisma.whatsAppHealthSnapshot.findMany({
+            where: {
+                connectionId: { in: connections.map(c => c.id) },
+                capturedAt: { lt: startOfToday },
+            },
+            orderBy: { capturedAt: 'desc' },
+        });
+        // Ordenado desc: a primeira ocorrência por connectionId já é a mais recente anterior a hoje.
+        const latestSnapshotByConnection = new Map<string, (typeof snapshots)[number]>();
+        for (const snap of snapshots) {
+            if (!latestSnapshotByConnection.has(snap.connectionId)) {
+                latestSnapshotByConnection.set(snap.connectionId, snap);
+            }
+        }
+
+        return connections.map(c => {
+            const snapshot = latestSnapshotByConnection.get(c.id) ?? null;
+            return {
+                id: c.id,
+                connectionType: c.connectionType,
+                detectedMode: c.detectedMode,
+                phoneNumberMasked: c.phoneNumberMasked,
+                displayName: c.displayName,
+                isDefault: c.isDefault,
+                status: c.status,
+                wabaId: c.whatsAppBusinessAccountId,
+                canReceive: c.canReceive,
+                canSendBusinessInitiated: c.canSendBusinessInitiated,
+                blockers: c.healthBlockers ?? [],
+                lastHealthCheckAt: c.lastHealthCheckAt,
+                qualityRating: mapQualityRating(c.qualityRating),
+                businessVerificationStatus: c.businessVerificationStatus,
+                messagingTier: mapMessagingTier(
+                    c.messagingLimitTier,
+                    c.conversationsUsedToday ?? 0,
+                ),
+                connectedAt: c.createdAt.toISOString(),
+                planCode,
+                botActive,
+                qualityRatingTrend: mapQualityRatingTrend(
+                    c.qualityRating,
+                    snapshot?.qualityRating ?? null,
+                ),
+                messagingUsageTrendPct: mapMessagingUsageTrend(
+                    c.conversationsUsedToday ?? 0,
+                    snapshot?.conversationsUsedToday ?? null,
+                ),
+            };
+        });
     }
 
     async update(

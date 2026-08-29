@@ -46,6 +46,8 @@ describe('WhatsAppActivationService', () => {
         subscribeAppToWaba: ReturnType<typeof vi.fn>;
         getPhoneHealth: ReturnType<typeof vi.fn>;
         getPhoneMetadata: ReturnType<typeof vi.fn>;
+        getBusinessVerification: ReturnType<typeof vi.fn>;
+        getConversationAnalyticsToday: ReturnType<typeof vi.fn>;
         registerPhone: ReturnType<typeof vi.fn>;
         exchangeCodeForToken: ReturnType<typeof vi.fn>;
     };
@@ -63,6 +65,10 @@ describe('WhatsAppActivationService', () => {
             getPhoneMetadata: vi
                 .fn()
                 .mockResolvedValue({ display_phone_number: '+55 45 9153-2894' }),
+            getBusinessVerification: vi
+                .fn()
+                .mockResolvedValue({ business_verification_status: 'verified' }),
+            getConversationAnalyticsToday: vi.fn().mockResolvedValue(null),
             registerPhone: vi.fn(),
             exchangeCodeForToken: vi.fn(),
         };

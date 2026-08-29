@@ -563,7 +563,44 @@ async function main() {
         },
     });
 
-    // Conexões WhatsApp são adicionadas via POST /api/v1/whatsapp/connections (Embedded Signup na Meta), não pelo seed.
+    // Conexão WhatsApp mock: em produção isso vem do Embedded Signup real na Meta,
+    // mas sem ela a tela de Configurações > WhatsApp fica vazia em dev local.
+    const seededWhatsAppConnection = await prisma.whatsAppConnection.create({
+        data: {
+            tenantId: tenant.id,
+            phoneNumberId: 'seed-phone-number-id',
+            whatsAppBusinessAccountId: 'seed-waba-id',
+            connectionType: 'coex',
+            phoneNumberMasked: '+55 45 9999-0000',
+            displayName: 'Studio Joana - WhatsApp',
+            isDefault: true,
+            status: 'connected',
+            detectedMode: 'coexistence',
+            canReceive: true,
+            canSendBusinessInitiated: true,
+            lastHealthCheckAt: new Date(),
+            qualityRating: 'YELLOW',
+            businessVerificationStatus: 'verified',
+            messagingLimitTier: 'TIER_1K',
+            conversationsUsedToday: 47,
+            usageCheckedAt: new Date(),
+        },
+    });
+
+    // Snapshot de "ontem" pra exercitar a tendência (qualidade caiu de Alta pra
+    // Média, uso de mensagens subiu ~18%) sem precisar esperar o cron rodar.
+    const snapshotYesterday = new Date();
+    snapshotYesterday.setDate(snapshotYesterday.getDate() - 1);
+    snapshotYesterday.setHours(3, 0, 0, 0);
+    await prisma.whatsAppHealthSnapshot.create({
+        data: {
+            connectionId: seededWhatsAppConnection.id,
+            qualityRating: 'GREEN',
+            messagingLimitTier: 'TIER_1K',
+            conversationsUsedToday: 40,
+            capturedAt: snapshotYesterday,
+        },
+    });
 
     // -----------
     // Appointments (cliente <-> profissional) para testar listagem, próximo, cancelar e dashboard (stats, upcoming, recent)

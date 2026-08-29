@@ -6,6 +6,7 @@ import type { WhatsAppActivationService } from './whatsapp-activation.service';
 import type { MetaWhatsAppClient } from '../infrastructure/channels/whatsapp/meta-whatsapp.client';
 import type { IWhatsAppConnectionRepository } from '../domain/whatsapp-connection.repository.interface';
 import type { WhatsAppConnectionEntity } from '../domain/whatsapp-connection.types';
+import type { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 
 const baseConnection = {
     id: 'conn_1',
@@ -36,6 +37,11 @@ describe('WhatsAppConnectionsService', () => {
     let repo: Record<string, ReturnType<typeof vi.fn>>;
     let metaClient: { exchangeCodeForToken: ReturnType<typeof vi.fn> };
     let activation: { activate: ReturnType<typeof vi.fn>; refreshHealth: ReturnType<typeof vi.fn> };
+    let prisma: {
+        entitlement: { findUnique: ReturnType<typeof vi.fn> };
+        assistantProfile: { findFirst: ReturnType<typeof vi.fn> };
+        whatsAppHealthSnapshot: { findMany: ReturnType<typeof vi.fn> };
+    };
 
     beforeEach(() => {
         repo = {
@@ -52,6 +58,11 @@ describe('WhatsAppConnectionsService', () => {
             activate: vi.fn().mockResolvedValue({ ...baseConnection, status: 'connected' }),
             refreshHealth: vi.fn().mockResolvedValue({ ...baseConnection, status: 'connected' }),
         };
+        prisma = {
+            entitlement: { findUnique: vi.fn().mockResolvedValue({ plan: 'essential' }) },
+            assistantProfile: { findFirst: vi.fn().mockResolvedValue({ isActive: true }) },
+            whatsAppHealthSnapshot: { findMany: vi.fn().mockResolvedValue([]) },
+        };
         const config = {
             get: (key: string) =>
                 ({
@@ -62,6 +73,7 @@ describe('WhatsAppConnectionsService', () => {
         } as unknown as ConfigService;
         service = new WhatsAppConnectionsService(
             config,
+            prisma as unknown as PrismaService,
             repo as unknown as IWhatsAppConnectionRepository,
             metaClient as unknown as MetaWhatsAppClient,
             activation as unknown as WhatsAppActivationService,
@@ -173,6 +185,58 @@ describe('WhatsAppConnectionsService', () => {
         expect(item.detectedMode).toBe('cloud_api');
         expect(item.canReceive).toBe(true);
         expect(item.blockers).toHaveLength(1);
+    });
+
+    it('list inclui connectedAt, planCode e botActive quando entitlement/perfil existem', async () => {
+        repo.findManyByTenantId.mockResolvedValue([baseConnection]);
+        prisma.entitlement.findUnique.mockResolvedValue({ plan: 'pro' });
+        prisma.assistantProfile.findFirst.mockResolvedValue({ isActive: true });
+
+        const [item] = await service.list('tenant_1');
+
+        expect(item.connectedAt).toBe(baseConnection.createdAt.toISOString());
+        expect(item.planCode).toBe('pro');
+        expect(item.botActive).toBe(true);
+    });
+
+    it('list devolve planCode e botActive null quando não há entitlement/perfil', async () => {
+        repo.findManyByTenantId.mockResolvedValue([baseConnection]);
+        prisma.entitlement.findUnique.mockResolvedValue(null);
+        prisma.assistantProfile.findFirst.mockResolvedValue(null);
+
+        const [item] = await service.list('tenant_1');
+
+        expect(item.planCode).toBeNull();
+        expect(item.botActive).toBeNull();
+    });
+
+    it('list inclui tendência quando há snapshot de ontem', async () => {
+        repo.findManyByTenantId.mockResolvedValue([
+            { ...baseConnection, qualityRating: 'GREEN', conversationsUsedToday: 47 },
+        ]);
+        prisma.whatsAppHealthSnapshot.findMany.mockResolvedValue([
+            {
+                connectionId: 'conn_1',
+                qualityRating: 'YELLOW',
+                conversationsUsedToday: 40,
+                capturedAt: new Date(Date.now() - 24 * 60 * 60 * 1000),
+            },
+        ]);
+
+        const [item] = await service.list('tenant_1');
+
+        expect(item.qualityRatingTrend).toBe('up');
+        expect(item.messagingUsageTrendPct).toBe(18);
+    });
+
+    it('list devolve tendência null sem snapshot anterior', async () => {
+        repo.findManyByTenantId.mockResolvedValue([baseConnection]);
+        prisma.whatsAppHealthSnapshot.findMany.mockResolvedValue([]);
+
+        const [item] = await service.list('tenant_1');
+
+        expect(item.qualityRatingTrend).toBeNull();
+        expect(item.messagingUsageTrendPct).toBeNull();
     });
 
     describe('refresh', () => {

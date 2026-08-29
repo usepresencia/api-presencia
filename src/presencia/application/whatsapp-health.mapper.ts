@@ -1,7 +1,12 @@
+import { calcPercentDelta } from './percent-delta.util';
 import type {
+    RawConversationAnalytics,
     RawHealthStatus,
     WhatsAppBlocker,
     WhatsAppHealth,
+    WhatsAppMessagingTier,
+    WhatsAppQualityRating,
+    WhatsAppQualityTrend,
 } from '../domain/whatsapp-health.types';
 
 /** Número não vinculado à Cloud API: precisa de POST /{phone_number_id}/register. */
@@ -79,4 +84,82 @@ export function mapWhatsAppHealth(raw: RawHealthStatus | null): WhatsAppHealth {
     }
 
     return { canReceive, canSendBusinessInitiated, mode, needsRegister, blockers };
+}
+
+/** GREEN/YELLOW/RED da Meta → nossa escala. Qualquer outra coisa (ou ausente) = 'unknown'. */
+export function mapQualityRating(raw: string | null | undefined): WhatsAppQualityRating {
+    switch (raw?.toUpperCase()) {
+        case 'GREEN':
+            return 'high';
+        case 'YELLOW':
+            return 'medium';
+        case 'RED':
+            return 'low';
+        default:
+            return 'unknown';
+    }
+}
+
+/**
+ * Tiers documentados da Meta (whatsapp_business_manager_messaging_limit), em
+ * ordem crescente. TIER_UNLIMITED não tem "próximo" nem limite numérico —
+ * current fica null nesse caso (ver mapMessagingTier).
+ */
+const TIER_LIMITS: { key: string; limit: number }[] = [
+    { key: 'TIER_50', limit: 50 },
+    { key: 'TIER_250', limit: 250 },
+    { key: 'TIER_1K', limit: 1_000 },
+    { key: 'TIER_10K', limit: 10_000 },
+    { key: 'TIER_100K', limit: 100_000 },
+];
+
+/** Traduz o tier raw da Meta + contagem do dia em algo consumível pela UI. */
+export function mapMessagingTier(
+    tierRaw: string | null | undefined,
+    usedToday: number,
+): WhatsAppMessagingTier | null {
+    if (!tierRaw) return null;
+    if (tierRaw === 'TIER_UNLIMITED') return { current: null, next: null, usedToday };
+
+    const index = TIER_LIMITS.findIndex(t => t.key === tierRaw);
+    if (index === -1) return { current: null, next: null, usedToday };
+
+    const current = TIER_LIMITS[index].limit;
+    const next = TIER_LIMITS[index + 1]?.limit ?? null;
+    return { current, next, usedToday };
+}
+
+/** Soma conversation_analytics.data_points[].conversation do dia (0 se ausente/falha). */
+export function sumConversationsToday(raw: RawConversationAnalytics | null): number {
+    const points = raw?.conversation_analytics?.data?.[0]?.data_points ?? [];
+    return points.reduce((total, point) => total + (point.conversation ?? 0), 0);
+}
+
+/** Ranking de severidade pra comparar duas leituras de quality_rating. Maior é melhor. */
+const QUALITY_RANK: Record<string, number> = { GREEN: 3, YELLOW: 2, RED: 1 };
+
+/**
+ * Compara o quality_rating atual com o de um snapshot anterior.
+ * Null quando não há baseline ou quando algum dos dois não é um rating reconhecido
+ * (não dá pra comparar direção sem saber os dois pontos).
+ */
+export function mapQualityRatingTrend(
+    current: string | null,
+    previous: string | null,
+): WhatsAppQualityTrend {
+    if (!previous) return null;
+    const currentRank = QUALITY_RANK[current?.toUpperCase() ?? ''];
+    const previousRank = QUALITY_RANK[previous.toUpperCase()];
+    if (currentRank === undefined || previousRank === undefined) return null;
+    if (currentRank > previousRank) return 'up';
+    if (currentRank < previousRank) return 'down';
+    return 'stable';
+}
+
+/**
+ * Variação percentual do uso de mensagens do dia vs. o snapshot anterior.
+ * Null sem baseline ou quando o uso anterior era zero (divisão por zero).
+ */
+export function mapMessagingUsageTrend(current: number, previous: number | null): number | null {
+    return calcPercentDelta(current, previous);
 }

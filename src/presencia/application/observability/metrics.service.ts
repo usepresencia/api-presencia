@@ -25,6 +25,9 @@ export interface MetricsPeriod {
     to: Date;
 }
 
+/** Acima disso, o "par" provavelmente não é resposta à mesma interação (nova conversa). */
+const MAX_RESPONSE_GAP_SECONDS = 24 * 60 * 60;
+
 @Injectable()
 export class MetricsService {
     constructor(
@@ -70,6 +73,40 @@ export class MetricsService {
             llmGuardBlockedRequests: llmSnapshot.guardBlockedRequests.total,
             llmGuardBlockedResponses: llmSnapshot.guardBlockedResponses.total,
         };
+    }
+
+    /**
+     * Tempo médio de resposta da Presencia: para cada mensagem do cliente
+     * imediatamente seguida por uma mensagem da Presencia na mesma conversa,
+     * mede o intervalo. Null sem pares válidos no período.
+     */
+    async getResponseTimeStats(
+        tenantId: string,
+        period: MetricsPeriod,
+    ): Promise<{ avgResponseTimeSeconds: number | null }> {
+        const messages = await this.prisma.message.findMany({
+            where: {
+                conversation: { tenantId },
+                createdAt: { gte: period.from, lte: period.to },
+            },
+            select: { conversationId: true, sender: true, createdAt: true },
+            orderBy: [{ conversationId: 'asc' }, { createdAt: 'asc' }],
+        });
+
+        const deltas: number[] = [];
+        for (let i = 1; i < messages.length; i++) {
+            const prev = messages[i - 1];
+            const curr = messages[i];
+            if (prev.conversationId !== curr.conversationId) continue;
+            if (prev.sender !== 'client' || curr.sender !== 'presencia') continue;
+            const deltaSeconds = (curr.createdAt.getTime() - prev.createdAt.getTime()) / 1000;
+            if (deltaSeconds < 0 || deltaSeconds > MAX_RESPONSE_GAP_SECONDS) continue;
+            deltas.push(deltaSeconds);
+        }
+
+        if (deltas.length === 0) return { avgResponseTimeSeconds: null };
+        const avg = deltas.reduce((sum, d) => sum + d, 0) / deltas.length;
+        return { avgResponseTimeSeconds: Math.round(avg) };
     }
 
     private async getAppointmentStats(tenantId: string, period: MetricsPeriod) {

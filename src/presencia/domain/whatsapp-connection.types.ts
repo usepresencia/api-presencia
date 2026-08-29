@@ -29,6 +29,16 @@ export interface WhatsAppConnectionEntity {
     canReceive: boolean;
     canSendBusinessInitiated: boolean;
     lastHealthCheckAt: Date | null;
+    /** Raw da Meta: GREEN/YELLOW/RED/UNKNOWN. Null se nunca consultado. */
+    qualityRating: string | null;
+    /** Raw da Meta (WABA): "verified", "pending", etc. Null se nunca consultado. */
+    businessVerificationStatus: string | null;
+    /** Raw da Meta (número): "TIER_1K", "TIER_10K" etc. Null se nunca consultado. */
+    messagingLimitTier: string | null;
+    /** Soma de conversation_analytics do dia corrente (WABA). Null se nunca consultado. */
+    conversationsUsedToday: number | null;
+    /** Quando conversationsUsedToday foi calculado — fica velho até o próximo refresh. */
+    usageCheckedAt: Date | null;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -68,4 +78,9 @@ export interface UpdateWhatsAppConnectionHealthData {
     canSendBusinessInitiated?: boolean;
     lastHealthCheckAt?: Date | null;
     phoneNumberMasked?: string | null;
+    qualityRating?: string | null;
+    businessVerificationStatus?: string | null;
+    messagingLimitTier?: string | null;
+    conversationsUsedToday?: number | null;
+    usageCheckedAt?: Date | null;
 }

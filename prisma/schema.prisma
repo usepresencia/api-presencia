@@ -541,40 +541,66 @@ enum WhatsAppProvider {
 }
 
 model WhatsAppConnection {
-  id                        String                   @id @default(cuid())
-  tenantId                  String
-  phoneNumberId             String
-  whatsAppBusinessAccountId String
-  accessToken               String?
+  id                         String                   @id @default(cuid())
+  tenantId                   String
+  phoneNumberId              String
+  whatsAppBusinessAccountId  String
+  accessToken                String?
   /// Data de expiração do token de acesso BYOA (alinhado com GoogleCalendarConnection).
   /// Nulo para conexões platform_exclusive (token gerenciado internamente).
-  accessTokenExpiresAt      DateTime?
-  facebookUserId            String?
-  connectionType            WhatsAppConnectionType   @default(coex)
-  phoneNumberMasked         String?
-  displayName               String?
-  isDefault                 Boolean                  @default(false)
-  status                    WhatsAppConnectionStatus @default(pending_verification)
+  accessTokenExpiresAt       DateTime?
+  facebookUserId             String?
+  connectionType             WhatsAppConnectionType   @default(coex)
+  phoneNumberMasked          String?
+  displayName                String?
+  isDefault                  Boolean                  @default(false)
+  status                     WhatsAppConnectionStatus @default(pending_verification)
   /// Discriminador do transporte (Cloud API oficial hoje; Evolution API futuramente).
-  provider                  WhatsAppProvider         @default(meta_cloud)
+  provider                   WhatsAppProvider         @default(meta_cloud)
   /// Modo detectado pelo health_status da Meta. O connection_type da UI é apenas dica.
-  detectedMode              WhatsAppConnectionMode   @default(unknown)
+  detectedMode               WhatsAppConnectionMode   @default(unknown)
   /// PIN de duas etapas gerado no register, cifrado com AES-256-GCM (iv:authTag:ciphertext).
-  twoStepPin                String?
+  twoStepPin                 String?
   /// Array de WhatsAppBlocker retornado pelo health_status (o que ainda falta resolver na Meta).
-  healthBlockers            Json?
-  canReceive                Boolean                  @default(false)
-  canSendBusinessInitiated  Boolean                  @default(false)
-  lastHealthCheckAt         DateTime?
-  createdAt                 DateTime                 @default(now())
-  updatedAt                 DateTime                 @updatedAt
-  tenant                    Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  healthBlockers             Json?
+  canReceive                 Boolean                  @default(false)
+  canSendBusinessInitiated   Boolean                  @default(false)
+  lastHealthCheckAt          DateTime?
+  /// Raw quality_rating da Meta (GREEN/YELLOW/RED/UNKNOWN), GET /{phone_number_id}?fields=quality_rating.
+  qualityRating              String?
+  /// Raw business_verification_status da Meta (WABA), GET /{waba_id}?fields=business_verification_status.
+  businessVerificationStatus String?
+  /// Raw whatsapp_business_manager_messaging_limit da Meta (ex.: TIER_1K), no número.
+  messagingLimitTier         String?
+  /// Soma de conversation_analytics.data_points[].conversation do dia corrente (WABA).
+  conversationsUsedToday     Int?
+  /// Quando conversationsUsedToday foi calculado — como lastHealthCheckAt, fica velho até o próximo refresh.
+  usageCheckedAt             DateTime?
+  createdAt                  DateTime                 @default(now())
+  updatedAt                  DateTime                 @updatedAt
+  tenant                     Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  snapshots                  WhatsAppHealthSnapshot[]
 
   @@unique([tenantId, phoneNumberId])
   @@index([tenantId])
   @@index([tenantId, isDefault])
   @@index([phoneNumberId])
   @@index([facebookUserId])
+}
+
+model WhatsAppHealthSnapshot {
+  id                     String             @id @default(cuid())
+  connectionId           String
+  /// Raw quality_rating no momento do snapshot (GREEN/YELLOW/RED), espelha WhatsAppConnection.qualityRating.
+  qualityRating          String?
+  /// Raw messaging tier no momento do snapshot, espelha WhatsAppConnection.messagingLimitTier.
+  messagingLimitTier     String?
+  /// conversationsUsedToday no momento do snapshot (dia anterior já fechado, já que o cron roda às 3h AM).
+  conversationsUsedToday Int?
+  capturedAt             DateTime           @default(now())
+  connection             WhatsAppConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@index([connectionId, capturedAt])
 }
 
 enum FacebookDeletionStatus {
@@ -779,12 +805,12 @@ model TenantContentPolicy {
 
   /// Array de tópicos proibidos (ex: ["política", "religião"])
   /// @default []
-  forbiddenTopics          String[] @default([])
+  forbiddenTopics         String[] @default([])
   /// Sprint 2 #2.2b — Guard categories que este tenant desabilita explicitamente.
   /// Valores válidos: HEALTH, LEGAL, INTERNAL, CROSS_TENANT, SECURITY.
   /// Por padrão todas as categorias ficam ativas (opt-out).
   /// @default []
-  disabledGuardCategories  String[] @default([])
+  disabledGuardCategories String[] @default([])
 
   createdAt DateTime              @default(now())
   updatedAt DateTime              @updatedAt
@@ -1117,16 +1143,38 @@ enum NotificationDeliveryStatus {
 }
 
 model WhatsAppTemplate {
-  id        String   @id @default(cuid())
-  name      String
-  language  String
-  wabaId    String
-  category  String?
-  bodyText  String?
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                String   @id @default(cuid())
+  name              String
+  language          String
+  wabaId            String
+  category          String?
+  bodyText          String?
+  headerFormat      String?
+  headerText        String?
+  headerMediaHandle String?
+  footerText        String?
+  buttons           Json?
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   @@unique([name, language, wabaId])
+  @@index([wabaId])
+}
+
+/**
+ * Rastreia quando o status de um template real da Meta mudou pela última vez
+ * (a Meta não expõe esse timestamp). Atualizado sempre que listTemplates/
+ * createTemplate percebem um status diferente do que tinha na última consulta.
+ */
+model WhatsAppTemplateStatusLog {
+  id              String   @id @default(cuid())
+  wabaId          String
+  name            String
+  language        String
+  status          String
+  statusChangedAt DateTime @default(now())
+
+  @@unique([wabaId, name, language])
   @@index([wabaId])
 }
