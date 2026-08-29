@@ -154,21 +154,7 @@ export class WhatsAppTemplatesController {
                 where: { isActive: true },
                 orderBy: { createdAt: 'desc' },
             });
-            return rows.map(r => ({
-                id: r.id,
-                name: r.name,
-                language: r.language,
-                wabaId: r.wabaId,
-                category: r.category,
-                bodyText: r.bodyText,
-                headerFormat: r.headerFormat,
-                headerText: r.headerText,
-                headerMediaHandle: r.headerMediaHandle,
-                footerText: r.footerText,
-                buttons: (r.buttons as unknown as { type: string; text: string }[] | null) ?? [],
-                createdAt: r.createdAt.toISOString(),
-                updatedAt: r.updatedAt.toISOString(),
-            }));
+            return rows.map(r => this.toSandboxTemplateResponse(r));
         }
 
         const resolved = await this.resolveWabaAndToken(ctx.tenantId);
@@ -197,36 +183,6 @@ export class WhatsAppTemplatesController {
                 };
             }),
         );
-    }
-
-    /**
-     * Devolve quando o status de um template real mudou pela última vez que
-     * consultamos, gravando/atualizando o log na primeira vez que percebemos
-     * a mudança (a Meta não expõe esse timestamp diretamente).
-     */
-    private async resolveStatusChangedAt(
-        wabaId: string,
-        name: string,
-        language: string,
-        status: string,
-    ): Promise<Date> {
-        const existing = await this.prisma.whatsAppTemplateStatusLog.findUnique({
-            where: { wabaId_name_language: { wabaId, name, language } },
-        });
-        if (!existing) {
-            const created = await this.prisma.whatsAppTemplateStatusLog.create({
-                data: { wabaId, name, language, status },
-            });
-            return created.statusChangedAt;
-        }
-        if (existing.status !== status) {
-            const updated = await this.prisma.whatsAppTemplateStatusLog.update({
-                where: { id: existing.id },
-                data: { status, statusChangedAt: new Date() },
-            });
-            return updated.statusChangedAt;
-        }
-        return existing.statusChangedAt;
     }
 
     @Post('media')
@@ -309,29 +265,11 @@ export class WhatsAppTemplatesController {
                     language: body.language,
                     wabaId: body.waba_id,
                     category: body.category ?? null,
-                    bodyText: body.bodyText ?? null,
-                    headerFormat: body.header?.format ?? null,
-                    headerText: body.header?.format === 'TEXT' ? (body.header.text ?? null) : null,
-                    headerMediaHandle: body.header?.mediaHandle ?? null,
-                    footerText: body.footerText ?? null,
+                    ...this.buildFlatFromInput(body),
                     buttons: (body.buttons ?? []).map(b => ({ ...b })),
                 },
             });
-            return {
-                id: row.id,
-                name: row.name,
-                language: row.language,
-                wabaId: row.wabaId,
-                category: row.category,
-                bodyText: row.bodyText,
-                headerFormat: row.headerFormat,
-                headerText: row.headerText,
-                headerMediaHandle: row.headerMediaHandle,
-                footerText: row.footerText,
-                buttons: (row.buttons as unknown as { type: string; text: string }[] | null) ?? [],
-                createdAt: row.createdAt.toISOString(),
-                updatedAt: row.updatedAt.toISOString(),
-            };
+            return this.toSandboxTemplateResponse(row);
         }
 
         const resolved = await this.resolveWabaAndToken(ctx.tenantId);
@@ -367,12 +305,7 @@ export class WhatsAppTemplatesController {
             name: body.name,
             language: body.language,
             category: result.category,
-            bodyText: body.bodyText ?? null,
-            headerFormat: body.header?.format ?? null,
-            headerText: body.header?.format === 'TEXT' ? (body.header.text ?? null) : null,
-            headerMediaHandle: body.header?.mediaHandle ?? null,
-            footerText: body.footerText ?? null,
-            buttons: body.buttons ?? [],
+            ...this.buildFlatFromInput(body),
             status: result.status,
             updatedAt: statusChangedAt.toISOString(),
         };
@@ -412,5 +345,85 @@ export class WhatsAppTemplatesController {
         const token = connection.accessToken || this.config.get<string>('META_SYSTEM_USER_TOKEN');
         if (!token) return null;
         return { wabaId: connection.whatsAppBusinessAccountId, token };
+    }
+
+    /**
+     * Devolve quando o status de um template real mudou pela última vez que
+     * consultamos, gravando/atualizando o log na primeira vez que percebemos
+     * a mudança (a Meta não expõe esse timestamp diretamente).
+     */
+    private async resolveStatusChangedAt(
+        wabaId: string,
+        name: string,
+        language: string,
+        status: string,
+    ): Promise<Date> {
+        const existing = await this.prisma.whatsAppTemplateStatusLog.findUnique({
+            where: { wabaId_name_language: { wabaId, name, language } },
+        });
+        if (!existing) {
+            const created = await this.prisma.whatsAppTemplateStatusLog.create({
+                data: { wabaId, name, language, status },
+            });
+            return created.statusChangedAt;
+        }
+        if (existing.status !== status) {
+            const updated = await this.prisma.whatsAppTemplateStatusLog.update({
+                where: { id: existing.id },
+                data: { status, statusChangedAt: new Date() },
+            });
+            return updated.statusChangedAt;
+        }
+        return existing.statusChangedAt;
+    }
+
+    /** Campos de header/footer/botões a partir do body da request — mesmo shape usado pra gravar (sandbox) e pra ecoar na resposta (sandbox e real). */
+    private buildFlatFromInput(body: {
+        bodyText?: string;
+        header?: TemplateHeaderDto;
+        footerText?: string;
+        buttons?: TemplateButtonDto[];
+    }) {
+        return {
+            bodyText: body.bodyText ?? null,
+            headerFormat: body.header?.format ?? null,
+            headerText: body.header?.format === 'TEXT' ? (body.header.text ?? null) : null,
+            headerMediaHandle: body.header?.mediaHandle ?? null,
+            footerText: body.footerText ?? null,
+            buttons: body.buttons ?? [],
+        };
+    }
+
+    /** Monta a resposta de um template sandbox a partir da linha do Prisma. */
+    private toSandboxTemplateResponse(row: {
+        id: string;
+        name: string;
+        language: string;
+        wabaId: string;
+        category: string | null;
+        bodyText: string | null;
+        headerFormat: string | null;
+        headerText: string | null;
+        headerMediaHandle: string | null;
+        footerText: string | null;
+        buttons: unknown;
+        createdAt: Date;
+        updatedAt: Date;
+    }) {
+        return {
+            id: row.id,
+            name: row.name,
+            language: row.language,
+            wabaId: row.wabaId,
+            category: row.category,
+            bodyText: row.bodyText,
+            headerFormat: row.headerFormat,
+            headerText: row.headerText,
+            headerMediaHandle: row.headerMediaHandle,
+            footerText: row.footerText,
+            buttons: (row.buttons as unknown as { type: string; text: string }[] | null) ?? [],
+            createdAt: row.createdAt.toISOString(),
+            updatedAt: row.updatedAt.toISOString(),
+        };
     }
 }
