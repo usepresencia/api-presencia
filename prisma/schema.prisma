@@ -1143,15 +1143,20 @@ enum NotificationDeliveryStatus {
 }
 
 model WhatsAppTemplate {
-  id        String   @id @default(cuid())
-  name      String
-  language  String
-  wabaId    String
-  category  String?
-  bodyText  String?
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                String   @id @default(cuid())
+  name              String
+  language          String
+  wabaId            String
+  category          String?
+  bodyText          String?
+  headerFormat      String?
+  headerText        String?
+  headerMediaHandle String?
+  footerText        String?
+  buttons           Json?
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   @@unique([name, language, wabaId])
   @@index([wabaId])
