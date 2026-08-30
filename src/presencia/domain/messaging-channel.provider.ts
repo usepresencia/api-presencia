@@ -2,6 +2,7 @@ import type { MessageChannel } from './conversation.types';
 
 export interface NormalizedIncomingMessage {
     tenantId: string;
+    connectionId: string;
     clientIdentifier: string;
     contentText: string;
     contentImageUrl?: string;
