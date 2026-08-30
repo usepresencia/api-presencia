@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { MetaWhatsAppTransport } from '../infrastructure/channels/whatsapp/meta-whatsapp.transport';
+import { EvolutionWhatsAppTransport } from '../infrastructure/channels/whatsapp/evolution-whatsapp.transport';
 import type { IWhatsAppTransport } from '../domain/whatsapp-transport.interface';
 import type { WhatsAppConnectionEntity } from '../domain/whatsapp-connection.types';
 
@@ -10,9 +11,12 @@ import type { WhatsAppConnectionEntity } from '../domain/whatsapp-connection.typ
  */
 @Injectable()
 export class WhatsAppTransportFactory {
-    constructor(private readonly metaTransport: MetaWhatsAppTransport) {}
+    constructor(
+        private readonly metaTransport: MetaWhatsAppTransport,
+        private readonly evolutionTransport: EvolutionWhatsAppTransport,
+    ) {}
 
-    getTransport(_connection: WhatsAppConnectionEntity): IWhatsAppTransport {
-        return this.metaTransport;
+    getTransport(connection: WhatsAppConnectionEntity): IWhatsAppTransport {
+        return connection.provider === 'evolution' ? this.evolutionTransport : this.metaTransport;
     }
 }

@@ -3,20 +3,28 @@ import { ConfigService } from '@nestjs/config';
 import { UnauthorizedException } from '@nestjs/common';
 import { WhatsappEvolutionWebhookController } from './whatsapp-evolution-webhook.controller';
 import { WhatsAppEvolutionActivationService } from '../application/whatsapp-evolution-activation.service';
+import type { EvolutionWhatsAppTransport } from '../infrastructure/channels/whatsapp/evolution-whatsapp.transport';
+import type { WhatsAppInboundMessageService } from '../application/whatsapp-inbound-message.service';
 
 describe('WhatsappEvolutionWebhookController', () => {
     let controller: WhatsappEvolutionWebhookController;
     let evolutionActivation: { handleWebhookEvent: ReturnType<typeof vi.fn> };
+    let evolutionTransport: { parseIncoming: ReturnType<typeof vi.fn> };
+    let inboundMessageService: { ingest: ReturnType<typeof vi.fn> };
     let config: ConfigService;
 
     beforeEach(() => {
         evolutionActivation = { handleWebhookEvent: vi.fn().mockResolvedValue(undefined) };
+        evolutionTransport = { parseIncoming: vi.fn() };
+        inboundMessageService = { ingest: vi.fn().mockResolvedValue(undefined) };
         config = {
             get: (key: string) => ({ EVOLUTION_WEBHOOK_SECRET: 'secret-token' })[key],
         } as unknown as ConfigService;
         controller = new WhatsappEvolutionWebhookController(
             evolutionActivation as unknown as WhatsAppEvolutionActivationService,
             config,
+            evolutionTransport as unknown as EvolutionWhatsAppTransport,
+            inboundMessageService as unknown as WhatsAppInboundMessageService,
         );
     });
 
@@ -52,5 +60,21 @@ describe('WhatsappEvolutionWebhookController', () => {
             ),
         ).resolves.toBeUndefined();
         expect(evolutionActivation.handleWebhookEvent).not.toHaveBeenCalled();
+    });
+
+    it('repassa evento de mensagem pro inboundMessageService quando parseIncoming normaliza', async () => {
+        const normalized = { tenantId: 't1', connectionId: 'conn_1' };
+        evolutionTransport.parseIncoming.mockResolvedValueOnce(normalized);
+        const payload = { event: 'messages.upsert', instance: 'omni-x', data: {} };
+        await controller.handleWebhook(payload, 'secret-token');
+        expect(inboundMessageService.ingest).toHaveBeenCalledWith(normalized);
+        expect(evolutionActivation.handleWebhookEvent).not.toHaveBeenCalled();
+    });
+
+    it('não chama ingest quando parseIncoming devolve null', async () => {
+        evolutionTransport.parseIncoming.mockResolvedValueOnce(null);
+        const payload = { event: 'messages.upsert', instance: 'omni-x', data: {} };
+        await controller.handleWebhook(payload, 'secret-token');
+        expect(inboundMessageService.ingest).not.toHaveBeenCalled();
     });
 });

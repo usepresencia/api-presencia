@@ -119,6 +119,7 @@ describe('WhatsAppEvolutionActivationService', () => {
             expect(evolutionClient.setWebhook).toHaveBeenCalledWith(
                 'omni-conn_1',
                 'https://api.example.com/webhook/whatsapp/evolution?token=secret-token',
+                ['CONNECTION_UPDATE', 'MESSAGES_UPSERT'],
             );
         });
 
