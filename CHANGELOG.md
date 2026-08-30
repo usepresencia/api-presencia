@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.31](https://github.com/useagendaflow/api-presencia/compare/v0.0.30...v0.0.31) (2026-08-30)
+
+### Features
+
+- adiciona EvolutionWhatsAppTransport ([a959952](https://github.com/useagendaflow/api-presencia/commit/a959952d33986cad977274496bbd580889c1aa82))
+- adiciona resolução de EvolutionWhatsAppTransport no WhatsAppTransportFactory ([ab83c8c](https://github.com/useagendaflow/api-presencia/commit/ab83c8ccfeac6d4b87d877f1f6743b91c0b80c29))
+- adiciona sendText e sendPresence ao EvolutionWhatsAppClient ([64aa5ef](https://github.com/useagendaflow/api-presencia/commit/64aa5ef7f5daf45e57317b41848c9b40519bf408))
+- roteia envio pela conexão que recebeu a mensagem (Conversation.connectionId) ([a25d8ae](https://github.com/useagendaflow/api-presencia/commit/a25d8ae6f8fb3c6050423f95a4f2c397bae92eab))
+- webhook da Evolution processa mensagens (MESSAGES_UPSERT) pelo pipeline de chat ([fda4cc2](https://github.com/useagendaflow/api-presencia/commit/fda4cc2899ee907b39a550bceb8cded9c39f3d65))
+
 ### [0.0.30](https://github.com/useagendaflow/api-presencia/compare/v0.0.29...v0.0.30) (2026-08-30)
 
 ### Features
