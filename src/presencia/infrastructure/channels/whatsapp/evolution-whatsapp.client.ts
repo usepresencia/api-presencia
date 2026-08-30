@@ -146,4 +146,54 @@ export class EvolutionWhatsAppClient {
             return false;
         }
     }
+
+    /** Envia texto simples. Devolve o id da mensagem (key.id) em caso de sucesso, null em falha. */
+    async sendText(
+        instanceName: string,
+        number: string,
+        text: string,
+    ): Promise<{ messageId: string | null } | null> {
+        try {
+            const res = await fetch(`${this.baseUrl()}/message/sendText/${instanceName}`, {
+                method: 'POST',
+                headers: this.headers(),
+                body: JSON.stringify({ number, text }),
+            });
+            if (!res.ok) {
+                this.logger.error(
+                    `[EvolutionWhatsAppClient] Falha ao enviar texto via ${instanceName}: ${res.status}`,
+                );
+                return null;
+            }
+            const json = (await res.json()) as { key?: { id?: string } };
+            return { messageId: json.key?.id ?? null };
+        } catch (err) {
+            this.logger.error(
+                `[EvolutionWhatsAppClient] Erro de rede ao enviar texto via ${instanceName}: ${String(err)}`,
+            );
+            return null;
+        }
+    }
+
+    /** Envia indicador de presença (digitando/pausado). */
+    async sendPresence(
+        instanceName: string,
+        number: string,
+        presence: 'composing' | 'paused',
+        delayMs: number,
+    ): Promise<boolean> {
+        try {
+            const res = await fetch(`${this.baseUrl()}/chat/sendPresence/${instanceName}`, {
+                method: 'POST',
+                headers: this.headers(),
+                body: JSON.stringify({ number, presence, delay: delayMs }),
+            });
+            return res.ok;
+        } catch (err) {
+            this.logger.error(
+                `[EvolutionWhatsAppClient] Erro de rede ao enviar presença via ${instanceName}: ${String(err)}`,
+            );
+            return false;
+        }
+    }
 }

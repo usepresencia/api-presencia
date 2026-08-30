@@ -173,4 +173,56 @@ describe('EvolutionWhatsAppClient', () => {
             expect(ok).toBe(false);
         });
     });
+
+    describe('sendText', () => {
+        it('devolve o messageId em caso de sucesso', async () => {
+            fetchMock.mockResolvedValueOnce(
+                jsonResponse(201, { key: { id: 'MSG123' }, message: { conversation: 'oi' } }),
+            );
+            const result = await client.sendText('omni-x', '5511999999999', 'oi');
+            expect(result).toEqual({ messageId: 'MSG123' });
+            const [url, init] = fetchMock.mock.calls[0];
+            expect(String(url)).toBe('http://evolution-api:8080/message/sendText/omni-x');
+            expect(JSON.parse(init.body)).toEqual({ number: '5511999999999', text: 'oi' });
+        });
+
+        it('devolve null em erro HTTP', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(400, {}));
+            const result = await client.sendText('omni-x', '5511999999999', 'oi');
+            expect(result).toBeNull();
+        });
+
+        it('devolve null em erro de rede', async () => {
+            fetchMock.mockRejectedValueOnce(new Error('network down'));
+            const result = await client.sendText('omni-x', '5511999999999', 'oi');
+            expect(result).toBeNull();
+        });
+    });
+
+    describe('sendPresence', () => {
+        it('devolve true em caso de sucesso', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(201, {}));
+            const ok = await client.sendPresence('omni-x', '5511999999999', 'composing', 3000);
+            expect(ok).toBe(true);
+            const [url, init] = fetchMock.mock.calls[0];
+            expect(String(url)).toBe('http://evolution-api:8080/chat/sendPresence/omni-x');
+            expect(JSON.parse(init.body)).toEqual({
+                number: '5511999999999',
+                presence: 'composing',
+                delay: 3000,
+            });
+        });
+
+        it('devolve false em erro HTTP', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(400, {}));
+            const ok = await client.sendPresence('omni-x', '5511999999999', 'composing', 3000);
+            expect(ok).toBe(false);
+        });
+
+        it('devolve false em erro de rede', async () => {
+            fetchMock.mockRejectedValueOnce(new Error('network down'));
+            const ok = await client.sendPresence('omni-x', '5511999999999', 'composing', 3000);
+            expect(ok).toBe(false);
+        });
+    });
 });
