@@ -71,6 +71,9 @@ import { AssistantProfileService } from './application/assistant/assistant-profi
 import { WhatsAppConnectionsService } from './application/whatsapp-connections.service';
 import { WhatsAppDashboardStatsService } from './application/whatsapp-dashboard-stats.service';
 import { MetaWhatsAppClient } from './infrastructure/channels/whatsapp/meta-whatsapp.client';
+import { MetaWhatsAppTransport } from './infrastructure/channels/whatsapp/meta-whatsapp.transport';
+import { WhatsAppTransportFactory } from './application/whatsapp-transport.factory';
+import { WhatsAppInboundMessageService } from './application/whatsapp-inbound-message.service';
 import { EvolutionWhatsAppClient } from './infrastructure/channels/whatsapp/evolution-whatsapp.client';
 import { WhatsAppActivationService } from './application/whatsapp-activation.service';
 import { WhatsAppEvolutionActivationService } from './application/whatsapp-evolution-activation.service';
@@ -221,6 +224,9 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         WhatsAppDashboardStatsService,
         EncryptionService,
         MetaWhatsAppClient,
+        MetaWhatsAppTransport,
+        WhatsAppTransportFactory,
+        WhatsAppInboundMessageService,
         WhatsAppActivationService,
         EvolutionWhatsAppClient,
         WhatsAppEvolutionActivationService,

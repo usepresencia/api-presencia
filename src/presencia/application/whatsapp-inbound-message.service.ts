@@ -1,0 +1,366 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { ChannelProviderRegistry } from './channel-provider.registry';
+import { PresenciaService } from './presencia.service';
+import { DomainEventEmitterService } from './events/domain-event-emitter.service';
+import { PresenciaWebSocketGateway, toNewMessagePayload } from '../presentation/websocket.gateway';
+import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
+import { RedisService } from '@/shared/infrastructure/cache/redis.service';
+import { splitIntoResponseBubbles } from './message-splitter.util';
+import type { IMessageRepository } from '../domain/message.repository.interface';
+import type { NormalizedIncomingMessage } from '../domain/messaging-channel.provider';
+import { WhatsAppChannelProvider } from '../infrastructure/channels/whatsapp/whatsapp-channel.provider';
+import { Inject } from '@nestjs/common';
+
+const CHANNEL_WHATSAPP = 'whatsapp' as const;
+
+/**
+ * Pipeline de ingestão de mensagem, extraído de WhatsappWebhookController pra
+ * ser reutilizado tanto pelo webhook da Meta quanto pelo da Evolution: resolve
+ * contato/conversa, roda o debounce de rajada, chama a IA, divide a resposta
+ * em bolhas, envia e persiste. Não conhece formato de payload de nenhum
+ * provedor — só trabalha com NormalizedIncomingMessage.
+ * @module presencia/application
+ * @author Presencia <@presencia.com.br>
+ */
+@Injectable()
+export class WhatsAppInboundMessageService {
+    private readonly logger = new Logger(WhatsAppInboundMessageService.name);
+
+    // Cadência humana simulada: T_total = T_reacao + (N_caracteres / V_digitacao)
+    private static readonly TYPING_SPEED_CPS = 7;
+    private static readonly REACTION_MIN_MS = 2000;
+    private static readonly REACTION_MAX_MS = 4000;
+    // Typing indicator da WhatsApp Cloud API expira em 25s — renovamos antes
+    private static readonly TYPING_RENEWAL_INTERVAL_MS = 20000;
+
+    constructor(
+        private readonly presenciaService: PresenciaService,
+        private readonly channelRegistry: ChannelProviderRegistry,
+        private readonly wsGateway: PresenciaWebSocketGateway,
+        private readonly prisma: PrismaService,
+        private readonly domainEventEmitter: DomainEventEmitterService,
+        private readonly redis: RedisService,
+        private readonly config: ConfigService,
+        @Inject('IMessageRepository')
+        private readonly messageRepo: IMessageRepository,
+    ) {}
+
+    private calculateReactionDelay(): number {
+        const min = WhatsAppInboundMessageService.REACTION_MIN_MS;
+        const max = WhatsAppInboundMessageService.REACTION_MAX_MS;
+        return min + Math.random() * (max - min);
+    }
+
+    private calculateTypingDelay(messageLength: number): number {
+        const cps = WhatsAppInboundMessageService.TYPING_SPEED_CPS;
+        const base = (messageLength / cps) * 1000;
+        const jitter = base * (Math.random() * 0.2 - 0.1);
+        return Math.max(800, base + jitter);
+    }
+
+    private sleep(ms: number): Promise<void> {
+        return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    /** Dorme mantendo o typing indicator vivo, enviando-o imediatamente e renovando antes do TTL de 25s. */
+    private async sleepWithTyping(
+        ms: number,
+        tenantId: string,
+        messageId: string | null,
+        provider: WhatsAppChannelProvider,
+    ): Promise<void> {
+        if (messageId && typeof provider.sendTypingIndicator === 'function') {
+            await provider.sendTypingIndicator(tenantId, messageId);
+        }
+        const renewEvery = WhatsAppInboundMessageService.TYPING_RENEWAL_INTERVAL_MS;
+        let remaining = ms;
+        while (remaining > renewEvery) {
+            await this.sleep(renewEvery);
+            remaining -= renewEvery;
+            if (messageId && typeof provider.sendTypingIndicator === 'function') {
+                await provider.sendTypingIndicator(tenantId, messageId);
+            }
+        }
+        if (remaining > 0) await this.sleep(remaining);
+    }
+
+    async ingest(normalized: NormalizedIncomingMessage): Promise<void> {
+        const provider = this.channelRegistry.get(CHANNEL_WHATSAPP);
+        if (!provider) return;
+
+        const { tenantId, connectionId, clientIdentifier, contentText, channel, metadata } =
+            normalized;
+        const phoneE164 = clientIdentifier;
+        const profileName = (metadata as { profileName?: string })?.profileName || null;
+        const digits = phoneE164.replace(/\D/g, '');
+        const externalId = (metadata as { externalId?: string })?.externalId;
+
+        const now = new Date();
+
+        let existingContact = await this.prisma.contact.findUnique({
+            where: { tenantId_phoneE164: { tenantId, phoneE164 } },
+        });
+
+        if (!existingContact) {
+            const phoneWithoutNine = phoneE164.replace(/(\+55\d{2})9(\d{8})$/, '$1$2');
+            if (phoneWithoutNine !== phoneE164) {
+                existingContact = await this.prisma.contact.findUnique({
+                    where: { tenantId_phoneE164: { tenantId, phoneE164: phoneWithoutNine } },
+                });
+                if (existingContact) {
+                    await this.prisma.contact.update({
+                        where: { id: existingContact.id },
+                        data: { phoneE164 },
+                    });
+                    existingContact.phoneE164 = phoneE164;
+                }
+            }
+        }
+
+        let isNewContact = false;
+        const contact =
+            existingContact == null
+                ? await (async () => {
+                      isNewContact = true;
+                      return this.prisma.contact.create({
+                          data: {
+                              tenantId,
+                              phoneE164,
+                              source: 'whatsapp',
+                              stage: 'new',
+                              name: profileName,
+                              lastInboundAt: now,
+                              lastMessageAt: now,
+                          },
+                      });
+                  })()
+                : await this.prisma.contact.update({
+                      where: { id: existingContact.id },
+                      data: {
+                          ...(existingContact.deletedAt != null ? { deletedAt: null } : {}),
+                          ...(profileName && !existingContact.name ? { name: profileName } : {}),
+                          source: 'whatsapp',
+                          lastInboundAt: now,
+                          lastMessageAt: now,
+                      },
+                  });
+
+        if (isNewContact) {
+            this.domainEventEmitter.emit({
+                type: 'CONTACT_CREATED',
+                tenantId,
+                contactId: contact.id,
+                occurredAt: now,
+                payload: { phoneE164, source: 'whatsapp' },
+                source: 'WHATSAPP',
+            });
+        }
+
+        let conversation = await this.prisma.conversation.findUnique({
+            where: { tenantId_clientIdentifier: { tenantId, clientIdentifier: phoneE164 } },
+        });
+
+        if (!conversation) {
+            const phoneWithoutNine = phoneE164.replace(/(\+55\d{2})9(\d{8})$/, '$1$2');
+            if (phoneWithoutNine !== phoneE164) {
+                conversation = await this.prisma.conversation.findUnique({
+                    where: {
+                        tenantId_clientIdentifier: { tenantId, clientIdentifier: phoneWithoutNine },
+                    },
+                });
+            }
+        }
+
+        if (!conversation && digits) {
+            conversation = await this.prisma.conversation.findUnique({
+                where: { tenantId_clientIdentifier: { tenantId, clientIdentifier: digits } },
+            });
+        }
+
+        if (conversation && conversation.clientIdentifier !== phoneE164) {
+            try {
+                conversation = await this.prisma.conversation.update({
+                    where: { id: conversation.id },
+                    data: { clientIdentifier: phoneE164 },
+                });
+                this.wsGateway.emitConversationUpdated(tenantId, {
+                    conversationId: conversation.id as string,
+                    clientIdentifier: phoneE164,
+                    contactId: contact.id as string,
+                });
+            } catch {
+                // unique conflict — keep legacy record as-is
+            }
+        }
+
+        if (!conversation) {
+            const platformAlertsTenantId = this.config.get<string>('PLATFORM_ALERTS_TENANT_ID');
+            conversation = await this.prisma.conversation.create({
+                data: {
+                    tenantId,
+                    clientIdentifier: phoneE164,
+                    contactId: contact.id,
+                    channel: 'whatsapp',
+                    connectionId,
+                    ...(platformAlertsTenantId &&
+                        tenantId === platformAlertsTenantId && { autoReplyEnabled: false }),
+                },
+            });
+            this.wsGateway.emitConversationUpdated(tenantId, {
+                conversationId: conversation.id as string,
+                clientIdentifier: phoneE164,
+                contactId: contact.id as string,
+            });
+        } else if (
+            conversation.contactId !== contact.id ||
+            conversation.connectionId !== connectionId
+        ) {
+            conversation = await this.prisma.conversation.update({
+                where: { id: conversation.id },
+                data: { contactId: contact.id, channel: 'whatsapp', connectionId },
+            });
+        } else if (conversation.channel !== 'whatsapp') {
+            conversation = await this.prisma.conversation.update({
+                where: { id: conversation.id },
+                data: { channel: 'whatsapp' },
+            });
+        }
+
+        const clientMsg = await this.messageRepo.create(conversation.id as string, {
+            sender: 'client',
+            channel,
+            contentText,
+            metadata: metadata ?? undefined,
+        });
+
+        this.domainEventEmitter.emit({
+            type: 'MESSAGE_INBOUND',
+            tenantId,
+            contactId: contact.id as string,
+            conversationId: conversation.id as string,
+            occurredAt: now,
+            payload: { contentLength: contentText.length, channel },
+            source: 'WHATSAPP',
+        });
+
+        this.wsGateway.emitNewMessage(
+            tenantId,
+            toNewMessagePayload(conversation.id as string, clientMsg),
+        );
+
+        if (!conversation.autoReplyEnabled) {
+            return;
+        }
+
+        const whatsappProvider = provider as WhatsAppChannelProvider;
+
+        const debounceKey = `debounce:burst:${conversation.id}`;
+        const burstTimestamp = now.getTime().toString();
+        await this.redis.set(debounceKey, burstTimestamp, 15);
+
+        setTimeout(() => {
+            void (async () => {
+                let bubbleContentAtFailure: string | undefined;
+                try {
+                    const currentTimestamp = await this.redis.get(debounceKey);
+                    if (currentTimestamp !== burstTimestamp) {
+                        this.logger.debug(
+                            `[BURST_DEBOUNCE_DROPPED]: Mensagem atropelada pela rajada, deixando a mais recente seguir. convId=${conversation.id}`,
+                        );
+                        return;
+                    }
+
+                    if (externalId && typeof whatsappProvider.sendTypingIndicator === 'function') {
+                        await this.sleep(this.calculateReactionDelay());
+                    }
+
+                    if (externalId && typeof whatsappProvider.sendTypingIndicator === 'function') {
+                        await whatsappProvider.sendTypingIndicator(tenantId, externalId);
+                    }
+
+                    const responseText = await this.presenciaService.handleIncomingMessage({
+                        tenantId,
+                        conversationId: conversation.id as string,
+                        clientIdentifier: phoneE164,
+                        channel,
+                        contentText,
+                        autoReplyEnabled: true,
+                        presenciaEnabled: conversation.presenciaEnabled,
+                        replyToExternalId: (metadata as { replyToExternalId?: string } | undefined)
+                            ?.replyToExternalId,
+                        mediaId: (metadata as { mediaId?: string } | undefined)?.mediaId,
+                        mediaKind: (metadata as { mediaKind?: 'image' | 'audio' } | undefined)
+                            ?.mediaKind,
+                    });
+
+                    if (!responseText) return;
+
+                    const bubbles = splitIntoResponseBubbles(responseText);
+                    const effectiveBubbles =
+                        bubbles.length > 0 ? bubbles : [{ content: responseText }];
+
+                    for (const bubble of effectiveBubbles) {
+                        await this.sleepWithTyping(
+                            this.calculateTypingDelay(bubble.content.length),
+                            tenantId,
+                            externalId ?? null,
+                            whatsappProvider,
+                        );
+
+                        bubbleContentAtFailure = bubble.content;
+                        const sendResult = await provider.sendMessage({
+                            tenantId,
+                            clientIdentifier: phoneE164,
+                            content: bubble.content,
+                            replyToExternalId: bubble.replyToExternalId,
+                        });
+                        bubbleContentAtFailure = undefined;
+
+                        const presenciaMsg = await this.messageRepo.create(
+                            conversation.id as string,
+                            {
+                                sender: 'presencia',
+                                channel,
+                                contentText: bubble.content,
+                                metadata: {
+                                    externalId: sendResult.messageId ?? undefined,
+                                    replyToExternalId: bubble.replyToExternalId,
+                                },
+                            },
+                        );
+                        this.wsGateway.emitNewMessage(
+                            tenantId,
+                            toNewMessagePayload(conversation.id as string, presenciaMsg),
+                        );
+                        this.domainEventEmitter.emit({
+                            type: 'MESSAGE_OUTBOUND_AI',
+                            tenantId,
+                            conversationId: conversation.id as string,
+                            contactId: contact.id as string,
+                            occurredAt: new Date(),
+                            payload: { intent: 'unknown', contentLength: bubble.content.length },
+                            source: 'PRESENCIA',
+                        });
+                    }
+
+                    await this.prisma.contact.update({
+                        where: { id: contact.id },
+                        data: { lastOutboundAt: new Date(), lastMessageAt: new Date() },
+                    });
+                } catch (asyncError) {
+                    const bubbleSuffix =
+                        bubbleContentAtFailure !== undefined
+                            ? ` | bolha com falha de envio (${bubbleContentAtFailure.length} chars): "${bubbleContentAtFailure.slice(0, 200)}${bubbleContentAtFailure.length > 200 ? '…' : ''}"`
+                            : '';
+                    this.logger.error(
+                        `[WEBHOOK_ASYNC_ERROR]: Failed to process async webhook loop: ${
+                            asyncError instanceof Error ? asyncError.message : String(asyncError)
+                        }${bubbleSuffix}`,
+                        asyncError instanceof Error ? asyncError.stack : undefined,
+                    );
+                }
+            })();
+        }, 5000);
+    }
+}

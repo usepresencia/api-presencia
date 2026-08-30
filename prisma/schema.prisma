@@ -423,17 +423,22 @@ model ContactLink {
 }
 
 model Conversation {
-  id               String             @id @default(cuid())
+  id               String              @id @default(cuid())
   tenantId         String
   contactId        String?
+  /// Conexão WhatsApp que recebeu a mensagem mais recente desta conversa — usada
+  /// pra rotear a resposta pela mesma conexão (relevante quando um tenant tem
+  /// mais de uma conexão simultânea, ex.: um número Meta + um número Evolution).
+  connectionId     String?
   clientIdentifier String
-  channel          MessageChannel     @default(app)
-  autoReplyEnabled Boolean            @default(true)
-  presenciaEnabled Boolean            @default(true)
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
-  tenant           Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  contact          Contact?           @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  channel          MessageChannel      @default(app)
+  autoReplyEnabled Boolean             @default(true)
+  presenciaEnabled Boolean             @default(true)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  tenant           Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact          Contact?            @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  connection       WhatsAppConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
   messages         Message[]
   state            ConversationState?
   triggerTasks     TriggerTask[]
@@ -581,6 +586,7 @@ model WhatsAppConnection {
   updatedAt                  DateTime                 @updatedAt
   tenant                     Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   snapshots                  WhatsAppHealthSnapshot[]
+  conversations              Conversation[]
 
   @@unique([tenantId, phoneNumberId])
   @@index([tenantId])
