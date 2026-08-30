@@ -69,6 +69,7 @@ describe('EvolutionWhatsAppClient', () => {
             const ok = await client.setWebhook(
                 'omni-x',
                 'https://api.example/webhook/whatsapp/evolution',
+                ['CONNECTION_UPDATE', 'MESSAGES_UPSERT'],
             );
             expect(ok).toBe(true);
             const [url, init] = fetchMock.mock.calls[0];
@@ -77,14 +78,16 @@ describe('EvolutionWhatsAppClient', () => {
                 webhook: {
                     url: 'https://api.example/webhook/whatsapp/evolution',
                     enabled: true,
-                    events: ['CONNECTION_UPDATE'],
+                    events: ['CONNECTION_UPDATE', 'MESSAGES_UPSERT'],
                 },
             });
         });
 
         it('devolve false em erro HTTP', async () => {
             fetchMock.mockResolvedValueOnce(jsonResponse(500, {}));
-            const ok = await client.setWebhook('omni-x', 'https://api.example/webhook');
+            const ok = await client.setWebhook('omni-x', 'https://api.example/webhook', [
+                'CONNECTION_UPDATE',
+            ]);
             expect(ok).toBe(false);
         });
     });
@@ -170,6 +173,58 @@ describe('EvolutionWhatsAppClient', () => {
         it('devolve false em erro de rede', async () => {
             fetchMock.mockRejectedValueOnce(new Error('network down'));
             const ok = await client.deleteInstance('omni-x');
+            expect(ok).toBe(false);
+        });
+    });
+
+    describe('sendText', () => {
+        it('devolve o messageId em caso de sucesso', async () => {
+            fetchMock.mockResolvedValueOnce(
+                jsonResponse(201, { key: { id: 'MSG123' }, message: { conversation: 'oi' } }),
+            );
+            const result = await client.sendText('omni-x', '5511999999999', 'oi');
+            expect(result).toEqual({ messageId: 'MSG123' });
+            const [url, init] = fetchMock.mock.calls[0];
+            expect(String(url)).toBe('http://evolution-api:8080/message/sendText/omni-x');
+            expect(JSON.parse(init.body)).toEqual({ number: '5511999999999', text: 'oi' });
+        });
+
+        it('devolve null em erro HTTP', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(400, {}));
+            const result = await client.sendText('omni-x', '5511999999999', 'oi');
+            expect(result).toBeNull();
+        });
+
+        it('devolve null em erro de rede', async () => {
+            fetchMock.mockRejectedValueOnce(new Error('network down'));
+            const result = await client.sendText('omni-x', '5511999999999', 'oi');
+            expect(result).toBeNull();
+        });
+    });
+
+    describe('sendPresence', () => {
+        it('devolve true em caso de sucesso', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(201, {}));
+            const ok = await client.sendPresence('omni-x', '5511999999999', 'composing', 3000);
+            expect(ok).toBe(true);
+            const [url, init] = fetchMock.mock.calls[0];
+            expect(String(url)).toBe('http://evolution-api:8080/chat/sendPresence/omni-x');
+            expect(JSON.parse(init.body)).toEqual({
+                number: '5511999999999',
+                presence: 'composing',
+                delay: 3000,
+            });
+        });
+
+        it('devolve false em erro HTTP', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(400, {}));
+            const ok = await client.sendPresence('omni-x', '5511999999999', 'composing', 3000);
+            expect(ok).toBe(false);
+        });
+
+        it('devolve false em erro de rede', async () => {
+            fetchMock.mockRejectedValueOnce(new Error('network down'));
+            const ok = await client.sendPresence('omni-x', '5511999999999', 'composing', 3000);
             expect(ok).toBe(false);
         });
     });

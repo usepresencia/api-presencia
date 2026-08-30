@@ -75,6 +75,7 @@ import { MetaWhatsAppTransport } from './infrastructure/channels/whatsapp/meta-w
 import { WhatsAppTransportFactory } from './application/whatsapp-transport.factory';
 import { WhatsAppInboundMessageService } from './application/whatsapp-inbound-message.service';
 import { EvolutionWhatsAppClient } from './infrastructure/channels/whatsapp/evolution-whatsapp.client';
+import { EvolutionWhatsAppTransport } from './infrastructure/channels/whatsapp/evolution-whatsapp.transport';
 import { WhatsAppActivationService } from './application/whatsapp-activation.service';
 import { WhatsAppEvolutionActivationService } from './application/whatsapp-evolution-activation.service';
 import { WhatsAppHealthSnapshotCronService } from './application/whatsapp-health-snapshot.cron';
@@ -229,6 +230,7 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         WhatsAppInboundMessageService,
         WhatsAppActivationService,
         EvolutionWhatsAppClient,
+        EvolutionWhatsAppTransport,
         WhatsAppEvolutionActivationService,
         FacebookComplianceService,
         ChannelProviderRegistry,
