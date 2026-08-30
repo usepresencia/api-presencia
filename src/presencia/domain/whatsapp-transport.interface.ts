@@ -14,8 +14,13 @@ export interface IWhatsAppTransport {
         params: SendMessageParams,
     ): Promise<{ messageId: string | null }>;
 
+    /**
+     * Indicador de "digitando...". Cada transporte usa o que faz sentido pro
+     * seu provedor: Meta usa messageId (marca como lida + digitando, acoplado
+     * à mensagem inbound); Evolution usa number + delayMs (presença por JID).
+     */
     sendTypingIndicator(
         connection: WhatsAppConnectionEntity,
-        params: { number: string; delayMs: number },
+        params: { number: string; messageId: string | null; delayMs: number },
     ): Promise<void>;
 }
