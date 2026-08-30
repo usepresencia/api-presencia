@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.28](https://github.com/useagendaflow/api-presencia/compare/v0.0.27...v0.0.28) (2026-08-30)
+
+### Features
+
+- adiciona endpoints de start/regenerate QR Code evolution e branch de disconnect ([ceb55c9](https://github.com/useagendaflow/api-presencia/commit/ceb55c938593a1e839275aa937edf5b97d3674b3))
+- adiciona evolutionInstanceName e findByEvolutionInstanceName ao repositório de conexões ([5b5674e](https://github.com/useagendaflow/api-presencia/commit/5b5674e83fab37cd3464af4c34d3695258399f99))
+- adiciona EvolutionWhatsAppClient ([c63ecf9](https://github.com/useagendaflow/api-presencia/commit/c63ecf993dbd8a4afebc651729c639a7785cb3f0))
+- adiciona provider evolution e evolutionInstanceName ao WhatsAppConnection ([3cabd3b](https://github.com/useagendaflow/api-presencia/commit/3cabd3b8c021f5e8649c136b86c841d26d9caa74))
+- adiciona webhook de connection.update da Evolution API ([e4ab7a0](https://github.com/useagendaflow/api-presencia/commit/e4ab7a0d1c20c4212c0bb6c940d1fc3e9d2ebd8d))
+- adiciona WhatsAppEvolutionActivationService ([cb79e19](https://github.com/useagendaflow/api-presencia/commit/cb79e19e2d09fa07cc934a29e4168ce2299c8d23))
+- registra EvolutionWhatsAppClient e webhook no módulo ([eab406a](https://github.com/useagendaflow/api-presencia/commit/eab406ae7983901ec2ae5207882d20d9989e6ffc))
+
+### Bug Fixes
+
+- corrige achados de code review no fluxo de conexão evolution ([7e62dfa](https://github.com/useagendaflow/api-presencia/commit/7e62dfa590caae62e783b3358f32bd941c0dbe3f))
+
 ### [0.0.27](https://github.com/useagendaflow/api-presencia/compare/v0.0.26...v0.0.27) (2026-08-29)
 
 ### Features
