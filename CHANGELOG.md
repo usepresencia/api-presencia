@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.32](https://github.com/useagendaflow/api-presencia/compare/v0.0.31...v0.0.32) (2026-08-30)
+
+### Bug Fixes
+
+- normaliza clientIdentifier da Evolution em E.164 pra deduplicar contato/conversa ([bec5960](https://github.com/useagendaflow/api-presencia/commit/bec5960ffb6887a6aeed7e393f808d10cfc8ced1))
+
 ### [0.0.31](https://github.com/useagendaflow/api-presencia/compare/v0.0.30...v0.0.31) (2026-08-30)
 
 ### Features
