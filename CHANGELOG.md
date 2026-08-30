@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.30](https://github.com/useagendaflow/api-presencia/compare/v0.0.29...v0.0.30) (2026-08-30)
+
+### Features
+
+- adiciona IWhatsAppTransport e connectionId em NormalizedIncomingMessage ([50633a5](https://github.com/useagendaflow/api-presencia/commit/50633a546262c4199f0ff2437f29329c0c54abe0))
+- adiciona WhatsAppTransportFactory (só meta_cloud por enquanto) ([0dc7651](https://github.com/useagendaflow/api-presencia/commit/0dc7651cd08f32ff8565426d2c038dee05570e04))
+- extrai MetaWhatsAppTransport de WhatsAppChannelProvider ([68d5640](https://github.com/useagendaflow/api-presencia/commit/68d56400dfa9648fc376769858cedf12797413cc))
+- extrai WhatsAppInboundMessageService do WhatsappWebhookController ([3543470](https://github.com/useagendaflow/api-presencia/commit/3543470c90eb4270b47e65101659f01e2876b0ee))
+
+### Bug Fixes
+
+- corrige parâmetro não usado no stub inicial do WhatsAppTransportFactory ([c1a1762](https://github.com/useagendaflow/api-presencia/commit/c1a17626187236f34f2a94aa1e2582f14401ad76))
+
 ### [0.0.29](https://github.com/useagendaflow/api-presencia/compare/v0.0.28...v0.0.29) (2026-08-30)
 
 ### Bug Fixes
