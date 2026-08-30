@@ -7,7 +7,9 @@ import type {
     SendMessageParams,
 } from '../../../domain/messaging-channel.provider';
 import type { IWhatsAppConnectionRepository } from '../../../domain/whatsapp-connection.repository.interface';
+import type { WhatsAppConnectionEntity } from '../../../domain/whatsapp-connection.types';
 import { MessageChannel } from '../../../domain/conversation.types';
+import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 
 /**
  * Fachada de IMessagingChannelProvider pro canal 'whatsapp' — resolve a
@@ -25,6 +27,7 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
         private readonly metaTransport: MetaWhatsAppTransport,
         @Inject('IWhatsAppConnectionRepository')
         private readonly connectionRepo: IWhatsAppConnectionRepository,
+        private readonly prisma: PrismaService,
     ) {}
 
     /** Quem sabe o formato do payload é o controller de origem (Meta hoje é o único). */
@@ -33,12 +36,33 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
     }
 
     async sendMessage(params: SendMessageParams): Promise<{ messageId: string | null }> {
-        const connection = await this.connectionRepo.findDefaultByTenantId(params.tenantId);
+        const connection = await this.resolveConnection(params.tenantId, params.clientIdentifier);
         if (!connection) {
             throw new InternalServerErrorException('Conexão WhatsApp não disponível');
         }
         const transport = this.transportFactory.getTransport(connection);
         return transport.sendMessage(connection, params);
+    }
+
+    /**
+     * Resposta sempre pela conexão que recebeu a mensagem, não pela "padrão"
+     * do tenant — relevante quando o tenant tem mais de uma conexão (ex.: um
+     * número Meta + um número Evolution simultâneos). Cai no comportamento
+     * antigo (conexão padrão) quando ainda não existe conversa (mensagem
+     * proativa/escalonamento/envio manual do painel).
+     */
+    private async resolveConnection(
+        tenantId: string,
+        clientIdentifier: string,
+    ): Promise<WhatsAppConnectionEntity | null> {
+        const conversation = await this.prisma.conversation.findUnique({
+            where: { tenantId_clientIdentifier: { tenantId, clientIdentifier } },
+        });
+        if (conversation?.connectionId) {
+            const connection = await this.connectionRepo.findById(conversation.connectionId);
+            if (connection) return connection;
+        }
+        return this.connectionRepo.findDefaultByTenantId(tenantId);
     }
 
     /** @param messageId - externalId da mensagem inbound (wamid da Meta). */

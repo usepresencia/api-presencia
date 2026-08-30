@@ -3,6 +3,7 @@ import { WhatsAppChannelProvider } from './whatsapp-channel.provider';
 import type { WhatsAppTransportFactory } from '../../../application/whatsapp-transport.factory';
 import type { MetaWhatsAppTransport } from './meta-whatsapp.transport';
 import type { IWhatsAppConnectionRepository } from '../../../domain/whatsapp-connection.repository.interface';
+import type { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 
 describe('WhatsAppChannelProvider (fachada)', () => {
     let provider: WhatsAppChannelProvider;
@@ -16,7 +17,11 @@ describe('WhatsAppChannelProvider (fachada)', () => {
         resolveIncomingMedia: ReturnType<typeof vi.fn>;
     };
     let factory: { getTransport: ReturnType<typeof vi.fn> };
-    let connectionRepo: { findDefaultByTenantId: ReturnType<typeof vi.fn> };
+    let connectionRepo: {
+        findDefaultByTenantId: ReturnType<typeof vi.fn>;
+        findById: ReturnType<typeof vi.fn>;
+    };
+    let prisma: { conversation: { findUnique: ReturnType<typeof vi.fn> } };
 
     beforeEach(() => {
         transport = {
@@ -35,11 +40,14 @@ describe('WhatsAppChannelProvider (fachada)', () => {
             findDefaultByTenantId: vi
                 .fn()
                 .mockResolvedValue({ id: 'conn_1', provider: 'meta_cloud' }),
+            findById: vi.fn(),
         };
+        prisma = { conversation: { findUnique: vi.fn().mockResolvedValue(null) } };
         provider = new WhatsAppChannelProvider(
             factory as unknown as WhatsAppTransportFactory,
             metaTransport as unknown as MetaWhatsAppTransport,
             connectionRepo as unknown as IWhatsAppConnectionRepository,
+            prisma as unknown as PrismaService,
         );
     });
 
@@ -56,6 +64,36 @@ describe('WhatsAppChannelProvider (fachada)', () => {
             expect.objectContaining({ tenantId: 't1', content: 'oi' }),
         );
         expect(result).toEqual({ messageId: 'wamid_1' });
+    });
+
+    it('sendMessage usa a conexão da Conversation quando ela tem connectionId', async () => {
+        prisma.conversation.findUnique.mockResolvedValueOnce({ connectionId: 'conn_evo' });
+        connectionRepo.findById.mockResolvedValueOnce({ id: 'conn_evo', provider: 'evolution' });
+
+        await provider.sendMessage({
+            tenantId: 't1',
+            clientIdentifier: '5511999999999',
+            content: 'oi',
+        });
+
+        expect(connectionRepo.findById).toHaveBeenCalledWith('conn_evo');
+        expect(connectionRepo.findDefaultByTenantId).not.toHaveBeenCalled();
+        expect(factory.getTransport).toHaveBeenCalledWith({
+            id: 'conn_evo',
+            provider: 'evolution',
+        });
+    });
+
+    it('sendMessage cai em findDefaultByTenantId quando a conversa não existe ainda', async () => {
+        prisma.conversation.findUnique.mockResolvedValueOnce(null);
+
+        await provider.sendMessage({
+            tenantId: 't1',
+            clientIdentifier: '5511999999999',
+            content: 'oi',
+        });
+
+        expect(connectionRepo.findDefaultByTenantId).toHaveBeenCalledWith('t1');
     });
 
     it('sendMessage lança se não há conexão padrão', async () => {
