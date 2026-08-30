@@ -7,6 +7,7 @@ import type {
 } from '../../../domain/messaging-channel.provider';
 import type { IWhatsAppConnectionRepository } from '../../../domain/whatsapp-connection.repository.interface';
 import type { WhatsAppConnectionEntity } from '../../../domain/whatsapp-connection.types';
+import { normalizePhoneNumber } from '@/shared/utils/phone-normalizer.util';
 
 interface EvolutionMessageUpsertPayload {
     instance?: string;
@@ -50,7 +51,10 @@ export class EvolutionWhatsAppTransport implements IWhatsAppTransport {
         const connection = await this.connectionRepo.findByEvolutionInstanceName(body.instance);
         if (!connection) return null;
 
-        const clientIdentifier = remoteJid.replace('@s.whatsapp.net', '');
+        // Mesma normalização E.164 que o MetaWhatsAppTransport usa — sem isso,
+        // o mesmo contato falando pelos dois canais gera duas conversas
+        // diferentes (Contact/Conversation são identificados por esse campo).
+        const clientIdentifier = normalizePhoneNumber(remoteJid.replace('@s.whatsapp.net', ''));
         const contentText =
             data.message.conversation ??
             data.message.extendedTextMessage?.text ??
@@ -80,9 +84,12 @@ export class EvolutionWhatsAppTransport implements IWhatsAppTransport {
         if (!connection.evolutionInstanceName) {
             throw new InternalServerErrorException('Conexão Evolution sem instância configurada');
         }
+        // A Evolution espera só dígitos (sem o "+"), mesma convenção do
+        // MetaWhatsAppTransport — clientIdentifier aqui já vem em E.164.
+        const number = params.clientIdentifier.replace(/\D/g, '');
         const result = await this.evolutionClient.sendText(
             connection.evolutionInstanceName,
-            params.clientIdentifier,
+            number,
             params.content,
         );
         if (!result) {

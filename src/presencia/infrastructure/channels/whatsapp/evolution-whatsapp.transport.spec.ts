@@ -40,13 +40,13 @@ describe('EvolutionWhatsAppTransport', () => {
             },
         };
 
-        it('normaliza uma mensagem de texto simples', async () => {
+        it('normaliza uma mensagem de texto simples (clientIdentifier em E.164, igual ao MetaWhatsAppTransport)', async () => {
             connectionRepo.findByEvolutionInstanceName.mockResolvedValueOnce(buildConnection());
             const result = await transport.parseIncoming(basePayload);
             expect(result).toEqual({
                 tenantId: 'tenant_1',
                 connectionId: 'conn_1',
-                clientIdentifier: '5511999999999',
+                clientIdentifier: '+5511999999999',
                 contentText: 'oi tudo bem?',
                 channel: 'whatsapp',
                 metadata: {
@@ -54,6 +54,21 @@ describe('EvolutionWhatsAppTransport', () => {
                     profileName: 'Fulano',
                 },
             });
+        });
+
+        it('normaliza JID com número sem o 9º dígito pro mesmo formato do contato existente', async () => {
+            connectionRepo.findByEvolutionInstanceName.mockResolvedValueOnce(buildConnection());
+            const payload = {
+                ...basePayload,
+                data: {
+                    ...basePayload.data,
+                    key: { ...basePayload.data.key, remoteJid: '551199999999@s.whatsapp.net' },
+                },
+            };
+            const result = await transport.parseIncoming(payload);
+            // Mesmo contato normalizado pela Meta como +5511999999999 — sem isso,
+            // a mesma pessoa gera duas conversas diferentes conforme o canal usado.
+            expect(result?.clientIdentifier).toBe('+5511999999999');
         });
 
         it('descarta mensagem própria (fromMe=true)', async () => {
@@ -118,6 +133,16 @@ describe('EvolutionWhatsAppTransport', () => {
             });
             expect(client.sendText).toHaveBeenCalledWith('omni-conn_1', '5511999999999', 'oi');
             expect(result).toEqual({ messageId: 'MSG2' });
+        });
+
+        it('tira o "+" do clientIdentifier em E.164 antes de enviar (Evolution espera só dígitos)', async () => {
+            client.sendText.mockResolvedValueOnce({ messageId: 'MSG3' });
+            await transport.sendMessage(buildConnection(), {
+                tenantId: 'tenant_1',
+                clientIdentifier: '+5511999999999',
+                content: 'oi',
+            });
+            expect(client.sendText).toHaveBeenCalledWith('omni-conn_1', '5511999999999', 'oi');
         });
 
         it('lança InternalServerErrorException se o envio falhar', async () => {
