@@ -60,7 +60,10 @@ export class WhatsAppEvolutionActivationService {
 
         const webhookSecret = this.config.get<string>('EVOLUTION_WEBHOOK_SECRET') ?? '';
         const webhookUrl = `${this.config.get<string>('API_PUBLIC_URL') ?? ''}/webhook/whatsapp/evolution?token=${webhookSecret}`;
-        const webhookOk = await this.evolutionClient.setWebhook(instanceName, webhookUrl);
+        const webhookOk = await this.evolutionClient.setWebhook(instanceName, webhookUrl, [
+            'CONNECTION_UPDATE',
+            'MESSAGES_UPSERT',
+        ]);
         if (!webhookOk) {
             // Sem webhook o pareamento nunca é detectado, mesmo que o usuário
             // escaneie com sucesso — a conexão ficaria presa em pending_verification

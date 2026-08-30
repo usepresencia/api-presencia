@@ -56,13 +56,13 @@ export class EvolutionWhatsAppClient {
     }
 
     /** Configura o webhook de CONNECTION_UPDATE da instância. */
-    async setWebhook(instanceName: string, webhookUrl: string): Promise<boolean> {
+    async setWebhook(instanceName: string, webhookUrl: string, events: string[]): Promise<boolean> {
         try {
             const res = await fetch(`${this.baseUrl()}/webhook/set/${instanceName}`, {
                 method: 'POST',
                 headers: this.headers(),
                 body: JSON.stringify({
-                    webhook: { url: webhookUrl, enabled: true, events: ['CONNECTION_UPDATE'] },
+                    webhook: { url: webhookUrl, enabled: true, events },
                 }),
             });
             if (!res.ok) {

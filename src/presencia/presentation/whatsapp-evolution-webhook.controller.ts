@@ -1,18 +1,21 @@
 import { Body, Controller, Logger, Post, Query, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { WhatsAppEvolutionActivationService } from '../application/whatsapp-evolution-activation.service';
+import { EvolutionWhatsAppTransport } from '../infrastructure/channels/whatsapp/evolution-whatsapp.transport';
+import { WhatsAppInboundMessageService } from '../application/whatsapp-inbound-message.service';
 
 interface EvolutionWebhookBody {
     event?: string;
     instance?: string;
-    data?: { state?: string };
+    data?: Record<string, unknown>;
 }
 
 /**
- * Webhook da Evolution API para eventos de conexão (CONNECTION_UPDATE). A
- * Evolution não assina o payload como a Meta (sem HMAC), então a autenticidade
- * é verificada por um token compartilhado (EVOLUTION_WEBHOOK_SECRET) embutido
- * na própria URL configurada via /webhook/set — nunca exposto no payload.
+ * Webhook da Evolution API: eventos de conexão (CONNECTION_UPDATE) e de
+ * mensagem (MESSAGES_UPSERT). A Evolution não assina o payload como a Meta
+ * (sem HMAC), então a autenticidade é verificada por um token compartilhado
+ * (EVOLUTION_WEBHOOK_SECRET) embutido na própria URL configurada via
+ * /webhook/set — nunca exposto no payload.
  * @module presencia/presentation
  * @author Presencia <@presencia.com.br>
  */
@@ -23,6 +26,8 @@ export class WhatsappEvolutionWebhookController {
     constructor(
         private readonly evolutionActivation: WhatsAppEvolutionActivationService,
         private readonly config: ConfigService,
+        private readonly evolutionTransport: EvolutionWhatsAppTransport,
+        private readonly inboundMessageService: WhatsAppInboundMessageService,
     ) {}
 
     @Post()
@@ -34,13 +39,23 @@ export class WhatsappEvolutionWebhookController {
         if (!expectedToken || token !== expectedToken) {
             throw new UnauthorizedException('Token inválido');
         }
-        if (!body.instance || !body.data?.state) {
+
+        if (body.event === 'messages.upsert') {
+            const normalized = await this.evolutionTransport.parseIncoming(body);
+            if (normalized) {
+                await this.inboundMessageService.ingest(normalized);
+            }
+            return;
+        }
+
+        const state = (body.data as { state?: string } | undefined)?.state;
+        if (!body.instance || !state) {
             this.logger.warn('[WhatsappEvolutionWebhookController] Payload incompleto, ignorando');
             return;
         }
         await this.evolutionActivation.handleWebhookEvent({
             instance: body.instance,
-            data: { state: body.data.state },
+            data: { state },
         });
     }
 }

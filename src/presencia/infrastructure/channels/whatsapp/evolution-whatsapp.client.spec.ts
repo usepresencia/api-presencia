@@ -69,6 +69,7 @@ describe('EvolutionWhatsAppClient', () => {
             const ok = await client.setWebhook(
                 'omni-x',
                 'https://api.example/webhook/whatsapp/evolution',
+                ['CONNECTION_UPDATE', 'MESSAGES_UPSERT'],
             );
             expect(ok).toBe(true);
             const [url, init] = fetchMock.mock.calls[0];
@@ -77,14 +78,16 @@ describe('EvolutionWhatsAppClient', () => {
                 webhook: {
                     url: 'https://api.example/webhook/whatsapp/evolution',
                     enabled: true,
-                    events: ['CONNECTION_UPDATE'],
+                    events: ['CONNECTION_UPDATE', 'MESSAGES_UPSERT'],
                 },
             });
         });
 
         it('devolve false em erro HTTP', async () => {
             fetchMock.mockResolvedValueOnce(jsonResponse(500, {}));
-            const ok = await client.setWebhook('omni-x', 'https://api.example/webhook');
+            const ok = await client.setWebhook('omni-x', 'https://api.example/webhook', [
+                'CONNECTION_UPDATE',
+            ]);
             expect(ok).toBe(false);
         });
     });
