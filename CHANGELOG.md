@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.29](https://github.com/useagendaflow/api-presencia/compare/v0.0.28...v0.0.29) (2026-08-30)
+
+### Bug Fixes
+
+- exclui webhook/whatsapp/evolution do prefixo global api/v1 ([33914cc](https://github.com/useagendaflow/api-presencia/commit/33914cc5ecc3a49533903f1481de722189de06a3))
+
 ### [0.0.28](https://github.com/useagendaflow/api-presencia/compare/v0.0.27...v0.0.28) (2026-08-30)
 
 ### Features
