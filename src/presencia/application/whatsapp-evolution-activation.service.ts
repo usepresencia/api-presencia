@@ -58,13 +58,18 @@ export class WhatsAppEvolutionActivationService {
             whatsAppBusinessAccountId: instanceName,
         });
 
-        const webhookUrl = `${this.config.get<string>('API_PUBLIC_URL') ?? ''}/webhook/whatsapp/evolution`;
+        const webhookSecret = this.config.get<string>('EVOLUTION_WEBHOOK_SECRET') ?? '';
+        const webhookUrl = `${this.config.get<string>('API_PUBLIC_URL') ?? ''}/webhook/whatsapp/evolution?token=${webhookSecret}`;
         const webhookOk = await this.evolutionClient.setWebhook(instanceName, webhookUrl);
         if (!webhookOk) {
-            // Sem webhook o pareamento nunca é detectado automaticamente, mas a
-            // instância já existe na Evolution — não desfaz o QR já emitido, só loga.
-            this.logger.error(
-                `[WhatsAppEvolutionActivationService] Falha ao configurar webhook da instância ${instanceName}`,
+            // Sem webhook o pareamento nunca é detectado, mesmo que o usuário
+            // escaneie com sucesso — a conexão ficaria presa em pending_verification
+            // pra sempre. Melhor desfazer aqui do que devolver um QR que nunca vai
+            // completar o fluxo.
+            await this.evolutionClient.deleteInstance(instanceName);
+            await this.connectionRepo.delete(connection.id);
+            throw new BadRequestException(
+                'Falha ao configurar o webhook da conexão. Tente novamente.',
             );
         }
 

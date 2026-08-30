@@ -587,6 +587,7 @@ model WhatsAppConnection {
   @@index([tenantId, isDefault])
   @@index([phoneNumberId])
   @@index([facebookUserId])
+  @@index([evolutionInstanceName])
 }
 
 model WhatsAppHealthSnapshot {

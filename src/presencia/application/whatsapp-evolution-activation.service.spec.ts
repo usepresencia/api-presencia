@@ -81,7 +81,13 @@ describe('WhatsAppEvolutionActivationService', () => {
             findByTenantAndId: vi.fn(),
             findByEvolutionInstanceName: vi.fn(),
         };
-        config = { get: () => 'https://api.example.com' } as unknown as ConfigService;
+        config = {
+            get: (key: string) =>
+                ({
+                    API_PUBLIC_URL: 'https://api.example.com',
+                    EVOLUTION_WEBHOOK_SECRET: 'secret-token',
+                })[key],
+        } as unknown as ConfigService;
         service = new WhatsAppEvolutionActivationService(
             evolutionClient as unknown as EvolutionWhatsAppClient,
             connectionRepo as unknown as IWhatsAppConnectionRepository,
@@ -112,7 +118,7 @@ describe('WhatsAppEvolutionActivationService', () => {
             });
             expect(evolutionClient.setWebhook).toHaveBeenCalledWith(
                 'omni-conn_1',
-                'https://api.example.com/webhook/whatsapp/evolution',
+                'https://api.example.com/webhook/whatsapp/evolution?token=secret-token',
             );
         });
 
@@ -122,6 +128,19 @@ describe('WhatsAppEvolutionActivationService', () => {
             evolutionClient.createInstance.mockResolvedValueOnce(null);
 
             await expect(service.start('tenant_1')).rejects.toThrow(BadRequestException);
+            expect(connectionRepo.delete).toHaveBeenCalledWith('conn_1');
+        });
+
+        it('apaga a instância e a conexão, e lança BadRequestException se o webhook falhar', async () => {
+            const created = buildConnection();
+            connectionRepo.create.mockResolvedValueOnce(created);
+            evolutionClient.createInstance.mockResolvedValueOnce({
+                qrCodeBase64: 'data:image/png;base64,AAA',
+            });
+            evolutionClient.setWebhook.mockResolvedValueOnce(false);
+
+            await expect(service.start('tenant_1')).rejects.toThrow(BadRequestException);
+            expect(evolutionClient.deleteInstance).toHaveBeenCalledWith('omni-conn_1');
             expect(connectionRepo.delete).toHaveBeenCalledWith('conn_1');
         });
     });

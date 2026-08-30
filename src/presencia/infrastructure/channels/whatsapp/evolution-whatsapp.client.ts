@@ -1,8 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-type EvolutionConnectionState = 'connecting' | 'open' | 'close';
-
 /**
  * Wrapper fino sobre a Evolution API (WhatsApp não-oficial via Baileys). Concentra
  * todas as chamadas HTTP do fluxo de conexão por QR Code. Não conhece Prisma nem
@@ -78,23 +76,6 @@ export class EvolutionWhatsAppClient {
                 `[EvolutionWhatsAppClient] Erro de rede ao configurar webhook de ${instanceName}: ${String(err)}`,
             );
             return false;
-        }
-    }
-
-    /** Consulta o estado atual da sessão. Null em falha. */
-    async getConnectionState(instanceName: string): Promise<EvolutionConnectionState | null> {
-        try {
-            const res = await fetch(`${this.baseUrl()}/instance/connectionState/${instanceName}`, {
-                headers: this.headers(),
-            });
-            if (!res.ok) return null;
-            const json = (await res.json()) as { instance?: { state?: EvolutionConnectionState } };
-            return json.instance?.state ?? null;
-        } catch (err) {
-            this.logger.error(
-                `[EvolutionWhatsAppClient] Erro de rede ao consultar estado de ${instanceName}: ${String(err)}`,
-            );
-            return null;
         }
     }
 

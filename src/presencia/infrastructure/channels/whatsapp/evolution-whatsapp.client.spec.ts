@@ -89,25 +89,6 @@ describe('EvolutionWhatsAppClient', () => {
         });
     });
 
-    describe('getConnectionState', () => {
-        it('devolve o state em caso de sucesso', async () => {
-            fetchMock.mockResolvedValueOnce(
-                jsonResponse(200, { instance: { instanceName: 'omni-x', state: 'open' } }),
-            );
-            const state = await client.getConnectionState('omni-x');
-            expect(state).toBe('open');
-            expect(String(fetchMock.mock.calls[0][0])).toBe(
-                'http://evolution-api:8080/instance/connectionState/omni-x',
-            );
-        });
-
-        it('devolve null em erro HTTP', async () => {
-            fetchMock.mockResolvedValueOnce(jsonResponse(404, {}));
-            const state = await client.getConnectionState('omni-x');
-            expect(state).toBeNull();
-        });
-    });
-
     describe('fetchInstanceNumber', () => {
         it('devolve o número em caso de sucesso', async () => {
             fetchMock.mockResolvedValueOnce(
