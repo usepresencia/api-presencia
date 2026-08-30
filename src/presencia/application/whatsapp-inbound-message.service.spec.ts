@@ -1,0 +1,215 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { ConfigService } from '@nestjs/config';
+import { WhatsAppInboundMessageService } from './whatsapp-inbound-message.service';
+import type { ChannelProviderRegistry } from './channel-provider.registry';
+import type { PresenciaService } from './presencia.service';
+import type { DomainEventEmitterService } from './events/domain-event-emitter.service';
+import type { PresenciaWebSocketGateway } from '../presentation/websocket.gateway';
+import type { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
+import type { RedisService } from '@/shared/infrastructure/cache/redis.service';
+import type { IMessageRepository } from '../domain/message.repository.interface';
+import type { NormalizedIncomingMessage } from '../domain/messaging-channel.provider';
+
+function buildNormalized(
+    overrides: Partial<NormalizedIncomingMessage> = {},
+): NormalizedIncomingMessage {
+    return {
+        tenantId: 'tenant_1',
+        connectionId: 'conn_1',
+        clientIdentifier: '+5511999999999',
+        contentText: 'oi',
+        channel: 'whatsapp',
+        metadata: { externalId: 'wamid_1', profileName: 'Fulano' },
+        ...overrides,
+    };
+}
+
+describe('WhatsAppInboundMessageService', () => {
+    let service: WhatsAppInboundMessageService;
+    let provider: {
+        sendMessage: ReturnType<typeof vi.fn>;
+        sendTypingIndicator: ReturnType<typeof vi.fn>;
+    };
+    let channelRegistry: { get: ReturnType<typeof vi.fn> };
+    let presenciaService: { handleIncomingMessage: ReturnType<typeof vi.fn> };
+    let domainEventEmitter: { emit: ReturnType<typeof vi.fn> };
+    let wsGateway: {
+        emitNewMessage: ReturnType<typeof vi.fn>;
+        emitConversationUpdated: ReturnType<typeof vi.fn>;
+    };
+    let prisma: {
+        contact: {
+            findUnique: ReturnType<typeof vi.fn>;
+            create: ReturnType<typeof vi.fn>;
+            update: ReturnType<typeof vi.fn>;
+        };
+        conversation: {
+            findUnique: ReturnType<typeof vi.fn>;
+            create: ReturnType<typeof vi.fn>;
+            update: ReturnType<typeof vi.fn>;
+        };
+    };
+    let redis: { set: ReturnType<typeof vi.fn>; get: ReturnType<typeof vi.fn> };
+    let messageRepo: { create: ReturnType<typeof vi.fn> };
+
+    const contact = { id: 'contact_1', deletedAt: null, name: null };
+    const conversation = {
+        id: 'conv_1',
+        contactId: 'contact_1',
+        channel: 'whatsapp',
+        clientIdentifier: '+5511999999999',
+        connectionId: 'conn_1',
+        autoReplyEnabled: true,
+        presenciaEnabled: true,
+    };
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        provider = {
+            sendMessage: vi.fn().mockResolvedValue({ messageId: 'wamid_out' }),
+            sendTypingIndicator: vi.fn().mockResolvedValue(undefined),
+        };
+        channelRegistry = { get: vi.fn().mockReturnValue(provider) };
+        presenciaService = {
+            handleIncomingMessage: vi.fn().mockResolvedValue('Olá! Como posso ajudar?'),
+        };
+        domainEventEmitter = { emit: vi.fn() };
+        wsGateway = { emitNewMessage: vi.fn(), emitConversationUpdated: vi.fn() };
+        prisma = {
+            contact: {
+                findUnique: vi.fn().mockResolvedValue(contact),
+                create: vi.fn().mockResolvedValue(contact),
+                update: vi.fn().mockResolvedValue(contact),
+            },
+            conversation: {
+                findUnique: vi.fn().mockResolvedValue(conversation),
+                create: vi.fn().mockResolvedValue(conversation),
+                update: vi.fn().mockResolvedValue(conversation),
+            },
+        };
+        redis = {
+            set: vi.fn().mockResolvedValue(undefined),
+            get: vi.fn().mockImplementation(async (key: string) => {
+                // Simula o valor gravado no início do ingest (mesmo timestamp usado no debounce)
+                return redis.__lastSet;
+            }),
+        };
+        // O service grava o timestamp via redis.set; o teste captura o valor pra devolver no get
+        redis.set.mockImplementation(async (_key: string, value: string) => {
+            (redis as unknown as { __lastSet: string }).__lastSet = value;
+        });
+        messageRepo = {
+            create: vi
+                .fn()
+                .mockImplementation((_convId: string, data: Record<string, unknown>) =>
+                    Promise.resolve({ id: 'msg_1', createdAt: new Date(), ...data }),
+                ),
+        };
+        const config = { get: () => undefined } as unknown as ConfigService;
+        service = new WhatsAppInboundMessageService(
+            presenciaService as unknown as PresenciaService,
+            channelRegistry as unknown as ChannelProviderRegistry,
+            wsGateway as unknown as PresenciaWebSocketGateway,
+            prisma as unknown as PrismaService,
+            domainEventEmitter as unknown as DomainEventEmitterService,
+            redis as unknown as RedisService,
+            config,
+            messageRepo as unknown as IMessageRepository,
+        );
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('cria contato e conversa novos, persiste a mensagem do cliente e grava connectionId', async () => {
+        prisma.contact.findUnique.mockResolvedValue(null);
+        prisma.conversation.findUnique.mockResolvedValue(null);
+        prisma.contact.create.mockResolvedValueOnce(contact);
+        prisma.conversation.create.mockResolvedValueOnce({
+            ...conversation,
+            autoReplyEnabled: false,
+        });
+
+        await service.ingest(buildNormalized());
+
+        expect(prisma.contact.create).toHaveBeenCalledWith(
+            expect.objectContaining({ data: expect.objectContaining({ tenantId: 'tenant_1' }) }),
+        );
+        expect(prisma.conversation.create).toHaveBeenCalledWith(
+            expect.objectContaining({
+                data: expect.objectContaining({
+                    connectionId: 'conn_1',
+                    clientIdentifier: '+5511999999999',
+                }),
+            }),
+        );
+        expect(domainEventEmitter.emit).toHaveBeenCalledWith(
+            expect.objectContaining({ type: 'CONTACT_CREATED' }),
+        );
+        expect(messageRepo.create).toHaveBeenCalledWith(
+            'conv_1',
+            expect.objectContaining({ sender: 'client', contentText: 'oi' }),
+        );
+        expect(wsGateway.emitNewMessage).toHaveBeenCalled();
+    });
+
+    it('atualiza connectionId da conversa existente pra refletir a mensagem mais recente', async () => {
+        prisma.conversation.findUnique.mockResolvedValueOnce({
+            ...conversation,
+            connectionId: 'conn_old',
+        });
+
+        await service.ingest(buildNormalized({ connectionId: 'conn_new' }));
+
+        expect(prisma.conversation.update).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { id: 'conv_1' },
+                data: expect.objectContaining({ connectionId: 'conn_new' }),
+            }),
+        );
+    });
+
+    it('não processa resposta da IA quando autoReplyEnabled é false', async () => {
+        prisma.conversation.findUnique.mockResolvedValueOnce({
+            ...conversation,
+            autoReplyEnabled: false,
+        });
+
+        await service.ingest(buildNormalized());
+        await vi.runAllTimersAsync();
+
+        expect(presenciaService.handleIncomingMessage).not.toHaveBeenCalled();
+        expect(provider.sendMessage).not.toHaveBeenCalled();
+    });
+
+    it('processa a resposta da IA após o debounce de 5s e envia via provider.sendMessage', async () => {
+        await service.ingest(buildNormalized());
+        await vi.advanceTimersByTimeAsync(5000);
+        await vi.advanceTimersByTimeAsync(10000); // reação + digitação simuladas
+
+        expect(presenciaService.handleIncomingMessage).toHaveBeenCalledWith(
+            expect.objectContaining({ tenantId: 'tenant_1', conversationId: 'conv_1' }),
+        );
+        expect(provider.sendMessage).toHaveBeenCalledWith(
+            expect.objectContaining({
+                tenantId: 'tenant_1',
+                content: expect.stringContaining('Olá'),
+            }),
+        );
+        expect(messageRepo.create).toHaveBeenCalledWith(
+            'conv_1',
+            expect.objectContaining({ sender: 'presencia' }),
+        );
+    });
+
+    it('aborta o processamento se uma rajada mais recente sobrescreveu o timestamp no Redis', async () => {
+        await service.ingest(buildNormalized());
+        // Simula uma segunda mensagem chegando antes do debounce completar
+        (redis as unknown as { __lastSet: string }).__lastSet = 'outro-timestamp';
+        await vi.advanceTimersByTimeAsync(5000);
+        await vi.advanceTimersByTimeAsync(10000);
+
+        expect(presenciaService.handleIncomingMessage).not.toHaveBeenCalled();
+    });
+});
