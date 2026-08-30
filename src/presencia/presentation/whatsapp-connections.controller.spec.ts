@@ -55,12 +55,10 @@ describe('WhatsappConnectionsController', () => {
         };
         dashboardStats = { getStats: vi.fn().mockResolvedValue({ conversationsToday: 1 }) };
         evolutionActivation = {
-            start: vi
-                .fn()
-                .mockResolvedValue({
-                    connectionId: 'conn_1',
-                    qrCodeBase64: 'data:image/png;base64,AAA',
-                }),
+            start: vi.fn().mockResolvedValue({
+                connectionId: 'conn_1',
+                qrCodeBase64: 'data:image/png;base64,AAA',
+            }),
             regenerateQrCode: vi
                 .fn()
                 .mockResolvedValue({ qrCodeBase64: 'data:image/png;base64,BBB' }),
