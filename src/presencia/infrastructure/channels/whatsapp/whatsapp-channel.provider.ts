@@ -1,8 +1,6 @@
-import { Injectable, InternalServerErrorException, Logger, Inject } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { generateAppsecretProof } from './whatsapp.utils';
-import { WhatsAppConnectionType } from '@prisma/client';
-import type { WhatsAppConnectionEntity } from '../../../domain/whatsapp-connection.types';
+import { Injectable, InternalServerErrorException, Inject } from '@nestjs/common';
+import { MetaWhatsAppTransport } from './meta-whatsapp.transport';
+import { WhatsAppTransportFactory } from '../../../application/whatsapp-transport.factory';
 import type {
     IMessagingChannelProvider,
     NormalizedIncomingMessage,
@@ -10,338 +8,54 @@ import type {
 } from '../../../domain/messaging-channel.provider';
 import type { IWhatsAppConnectionRepository } from '../../../domain/whatsapp-connection.repository.interface';
 import { MessageChannel } from '../../../domain/conversation.types';
-import { DomainEventEmitterService } from '../../../application/events/domain-event-emitter.service';
-import { normalizePhoneNumber } from '@/shared/utils/phone-normalizer.util';
 
-const META_GRAPH_VERSION = 'v25.0';
-
-interface WhatsAppWebhookValue {
-    metadata?: { phone_number_id?: string };
-    contacts?: Array<{
-        profile?: { name?: string };
-    }>;
-    messages?: Array<{
-        id?: string;
-        from: string;
-        type: string;
-        text?: { body: string };
-        image?: { id?: string; caption?: string };
-        audio?: { id: string };
-        context?: { id?: string };
-    }>;
-}
-
-interface WhatsAppWebhookPayload {
-    entry?: Array<{
-        changes?: Array<{
-            value?: WhatsAppWebhookValue;
-        }>;
-    }>;
-}
-
+/**
+ * Fachada de IMessagingChannelProvider pro canal 'whatsapp' — resolve a
+ * conexão e delega pro transporte certo (Meta ou Evolution) via
+ * WhatsAppTransportFactory. Não conhece Graph API nem Evolution API.
+ * @module presencia/infrastructure/channels/whatsapp
+ * @author Presencia <@presencia.com.br>
+ */
 @Injectable()
 export class WhatsAppChannelProvider implements IMessagingChannelProvider {
     readonly channel: MessageChannel = 'whatsapp';
-    private readonly logger = new Logger(WhatsAppChannelProvider.name);
 
     constructor(
+        private readonly transportFactory: WhatsAppTransportFactory,
+        private readonly metaTransport: MetaWhatsAppTransport,
         @Inject('IWhatsAppConnectionRepository')
         private readonly connectionRepo: IWhatsAppConnectionRepository,
-        private readonly config: ConfigService,
-        private readonly domainEventEmitter: DomainEventEmitterService,
     ) {}
 
-    /** @param payload - Raw WhatsApp webhook body. @returns Normalized message or null if no actionable message. */
+    /** Quem sabe o formato do payload é o controller de origem (Meta hoje é o único). */
     async parseIncoming(payload: unknown): Promise<NormalizedIncomingMessage | null> {
-        const body = payload as WhatsAppWebhookPayload;
-        const value = body.entry?.[0]?.changes?.[0]?.value;
-
-        // Status updates e outros eventos não têm messages — ignorar silenciosamente
-        if (!value?.messages?.length) {
-            return null;
-        }
-
-        const msg = value.messages[0];
-        const phoneNumberId = value.metadata?.phone_number_id;
-        if (!phoneNumberId) {
-            this.logger.warn('[WhatsAppChannelProvider] Webhook recebido sem phone_number_id');
-            return null;
-        }
-
-        const connection = await this.connectionRepo.findByPhoneNumberId(phoneNumberId);
-        if (!connection) {
-            return null;
-        }
-
-        const contentText =
-            msg.text?.body ?? msg.image?.caption ?? (msg.type === 'text' ? '' : `[${msg.type}]`);
-        const mediaId = msg.image?.id ?? msg.audio?.id ?? undefined;
-        return {
-            tenantId: connection.tenantId,
-            clientIdentifier: normalizePhoneNumber(msg.from),
-            contentText: contentText.trim() || '[no text]',
-            channel: 'whatsapp',
-            metadata: {
-                externalId: msg.id ?? null,
-                waId: msg.from,
-                messageType: msg.type,
-                profileName: value.contacts?.[0]?.profile?.name ?? null,
-                replyToExternalId: msg.context?.id ?? undefined,
-                mediaId,
-                mediaKind: msg.image ? 'image' : msg.audio ? 'audio' : undefined,
-            },
-        };
+        return this.metaTransport.parseIncoming(payload);
     }
 
-    /** @param params - tenantId, clientIdentifier, content; sends via WhatsApp Cloud API v25.0. */
-    // TODO(evolution): quando houver segundo provedor, resolver o transporte por
-    // connection.provider via factory em vez de chamar a Graph API diretamente.
     async sendMessage(params: SendMessageParams): Promise<{ messageId: string | null }> {
         const connection = await this.connectionRepo.findDefaultByTenantId(params.tenantId);
         if (!connection) {
-            this.logger.error(
-                `[WhatsAppChannelProvider] Sem conexão WhatsApp padrão para tenant ${params.tenantId}`,
-            );
             throw new InternalServerErrorException('Conexão WhatsApp não disponível');
         }
-
-        const appSecret = this.config.get<string>('META_APP_SECRET');
-        const token = this.getEffectiveToken(connection);
-        const proof = appSecret ? generateAppsecretProof(token, appSecret) : null;
-
-        const baseUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${connection.phoneNumberId}/messages`;
-        const url = proof ? `${baseUrl}?appsecret_proof=${proof}` : baseUrl;
-
-        const to = params.clientIdentifier.replace(/\D/g, '');
-        if (!to) {
-            throw new InternalServerErrorException('clientIdentifier inválido: não contém dígitos');
-        }
-
-        const body = params.templateName
-            ? {
-                  messaging_product: 'whatsapp',
-                  recipient_type: 'individual',
-                  to,
-                  type: 'template',
-                  template: {
-                      name: params.templateName,
-                      language: { code: params.templateLanguage || 'pt_BR' },
-                      ...(params.templateParams?.length && {
-                          components: [
-                              {
-                                  type: 'body',
-                                  parameters: params.templateParams.map(text => ({
-                                      type: 'text',
-                                      text,
-                                  })),
-                              },
-                          ],
-                      }),
-                  },
-              }
-            : {
-                  messaging_product: 'whatsapp',
-                  recipient_type: 'individual',
-                  to,
-                  ...(params.replyToExternalId && {
-                      context: { message_id: params.replyToExternalId },
-                  }),
-                  type: 'text',
-                  text: { body: params.content },
-              };
-
-        const res = await fetch(url, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify(body as object),
-        });
-
-        if (!res.ok) {
-            const text = await res.text();
-
-            // Sprint 2 #2.9b — detectar token expirado/inválido (Meta error code 190).
-            // Atualiza o status da conexão e emite evento para que o listener notifique o admin.
-            if (res.status === 401) {
-                try {
-                    const errBody = JSON.parse(text) as { error?: { code?: number } };
-                    if (errBody.error?.code === 190) {
-                        this.logger.error(
-                            `[WHATSAPP_TOKEN_EXPIRED]: Token inválido/expirado para tenant ${params.tenantId}, ` +
-                                `connection ${connection.id} (Meta error code 190)`,
-                        );
-                        await this.connectionRepo.updateStatus(connection.id, { status: 'error' });
-                        this.domainEventEmitter.emit({
-                            type: 'WHATSAPP_TOKEN_EXPIRED',
-                            tenantId: params.tenantId,
-                            occurredAt: new Date(),
-                            payload: {
-                                connectionId: connection.id,
-                                phoneNumberId: connection.phoneNumberId,
-                            },
-                            source: 'WHATSAPP',
-                        });
-                    }
-                } catch {
-                    // body parse failed — fall through to generic error
-                }
-            }
-
-            // Round 4 fix (I4): se a mensagem tinha citação (context.message_id), a
-            // Meta pode rejeitar só por causa dela (ex.: wamid muito antigo/deletado)
-            // — sem isso, o turno inteiro derrubava (webhook aborta bolhas restantes;
-            // citação manual do profissional nem chega a ser enviada nem persistida)
-            // por causa de um problema que é só da citação, não da mensagem em si.
-            // Tenta reenviar UMA vez sem `context` (texto normal, sem citação) antes
-            // de lançar a exceção. Se o retry também falhar, cai no tratamento de
-            // erro original abaixo (log + throw).
-            if (params.replyToExternalId) {
-                const retryBody: Record<string, unknown> = { ...(body as Record<string, unknown>) };
-                delete retryBody.context;
-
-                this.logger.warn(
-                    `[WhatsAppChannelProvider] Falha ao enviar com citação (status ${res.status}), ` +
-                        `reenviando sem context.message_id (tenant ${params.tenantId})`,
-                );
-
-                const retryRes = await fetch(url, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        Authorization: `Bearer ${token}`,
-                    },
-                    body: JSON.stringify(retryBody),
-                });
-
-                if (retryRes.ok) {
-                    const retryResponseBody = (await retryRes.json()) as {
-                        messages?: { id?: string }[];
-                    };
-                    return { messageId: retryResponseBody.messages?.[0]?.id ?? null };
-                }
-            }
-
-            this.logger.error(
-                `[WhatsAppChannelProvider] WhatsApp API error: ${res.status} ${text}`,
-            );
-            throw new InternalServerErrorException('Falha ao enviar mensagem WhatsApp');
-        }
-
-        const responseBody = (await res.json()) as { messages?: { id?: string }[] };
-        return { messageId: responseBody.messages?.[0]?.id ?? null };
+        const transport = this.transportFactory.getTransport(connection);
+        return transport.sendMessage(connection, params);
     }
 
-    /**
-     * Envia indicador de digitação ("typing...") e marca mensagem como lida.
-     * Específico da WhatsApp Cloud API — acoplado ao message_id inbound.
-     *
-     * O indicador desaparece automaticamente após 25s ou quando uma
-     * mensagem é enviada (o que ocorrer primeiro).
-     */
+    /** @param messageId - externalId da mensagem inbound (wamid da Meta). */
     async sendTypingIndicator(tenantId: string, messageId: string): Promise<void> {
         const connection = await this.connectionRepo.findDefaultByTenantId(tenantId);
         if (!connection) return;
-
-        const token = this.getEffectiveToken(connection);
-        const appSecret = this.config.get<string>('META_APP_SECRET');
-        const proof = appSecret ? generateAppsecretProof(token, appSecret) : null;
-
-        const baseUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${connection.phoneNumberId}/messages`;
-        const url = proof ? `${baseUrl}?appsecret_proof=${proof}` : baseUrl;
-
-        const body = {
-            messaging_product: 'whatsapp',
-            status: 'read',
-            message_id: messageId,
-            typing_indicator: { type: 'text' },
-        };
-
-        try {
-            await fetch(url, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify(body),
-            });
-        } catch (error) {
-            // Logar mas não bloquear — typing indicator é best-effort
-            this.logger.warn(
-                `[TYPING_INDICATOR_ERROR]: ${error instanceof Error ? error.message : String(error)}`,
-            );
-        }
+        const transport = this.transportFactory.getTransport(connection);
+        await transport.sendTypingIndicator(connection, { number: '', messageId, delayMs: 0 });
     }
 
-    /**
-     * Resolve um media id recebido no webhook (imagem/áudio) para os bytes
-     * originais: 1) consulta a Graph API pelo media id pra pegar a URL
-     * temporária de download, 2) baixa os bytes com o mesmo token da conexão
-     * (a URL da Meta exige Bearer, não é publicamente acessível). Usado só
-     * quando alguém (ex.: o bridge da ouvidoria) precisa repassar a mídia pra
-     * um serviço externo (OpenAI), que não teria como autenticar contra a Meta.
-     */
+    /** Resolve mídia recebida — hoje só a Meta suporta (usado pelo bridge da ouvidoria). */
     async resolveIncomingMedia(
         tenantId: string,
         mediaId: string,
     ): Promise<{ buffer: Buffer; mimeType: string } | null> {
         const connection = await this.connectionRepo.findDefaultByTenantId(tenantId);
         if (!connection) return null;
-
-        const token = this.getEffectiveToken(connection);
-        const appSecret = this.config.get<string>('META_APP_SECRET');
-        const proof = appSecret ? generateAppsecretProof(token, appSecret) : null;
-
-        const metaUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${mediaId}${proof ? `?appsecret_proof=${proof}` : ''}`;
-
-        try {
-            const metaRes = await fetch(metaUrl, {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-            if (!metaRes.ok) {
-                this.logger.error(
-                    `[WHATSAPP_MEDIA_RESOLVE]: Graph API retornou ${metaRes.status} pro media id ${mediaId}`,
-                );
-                return null;
-            }
-            const meta = (await metaRes.json()) as { url?: string; mime_type?: string };
-            if (!meta.url) return null;
-
-            const mediaRes = await fetch(meta.url, {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-            if (!mediaRes.ok) {
-                this.logger.error(
-                    `[WHATSAPP_MEDIA_DOWNLOAD]: Falha ao baixar mídia ${mediaId} (status ${mediaRes.status})`,
-                );
-                return null;
-            }
-
-            const buffer = Buffer.from(await mediaRes.arrayBuffer());
-            return { buffer, mimeType: meta.mime_type ?? 'application/octet-stream' };
-        } catch (error) {
-            this.logger.error(
-                `[WHATSAPP_MEDIA_RESOLVE]: Falha ao resolver media id ${mediaId}: ${
-                    error instanceof Error ? error.message : String(error)
-                }`,
-            );
-            return null;
-        }
-    }
-
-    private getEffectiveToken(connection: WhatsAppConnectionEntity): string {
-        if (connection.connectionType === WhatsAppConnectionType.platform_exclusive) {
-            const systemToken = this.config.get<string>('META_SYSTEM_USER_TOKEN');
-            if (!systemToken) {
-                throw new InternalServerErrorException('META_SYSTEM_USER_TOKEN não configurado');
-            }
-            return systemToken;
-        }
-        if (!connection.accessToken) {
-            throw new InternalServerErrorException('accessToken ausente para conexão coex');
-        }
-        return connection.accessToken;
+        return this.metaTransport.resolveIncomingMedia(connection, mediaId);
     }
 }
