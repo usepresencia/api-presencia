@@ -12,7 +12,7 @@ import type { WhatsAppConnectionEntity } from '../domain/whatsapp-connection.typ
 export class WhatsAppTransportFactory {
     constructor(private readonly metaTransport: MetaWhatsAppTransport) {}
 
-    getTransport(connection: WhatsAppConnectionEntity): IWhatsAppTransport {
+    getTransport(_connection: WhatsAppConnectionEntity): IWhatsAppTransport {
         return this.metaTransport;
     }
 }
