@@ -534,10 +534,9 @@ enum WhatsAppConnectionMode {
 }
 
 /// Provedor de transporte da conexão WhatsApp.
-/// TODO(evolution): ao implementar o provedor Evolution API, adicionar o valor
-/// `evolution` e rotear envio/ativação por este campo (strategy + factory).
 enum WhatsAppProvider {
   meta_cloud
+  evolution
 }
 
 model WhatsAppConnection {
@@ -557,6 +556,8 @@ model WhatsAppConnection {
   status                     WhatsAppConnectionStatus @default(pending_verification)
   /// Discriminador do transporte (Cloud API oficial hoje; Evolution API futuramente).
   provider                   WhatsAppProvider         @default(meta_cloud)
+  /// Nome da instância na Evolution API (formato "omni-<connectionId>"). Null para conexões meta_cloud.
+  evolutionInstanceName      String?
   /// Modo detectado pelo health_status da Meta. O connection_type da UI é apenas dica.
   detectedMode               WhatsAppConnectionMode   @default(unknown)
   /// PIN de duas etapas gerado no register, cifrado com AES-256-GCM (iv:authTag:ciphertext).
@@ -586,6 +587,7 @@ model WhatsAppConnection {
   @@index([tenantId, isDefault])
   @@index([phoneNumberId])
   @@index([facebookUserId])
+  @@index([evolutionInstanceName])
 }
 
 model WhatsAppHealthSnapshot {

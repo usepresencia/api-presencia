@@ -2,6 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 import { WhatsappConnectionsController } from './whatsapp-connections.controller';
 import type { WhatsAppConnectionsService } from '../application/whatsapp-connections.service';
 import type { WhatsAppDashboardStatsService } from '../application/whatsapp-dashboard-stats.service';
+import type { WhatsAppEvolutionActivationService } from '../application/whatsapp-evolution-activation.service';
 import type { WhatsAppConnectionEntity } from '../domain/whatsapp-connection.types';
 import type { WhatsAppConnectionListItem } from '../application/whatsapp-connections.service';
 
@@ -35,6 +36,10 @@ describe('WhatsappConnectionsController', () => {
         delete: ReturnType<typeof vi.fn>;
     };
     let dashboardStats: { getStats: ReturnType<typeof vi.fn> };
+    let evolutionActivation: {
+        start: ReturnType<typeof vi.fn>;
+        regenerateQrCode: ReturnType<typeof vi.fn>;
+    };
     let controller: WhatsappConnectionsController;
 
     beforeEach(() => {
@@ -49,10 +54,39 @@ describe('WhatsappConnectionsController', () => {
             delete: vi.fn().mockResolvedValue(undefined),
         };
         dashboardStats = { getStats: vi.fn().mockResolvedValue({ conversationsToday: 1 }) };
+        evolutionActivation = {
+            start: vi.fn().mockResolvedValue({
+                connectionId: 'conn_1',
+                qrCodeBase64: 'data:image/png;base64,AAA',
+            }),
+            regenerateQrCode: vi
+                .fn()
+                .mockResolvedValue({ qrCodeBase64: 'data:image/png;base64,BBB' }),
+        };
         controller = new WhatsappConnectionsController(
             connectionsService as unknown as WhatsAppConnectionsService,
             dashboardStats as unknown as WhatsAppDashboardStatsService,
+            evolutionActivation as unknown as WhatsAppEvolutionActivationService,
         );
+    });
+
+    describe('startEvolution', () => {
+        it('delega ao evolutionActivation.start', async () => {
+            const result = await controller.startEvolution({ tenantId: 't1' });
+            expect(evolutionActivation.start).toHaveBeenCalledWith('t1');
+            expect(result).toEqual({
+                connectionId: 'conn_1',
+                qrCodeBase64: 'data:image/png;base64,AAA',
+            });
+        });
+    });
+
+    describe('regenerateEvolutionQrCode', () => {
+        it('delega ao evolutionActivation.regenerateQrCode', async () => {
+            const result = await controller.regenerateEvolutionQrCode({ tenantId: 't1' }, 'conn_1');
+            expect(evolutionActivation.regenerateQrCode).toHaveBeenCalledWith('t1', 'conn_1');
+            expect(result).toEqual({ qrCodeBase64: 'data:image/png;base64,BBB' });
+        });
     });
 
     describe('refresh', () => {

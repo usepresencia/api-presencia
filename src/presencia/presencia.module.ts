@@ -64,13 +64,16 @@ import { FacebookMetaWebhookController } from './presentation/facebook-meta-webh
 import { ChatController } from './presentation/chat.controller';
 import { AssistantController } from './presentation/assistant.controller';
 import { WhatsappConnectionsController } from './presentation/whatsapp-connections.controller';
+import { WhatsappEvolutionWebhookController } from './presentation/whatsapp-evolution-webhook.controller';
 import { WhatsAppTemplatesController } from './presentation/whatsapp-templates.controller';
 import { PresenciaWebSocketGateway } from './presentation/websocket.gateway';
 import { AssistantProfileService } from './application/assistant/assistant-profile.service';
 import { WhatsAppConnectionsService } from './application/whatsapp-connections.service';
 import { WhatsAppDashboardStatsService } from './application/whatsapp-dashboard-stats.service';
 import { MetaWhatsAppClient } from './infrastructure/channels/whatsapp/meta-whatsapp.client';
+import { EvolutionWhatsAppClient } from './infrastructure/channels/whatsapp/evolution-whatsapp.client';
 import { WhatsAppActivationService } from './application/whatsapp-activation.service';
+import { WhatsAppEvolutionActivationService } from './application/whatsapp-evolution-activation.service';
 import { WhatsAppHealthSnapshotCronService } from './application/whatsapp-health-snapshot.cron';
 import { EncryptionService } from '@/shared/infrastructure/crypto/encryption.service';
 import { FacebookComplianceService } from './application/facebook-compliance.service';
@@ -130,6 +133,7 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         ChatController,
         AssistantController,
         WhatsappConnectionsController,
+        WhatsappEvolutionWebhookController,
         WhatsAppTemplatesController,
         MetricsController,
         GoogleCalendarWebhookController,
@@ -218,6 +222,8 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         EncryptionService,
         MetaWhatsAppClient,
         WhatsAppActivationService,
+        EvolutionWhatsAppClient,
+        WhatsAppEvolutionActivationService,
         FacebookComplianceService,
         ChannelProviderRegistry,
         WhatsAppChannelProvider,

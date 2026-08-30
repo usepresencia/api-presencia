@@ -20,8 +20,9 @@ export interface WhatsAppConnectionEntity {
     displayName: string | null;
     isDefault: boolean;
     status: WhatsAppConnectionStatus;
-    /** TODO(evolution): rotear envio/ativação por este campo quando houver segundo provedor. */
     provider: WhatsAppProvider;
+    /** Nome da instância na Evolution API ("omni-<connectionId>"). Null para conexões meta_cloud. */
+    evolutionInstanceName: string | null;
     detectedMode: WhatsAppConnectionMode;
     /** PIN de duas etapas cifrado (AES-256-GCM). Nunca em texto puro. */
     twoStepPin: string | null;
@@ -54,6 +55,7 @@ export interface CreateWhatsAppConnectionData {
     displayName?: string | null;
     isDefault?: boolean;
     status: WhatsAppConnectionStatus;
+    provider?: WhatsAppProvider;
 }
 
 export interface UpdateWhatsAppConnectionData {
@@ -83,4 +85,7 @@ export interface UpdateWhatsAppConnectionHealthData {
     messagingLimitTier?: string | null;
     conversationsUsedToday?: number | null;
     usageCheckedAt?: Date | null;
+    evolutionInstanceName?: string;
+    phoneNumberId?: string;
+    whatsAppBusinessAccountId?: string;
 }

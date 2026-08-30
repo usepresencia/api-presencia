@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { BadRequestException } from '@nestjs/common';
 import { WhatsAppConnectionsService } from './whatsapp-connections.service';
 import type { WhatsAppActivationService } from './whatsapp-activation.service';
+import type { WhatsAppEvolutionActivationService } from './whatsapp-evolution-activation.service';
 import type { MetaWhatsAppClient } from '../infrastructure/channels/whatsapp/meta-whatsapp.client';
 import type { IWhatsAppConnectionRepository } from '../domain/whatsapp-connection.repository.interface';
 import type { WhatsAppConnectionEntity } from '../domain/whatsapp-connection.types';
@@ -37,6 +38,7 @@ describe('WhatsAppConnectionsService', () => {
     let repo: Record<string, ReturnType<typeof vi.fn>>;
     let metaClient: { exchangeCodeForToken: ReturnType<typeof vi.fn> };
     let activation: { activate: ReturnType<typeof vi.fn>; refreshHealth: ReturnType<typeof vi.fn> };
+    let evolutionActivation: { disconnect: ReturnType<typeof vi.fn> };
     let prisma: {
         entitlement: { findUnique: ReturnType<typeof vi.fn> };
         assistantProfile: { findFirst: ReturnType<typeof vi.fn> };
@@ -58,6 +60,7 @@ describe('WhatsAppConnectionsService', () => {
             activate: vi.fn().mockResolvedValue({ ...baseConnection, status: 'connected' }),
             refreshHealth: vi.fn().mockResolvedValue({ ...baseConnection, status: 'connected' }),
         };
+        evolutionActivation = { disconnect: vi.fn().mockResolvedValue(undefined) };
         prisma = {
             entitlement: { findUnique: vi.fn().mockResolvedValue({ plan: 'essential' }) },
             assistantProfile: { findFirst: vi.fn().mockResolvedValue({ isActive: true }) },
@@ -77,6 +80,7 @@ describe('WhatsAppConnectionsService', () => {
             repo as unknown as IWhatsAppConnectionRepository,
             metaClient as unknown as MetaWhatsAppClient,
             activation as unknown as WhatsAppActivationService,
+            evolutionActivation as unknown as WhatsAppEvolutionActivationService,
         );
         // fetchFacebookUserId usa fetch direto; stub para não bater na rede
         vi.stubGlobal(
@@ -255,6 +259,29 @@ describe('WhatsAppConnectionsService', () => {
             await expect(service.refresh('tenant_1', 'other')).rejects.toThrow(
                 'WhatsApp connection not found',
             );
+        });
+    });
+
+    describe('delete', () => {
+        it('chama evolutionActivation.disconnect quando a conexão é evolution', async () => {
+            const conn = { ...baseConnection, isDefault: false, provider: 'evolution' };
+            repo.findByTenantAndId.mockResolvedValueOnce(conn);
+            repo.findManyByTenantId.mockResolvedValueOnce([conn]);
+
+            await service.delete('tenant_1', 'conn_1');
+
+            expect(evolutionActivation.disconnect).toHaveBeenCalledWith(conn);
+            expect(repo.delete).toHaveBeenCalledWith('conn_1');
+        });
+
+        it('não chama evolutionActivation.disconnect para conexão meta_cloud', async () => {
+            const conn = { ...baseConnection, isDefault: false, provider: 'meta_cloud' };
+            repo.findByTenantAndId.mockResolvedValueOnce(conn);
+            repo.findManyByTenantId.mockResolvedValueOnce([conn]);
+
+            await service.delete('tenant_1', 'conn_1');
+
+            expect(evolutionActivation.disconnect).not.toHaveBeenCalled();
         });
     });
 });

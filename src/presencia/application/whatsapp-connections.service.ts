@@ -10,6 +10,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { MetaWhatsAppClient } from '../infrastructure/channels/whatsapp/meta-whatsapp.client';
 import { WhatsAppActivationService } from './whatsapp-activation.service';
+import { WhatsAppEvolutionActivationService } from './whatsapp-evolution-activation.service';
 import {
     mapMessagingTier,
     mapMessagingUsageTrend,
@@ -94,6 +95,7 @@ export class WhatsAppConnectionsService {
         private readonly connectionRepo: IWhatsAppConnectionRepository,
         private readonly metaClient: MetaWhatsAppClient,
         private readonly activationService: WhatsAppActivationService,
+        private readonly evolutionActivation: WhatsAppEvolutionActivationService,
     ) {}
 
     /**
@@ -307,6 +309,9 @@ export class WhatsAppConnectionsService {
         const wasDefault = conn.isDefault;
         const remaining = await this.connectionRepo.findManyByTenantId(tenantId);
         const next = remaining.filter(c => c.id !== id)[0];
+        if (conn.provider === 'evolution') {
+            await this.evolutionActivation.disconnect(conn);
+        }
         await this.connectionRepo.delete(id);
         if (wasDefault && next) {
             await this.connectionRepo.setDefault(tenantId, next.id);
