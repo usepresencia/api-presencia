@@ -67,19 +67,25 @@ export class WhatsAppInboundMessageService {
     private async sleepWithTyping(
         ms: number,
         tenantId: string,
+        clientIdentifier: string,
         messageId: string | null,
         provider: WhatsAppChannelProvider,
     ): Promise<void> {
-        if (messageId && typeof provider.sendTypingIndicator === 'function') {
-            await provider.sendTypingIndicator(tenantId, messageId);
+        if (messageId) {
+            await provider.sendTypingIndicator(tenantId, clientIdentifier, messageId, ms);
         }
         const renewEvery = WhatsAppInboundMessageService.TYPING_RENEWAL_INTERVAL_MS;
         let remaining = ms;
         while (remaining > renewEvery) {
             await this.sleep(renewEvery);
             remaining -= renewEvery;
-            if (messageId && typeof provider.sendTypingIndicator === 'function') {
-                await provider.sendTypingIndicator(tenantId, messageId);
+            if (messageId) {
+                await provider.sendTypingIndicator(
+                    tenantId,
+                    clientIdentifier,
+                    messageId,
+                    renewEvery,
+                );
             }
         }
         if (remaining > 0) await this.sleep(remaining);
@@ -271,12 +277,9 @@ export class WhatsAppInboundMessageService {
                         return;
                     }
 
-                    if (externalId && typeof whatsappProvider.sendTypingIndicator === 'function') {
+                    if (externalId) {
                         await this.sleep(this.calculateReactionDelay());
-                    }
-
-                    if (externalId && typeof whatsappProvider.sendTypingIndicator === 'function') {
-                        await whatsappProvider.sendTypingIndicator(tenantId, externalId);
+                        await whatsappProvider.markAsRead(tenantId, phoneE164, externalId);
                     }
 
                     const responseText = await this.presenciaService.handleIncomingMessage({
@@ -304,6 +307,7 @@ export class WhatsAppInboundMessageService {
                         await this.sleepWithTyping(
                             this.calculateTypingDelay(bubble.content.length),
                             tenantId,
+                            phoneE164,
                             externalId ?? null,
                             whatsappProvider,
                         );

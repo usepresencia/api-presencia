@@ -100,14 +100,27 @@ export class EvolutionWhatsAppTransport implements IWhatsAppTransport {
 
     async sendTypingIndicator(
         connection: WhatsAppConnectionEntity,
-        params: { number: string; messageId: string | null; delayMs: number },
+        params: { clientIdentifier: string; messageId: string; delayMs: number },
     ): Promise<void> {
         if (!connection.evolutionInstanceName) return;
+        // clientIdentifier chega em E.164 (+55...) — a Evolution espera só dígitos.
+        const number = params.clientIdentifier.replace(/\D/g, '');
         await this.evolutionClient.sendPresence(
             connection.evolutionInstanceName,
-            params.number,
+            number,
             'composing',
             params.delayMs,
         );
+    }
+
+    async markAsRead(
+        connection: WhatsAppConnectionEntity,
+        params: { clientIdentifier: string; messageId: string },
+    ): Promise<void> {
+        if (!connection.evolutionInstanceName) return;
+        const remoteJid = `${params.clientIdentifier.replace(/\D/g, '')}@s.whatsapp.net`;
+        await this.evolutionClient.markAsRead(connection.evolutionInstanceName, [
+            { remoteJid, fromMe: false, id: params.messageId },
+        ]);
     }
 }

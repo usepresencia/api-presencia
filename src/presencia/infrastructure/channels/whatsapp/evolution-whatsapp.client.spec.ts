@@ -228,4 +228,31 @@ describe('EvolutionWhatsAppClient', () => {
             expect(ok).toBe(false);
         });
     });
+
+    describe('markAsRead', () => {
+        const readMessages = [
+            { remoteJid: '5511999999999@s.whatsapp.net', fromMe: false, id: 'MSG1' },
+        ];
+
+        it('devolve true em caso de sucesso', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(201, {}));
+            const ok = await client.markAsRead('omni-x', readMessages);
+            expect(ok).toBe(true);
+            const [url, init] = fetchMock.mock.calls[0];
+            expect(String(url)).toBe('http://evolution-api:8080/chat/markMessageAsRead/omni-x');
+            expect(JSON.parse(init.body)).toEqual({ readMessages });
+        });
+
+        it('devolve false em erro HTTP', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(400, {}));
+            const ok = await client.markAsRead('omni-x', readMessages);
+            expect(ok).toBe(false);
+        });
+
+        it('devolve false em erro de rede', async () => {
+            fetchMock.mockRejectedValueOnce(new Error('network down'));
+            const ok = await client.markAsRead('omni-x', readMessages);
+            expect(ok).toBe(false);
+        });
+    });
 });

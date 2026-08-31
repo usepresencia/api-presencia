@@ -29,6 +29,7 @@ describe('WhatsAppInboundMessageService', () => {
     let provider: {
         sendMessage: ReturnType<typeof vi.fn>;
         sendTypingIndicator: ReturnType<typeof vi.fn>;
+        markAsRead: ReturnType<typeof vi.fn>;
     };
     let channelRegistry: { get: ReturnType<typeof vi.fn> };
     let presenciaService: { handleIncomingMessage: ReturnType<typeof vi.fn> };
@@ -68,6 +69,7 @@ describe('WhatsAppInboundMessageService', () => {
         provider = {
             sendMessage: vi.fn().mockResolvedValue({ messageId: 'wamid_out' }),
             sendTypingIndicator: vi.fn().mockResolvedValue(undefined),
+            markAsRead: vi.fn().mockResolvedValue(undefined),
         };
         channelRegistry = { get: vi.fn().mockReturnValue(provider) };
         presenciaService = {
@@ -200,6 +202,20 @@ describe('WhatsAppInboundMessageService', () => {
         expect(messageRepo.create).toHaveBeenCalledWith(
             'conv_1',
             expect.objectContaining({ sender: 'presencia' }),
+        );
+    });
+
+    it('marca como lida e envia o indicador de digitação com o clientIdentifier (não mais vazio)', async () => {
+        await service.ingest(buildNormalized());
+        await vi.advanceTimersByTimeAsync(5000);
+        await vi.advanceTimersByTimeAsync(10000);
+
+        expect(provider.markAsRead).toHaveBeenCalledWith('tenant_1', '+5511999999999', 'wamid_1');
+        expect(provider.sendTypingIndicator).toHaveBeenCalledWith(
+            'tenant_1',
+            '+5511999999999',
+            'wamid_1',
+            expect.any(Number),
         );
     });
 

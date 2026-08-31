@@ -11,6 +11,7 @@ describe('WhatsAppChannelProvider (fachada)', () => {
         parseIncoming: ReturnType<typeof vi.fn>;
         sendMessage: ReturnType<typeof vi.fn>;
         sendTypingIndicator: ReturnType<typeof vi.fn>;
+        markAsRead: ReturnType<typeof vi.fn>;
     };
     let metaTransport: {
         parseIncoming: ReturnType<typeof vi.fn>;
@@ -28,6 +29,7 @@ describe('WhatsAppChannelProvider (fachada)', () => {
             parseIncoming: vi.fn(),
             sendMessage: vi.fn().mockResolvedValue({ messageId: 'wamid_1' }),
             sendTypingIndicator: vi.fn().mockResolvedValue(undefined),
+            markAsRead: vi.fn().mockResolvedValue(undefined),
         };
         metaTransport = {
             parseIncoming: vi.fn().mockResolvedValue({ tenantId: 't1' }),
@@ -107,17 +109,56 @@ describe('WhatsAppChannelProvider (fachada)', () => {
         ).rejects.toThrow('Conexão WhatsApp não disponível');
     });
 
-    it('sendTypingIndicator resolve a conexão padrão e delega pro transport com messageId', async () => {
-        await provider.sendTypingIndicator('t1', 'wamid_1');
+    it('sendTypingIndicator resolve a conexão padrão e delega pro transport com clientIdentifier/messageId/delayMs', async () => {
+        await provider.sendTypingIndicator('t1', '+5511999999999', 'wamid_1', 3000);
         expect(transport.sendTypingIndicator).toHaveBeenCalledWith(
             { id: 'conn_1', provider: 'meta_cloud' },
-            { number: '', messageId: 'wamid_1', delayMs: 0 },
+            { clientIdentifier: '+5511999999999', messageId: 'wamid_1', delayMs: 3000 },
         );
+    });
+
+    it('sendTypingIndicator usa a conexão da Conversation quando ela tem connectionId (mesmo roteamento do sendMessage)', async () => {
+        prisma.conversation.findUnique.mockResolvedValueOnce({ connectionId: 'conn_evo' });
+        connectionRepo.findById.mockResolvedValueOnce({ id: 'conn_evo', provider: 'evolution' });
+
+        await provider.sendTypingIndicator('t1', '+5511999999999', 'MSG1', 3000);
+
+        expect(connectionRepo.findById).toHaveBeenCalledWith('conn_evo');
+        expect(connectionRepo.findDefaultByTenantId).not.toHaveBeenCalled();
+        expect(factory.getTransport).toHaveBeenCalledWith({
+            id: 'conn_evo',
+            provider: 'evolution',
+        });
     });
 
     it('sendTypingIndicator não lança se não há conexão padrão (best-effort)', async () => {
         connectionRepo.findDefaultByTenantId.mockResolvedValueOnce(null);
-        await expect(provider.sendTypingIndicator('t1', 'wamid_1')).resolves.toBeUndefined();
+        await expect(
+            provider.sendTypingIndicator('t1', '+5511999999999', 'wamid_1', 3000),
+        ).resolves.toBeUndefined();
+    });
+
+    it('markAsRead resolve a conexão da Conversation e delega pro transport', async () => {
+        prisma.conversation.findUnique.mockResolvedValueOnce({ connectionId: 'conn_evo' });
+        connectionRepo.findById.mockResolvedValueOnce({ id: 'conn_evo', provider: 'evolution' });
+
+        await provider.markAsRead('t1', '+5511999999999', 'MSG1');
+
+        expect(factory.getTransport).toHaveBeenCalledWith({
+            id: 'conn_evo',
+            provider: 'evolution',
+        });
+        expect(transport.markAsRead).toHaveBeenCalledWith(
+            { id: 'conn_evo', provider: 'evolution' },
+            { clientIdentifier: '+5511999999999', messageId: 'MSG1' },
+        );
+    });
+
+    it('markAsRead não lança se não há conexão padrão (best-effort)', async () => {
+        connectionRepo.findDefaultByTenantId.mockResolvedValueOnce(null);
+        await expect(
+            provider.markAsRead('t1', '+5511999999999', 'wamid_1'),
+        ).resolves.toBeUndefined();
     });
 
     it('parseIncoming delega pro MetaWhatsAppTransport (única origem hoje)', async () => {

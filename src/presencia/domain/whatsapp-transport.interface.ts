@@ -15,12 +15,22 @@ export interface IWhatsAppTransport {
     ): Promise<{ messageId: string | null }>;
 
     /**
+     * Marca a mensagem inbound como lida (double-check azul). Meta usa só o
+     * messageId; Evolution precisa também do clientIdentifier pra montar o
+     * remoteJid.
+     */
+    markAsRead(
+        connection: WhatsAppConnectionEntity,
+        params: { clientIdentifier: string; messageId: string },
+    ): Promise<void>;
+
+    /**
      * Indicador de "digitando...". Cada transporte usa o que faz sentido pro
-     * seu provedor: Meta usa messageId (marca como lida + digitando, acoplado
-     * à mensagem inbound); Evolution usa number + delayMs (presença por JID).
+     * seu provedor: Meta usa messageId (acoplado à mensagem inbound);
+     * Evolution usa clientIdentifier + delayMs (presença por JID).
      */
     sendTypingIndicator(
         connection: WhatsAppConnectionEntity,
-        params: { number: string; messageId: string | null; delayMs: number },
+        params: { clientIdentifier: string; messageId: string; delayMs: number },
     ): Promise<void>;
 }

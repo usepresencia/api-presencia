@@ -239,23 +239,47 @@ export class MetaWhatsAppTransport implements IWhatsAppTransport {
      */
     async sendTypingIndicator(
         connection: WhatsAppConnectionEntity,
-        params: { number: string; messageId: string | null; delayMs: number },
+        params: { clientIdentifier: string; messageId: string; delayMs: number },
     ): Promise<void> {
-        if (!params.messageId) return;
+        await this.postStatusUpdate(
+            connection,
+            {
+                messaging_product: 'whatsapp',
+                status: 'read',
+                message_id: params.messageId,
+                typing_indicator: { type: 'text' },
+            },
+            'TYPING_INDICATOR_ERROR',
+        );
+    }
 
+    /**
+     * Marca a mensagem inbound como lida (double-check azul), sem acionar o
+     * indicador de "digitando..." — usado logo após receber a mensagem,
+     * antes de a IA começar a gerar a resposta.
+     */
+    async markAsRead(
+        connection: WhatsAppConnectionEntity,
+        params: { clientIdentifier: string; messageId: string },
+    ): Promise<void> {
+        await this.postStatusUpdate(
+            connection,
+            { messaging_product: 'whatsapp', status: 'read', message_id: params.messageId },
+            'MARK_AS_READ_ERROR',
+        );
+    }
+
+    private async postStatusUpdate(
+        connection: WhatsAppConnectionEntity,
+        body: Record<string, unknown>,
+        errorTag: string,
+    ): Promise<void> {
         const token = this.getEffectiveToken(connection);
         const appSecret = this.config.get<string>('META_APP_SECRET');
         const proof = appSecret ? generateAppsecretProof(token, appSecret) : null;
 
         const baseUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${connection.phoneNumberId}/messages`;
         const url = proof ? `${baseUrl}?appsecret_proof=${proof}` : baseUrl;
-
-        const body = {
-            messaging_product: 'whatsapp',
-            status: 'read',
-            message_id: params.messageId,
-            typing_indicator: { type: 'text' },
-        };
 
         try {
             await fetch(url, {
@@ -267,9 +291,9 @@ export class MetaWhatsAppTransport implements IWhatsAppTransport {
                 body: JSON.stringify(body),
             });
         } catch (error) {
-            // Logar mas não bloquear — typing indicator é best-effort
+            // Logar mas não bloquear — best-effort
             this.logger.warn(
-                `[TYPING_INDICATOR_ERROR]: ${error instanceof Error ? error.message : String(error)}`,
+                `[${errorTag}]: ${error instanceof Error ? error.message : String(error)}`,
             );
         }
     }
