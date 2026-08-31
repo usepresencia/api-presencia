@@ -47,10 +47,6 @@ describe('EvolutionWhatsAppClient', () => {
                 instanceName: 'omni-x',
                 qrcode: true,
                 integration: 'WHATSAPP-BAILEYS',
-                // Sem isso o Baileys nunca marca a sessão como "online" pro
-                // cliente (markOnlineOnConnect fica false) — só aparece
-                // "digitando..." durante a janela do sendPresence.
-                alwaysOnline: true,
             });
         });
 
@@ -217,6 +213,30 @@ describe('EvolutionWhatsAppClient', () => {
                 number: '5511999999999',
                 presence: 'composing',
                 delay: 3000,
+            });
+        });
+
+        it('aceita presence "available" (ficar online)', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(201, {}));
+            const ok = await client.sendPresence('omni-x', '5511999999999', 'available', 0);
+            expect(ok).toBe(true);
+            const [, init] = fetchMock.mock.calls[0];
+            expect(JSON.parse(init.body)).toEqual({
+                number: '5511999999999',
+                presence: 'available',
+                delay: 0,
+            });
+        });
+
+        it('aceita presence "unavailable" (ficar offline)', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(201, {}));
+            const ok = await client.sendPresence('omni-x', '5511999999999', 'unavailable', 0);
+            expect(ok).toBe(true);
+            const [, init] = fetchMock.mock.calls[0];
+            expect(JSON.parse(init.body)).toEqual({
+                number: '5511999999999',
+                presence: 'unavailable',
+                delay: 0,
             });
         });
 

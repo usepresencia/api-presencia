@@ -123,4 +123,18 @@ export class EvolutionWhatsAppTransport implements IWhatsAppTransport {
             { remoteJid, fromMe: false, id: params.messageId },
         ]);
     }
+
+    async setOnlinePresence(
+        connection: WhatsAppConnectionEntity,
+        params: { clientIdentifier: string; presence: 'available' | 'unavailable' },
+    ): Promise<void> {
+        if (!connection.evolutionInstanceName) return;
+        const number = params.clientIdentifier.replace(/\D/g, '');
+        await this.evolutionClient.sendPresence(
+            connection.evolutionInstanceName,
+            number,
+            params.presence,
+            0,
+        );
+    }
 }

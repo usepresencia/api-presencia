@@ -12,6 +12,7 @@ describe('WhatsAppChannelProvider (fachada)', () => {
         sendMessage: ReturnType<typeof vi.fn>;
         sendTypingIndicator: ReturnType<typeof vi.fn>;
         markAsRead: ReturnType<typeof vi.fn>;
+        setOnlinePresence: ReturnType<typeof vi.fn>;
     };
     let metaTransport: {
         parseIncoming: ReturnType<typeof vi.fn>;
@@ -30,6 +31,7 @@ describe('WhatsAppChannelProvider (fachada)', () => {
             sendMessage: vi.fn().mockResolvedValue({ messageId: 'wamid_1' }),
             sendTypingIndicator: vi.fn().mockResolvedValue(undefined),
             markAsRead: vi.fn().mockResolvedValue(undefined),
+            setOnlinePresence: vi.fn().mockResolvedValue(undefined),
         };
         metaTransport = {
             parseIncoming: vi.fn().mockResolvedValue({ tenantId: 't1' }),
@@ -158,6 +160,29 @@ describe('WhatsAppChannelProvider (fachada)', () => {
         connectionRepo.findDefaultByTenantId.mockResolvedValueOnce(null);
         await expect(
             provider.markAsRead('t1', '+5511999999999', 'wamid_1'),
+        ).resolves.toBeUndefined();
+    });
+
+    it('setOnlinePresence resolve a conexão da Conversation e delega pro transport', async () => {
+        prisma.conversation.findUnique.mockResolvedValueOnce({ connectionId: 'conn_evo' });
+        connectionRepo.findById.mockResolvedValueOnce({ id: 'conn_evo', provider: 'evolution' });
+
+        await provider.setOnlinePresence('t1', '+5511999999999', 'available');
+
+        expect(factory.getTransport).toHaveBeenCalledWith({
+            id: 'conn_evo',
+            provider: 'evolution',
+        });
+        expect(transport.setOnlinePresence).toHaveBeenCalledWith(
+            { id: 'conn_evo', provider: 'evolution' },
+            { clientIdentifier: '+5511999999999', presence: 'available' },
+        );
+    });
+
+    it('setOnlinePresence não lança se não há conexão padrão (best-effort)', async () => {
+        connectionRepo.findDefaultByTenantId.mockResolvedValueOnce(null);
+        await expect(
+            provider.setOnlinePresence('t1', '+5511999999999', 'unavailable'),
         ).resolves.toBeUndefined();
     });
 

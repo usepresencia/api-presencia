@@ -359,6 +359,18 @@ describe('MetaWhatsAppTransport', () => {
         });
     });
 
+    describe('setOnlinePresence', () => {
+        it('é um no-op — Meta Cloud API não tem controle de presença/online', async () => {
+            await expect(
+                transport.setOnlinePresence(buildConnection(), {
+                    clientIdentifier: '+5511999999999',
+                    presence: 'available',
+                }),
+            ).resolves.toBeUndefined();
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+    });
+
     describe('resolveIncomingMedia', () => {
         it('baixa a mídia com sucesso', async () => {
             fetchMock

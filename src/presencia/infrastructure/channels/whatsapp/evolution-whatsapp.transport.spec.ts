@@ -217,4 +217,42 @@ describe('EvolutionWhatsAppTransport', () => {
             expect(client.markAsRead).not.toHaveBeenCalled();
         });
     });
+
+    describe('setOnlinePresence', () => {
+        it('envia presence "available" via EvolutionWhatsAppClient, extraindo dígitos do clientIdentifier', async () => {
+            client.sendPresence.mockResolvedValueOnce(true);
+            await transport.setOnlinePresence(buildConnection(), {
+                clientIdentifier: '+5511999999999',
+                presence: 'available',
+            });
+            expect(client.sendPresence).toHaveBeenCalledWith(
+                'omni-conn_1',
+                '5511999999999',
+                'available',
+                0,
+            );
+        });
+
+        it('envia presence "unavailable"', async () => {
+            client.sendPresence.mockResolvedValueOnce(true);
+            await transport.setOnlinePresence(buildConnection(), {
+                clientIdentifier: '+5511999999999',
+                presence: 'unavailable',
+            });
+            expect(client.sendPresence).toHaveBeenCalledWith(
+                'omni-conn_1',
+                '5511999999999',
+                'unavailable',
+                0,
+            );
+        });
+
+        it('não chama o client se a conexão não tem evolutionInstanceName', async () => {
+            await transport.setOnlinePresence(buildConnection({ evolutionInstanceName: null }), {
+                clientIdentifier: '+5511999999999',
+                presence: 'available',
+            });
+            expect(client.sendPresence).not.toHaveBeenCalled();
+        });
+    });
 });

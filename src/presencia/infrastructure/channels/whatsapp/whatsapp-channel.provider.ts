@@ -86,6 +86,22 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
         await transport.sendTypingIndicator(connection, { clientIdentifier, messageId, delayMs });
     }
 
+    /**
+     * Marca o número como online/offline pro cliente — mesmo roteamento por
+     * conversa do sendMessage. No-op silencioso no canal Meta (sem API de
+     * presença) e quando não há conexão resolvível.
+     */
+    async setOnlinePresence(
+        tenantId: string,
+        clientIdentifier: string,
+        presence: 'available' | 'unavailable',
+    ): Promise<void> {
+        const connection = await this.resolveConnection(tenantId, clientIdentifier);
+        if (!connection) return;
+        const transport = this.transportFactory.getTransport(connection);
+        await transport.setOnlinePresence(connection, { clientIdentifier, presence });
+    }
+
     /** Resolve mídia recebida — hoje só a Meta suporta (usado pelo bridge da ouvidoria). */
     async resolveIncomingMedia(
         tenantId: string,
