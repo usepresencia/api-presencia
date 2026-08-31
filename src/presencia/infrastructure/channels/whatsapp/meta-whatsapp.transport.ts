@@ -269,6 +269,12 @@ export class MetaWhatsAppTransport implements IWhatsAppTransport {
         );
     }
 
+    /**
+     * No-op — a Meta Cloud API não expõe nenhuma API de presença/online pro
+     * negócio (só o typing indicator, preso a uma mensagem específica).
+     */
+    async setOnlinePresence(): Promise<void> {}
+
     private async postStatusUpdate(
         connection: WhatsAppConnectionEntity,
         body: Record<string, unknown>,

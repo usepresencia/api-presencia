@@ -216,6 +216,30 @@ describe('EvolutionWhatsAppClient', () => {
             });
         });
 
+        it('aceita presence "available" (ficar online)', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(201, {}));
+            const ok = await client.sendPresence('omni-x', '5511999999999', 'available', 0);
+            expect(ok).toBe(true);
+            const [, init] = fetchMock.mock.calls[0];
+            expect(JSON.parse(init.body)).toEqual({
+                number: '5511999999999',
+                presence: 'available',
+                delay: 0,
+            });
+        });
+
+        it('aceita presence "unavailable" (ficar offline)', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(201, {}));
+            const ok = await client.sendPresence('omni-x', '5511999999999', 'unavailable', 0);
+            expect(ok).toBe(true);
+            const [, init] = fetchMock.mock.calls[0];
+            expect(JSON.parse(init.body)).toEqual({
+                number: '5511999999999',
+                presence: 'unavailable',
+                delay: 0,
+            });
+        });
+
         it('devolve false em erro HTTP', async () => {
             fetchMock.mockResolvedValueOnce(jsonResponse(400, {}));
             const ok = await client.sendPresence('omni-x', '5511999999999', 'composing', 3000);

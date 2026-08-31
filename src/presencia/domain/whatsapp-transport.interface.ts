@@ -33,4 +33,14 @@ export interface IWhatsAppTransport {
         connection: WhatsAppConnectionEntity,
         params: { clientIdentifier: string; messageId: string; delayMs: number },
     ): Promise<void>;
+
+    /**
+     * Marca o número como online ('available') ou offline ('unavailable')
+     * pro cliente. Só a Evolution suporta — a Meta Cloud API não expõe
+     * controle de presença, então a implementação da Meta é um no-op.
+     */
+    setOnlinePresence(
+        connection: WhatsAppConnectionEntity,
+        params: { clientIdentifier: string; presence: 'available' | 'unavailable' },
+    ): Promise<void>;
 }

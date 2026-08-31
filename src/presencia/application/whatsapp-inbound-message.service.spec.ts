@@ -30,6 +30,7 @@ describe('WhatsAppInboundMessageService', () => {
         sendMessage: ReturnType<typeof vi.fn>;
         sendTypingIndicator: ReturnType<typeof vi.fn>;
         markAsRead: ReturnType<typeof vi.fn>;
+        setOnlinePresence: ReturnType<typeof vi.fn>;
     };
     let channelRegistry: { get: ReturnType<typeof vi.fn> };
     let presenciaService: { handleIncomingMessage: ReturnType<typeof vi.fn> };
@@ -70,6 +71,7 @@ describe('WhatsAppInboundMessageService', () => {
             sendMessage: vi.fn().mockResolvedValue({ messageId: 'wamid_out' }),
             sendTypingIndicator: vi.fn().mockResolvedValue(undefined),
             markAsRead: vi.fn().mockResolvedValue(undefined),
+            setOnlinePresence: vi.fn().mockResolvedValue(undefined),
         };
         channelRegistry = { get: vi.fn().mockReturnValue(provider) };
         presenciaService = {
@@ -232,6 +234,49 @@ describe('WhatsAppInboundMessageService', () => {
             '+5511999999999',
             'wamid_1',
             expect.any(Number),
+        );
+    });
+
+    it('marca online no início da resposta e volta offline após a folga, mesmo se der erro no meio', async () => {
+        await service.ingest(buildNormalized());
+        await vi.advanceTimersByTimeAsync(5000);
+
+        expect(provider.setOnlinePresence).toHaveBeenCalledWith(
+            'tenant_1',
+            '+5511999999999',
+            'available',
+        );
+        expect(provider.setOnlinePresence).not.toHaveBeenCalledWith(
+            'tenant_1',
+            '+5511999999999',
+            'unavailable',
+        );
+
+        await vi.advanceTimersByTimeAsync(10000); // reação + digitação + envio
+        expect(provider.setOnlinePresence).not.toHaveBeenCalledWith(
+            'tenant_1',
+            '+5511999999999',
+            'unavailable',
+        );
+
+        await vi.advanceTimersByTimeAsync(8000); // folga antes de marcar offline
+        expect(provider.setOnlinePresence).toHaveBeenCalledWith(
+            'tenant_1',
+            '+5511999999999',
+            'unavailable',
+        );
+    });
+
+    it('volta offline mesmo quando o sendMessage falha no meio da resposta', async () => {
+        provider.sendMessage.mockRejectedValueOnce(new Error('evolution fora do ar'));
+
+        await service.ingest(buildNormalized());
+        await vi.advanceTimersByTimeAsync(23000); // debounce + reação + digitação + folga
+
+        expect(provider.setOnlinePresence).toHaveBeenCalledWith(
+            'tenant_1',
+            '+5511999999999',
+            'unavailable',
         );
     });
 

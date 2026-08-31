@@ -195,11 +195,11 @@ export class EvolutionWhatsAppClient {
         }
     }
 
-    /** Envia indicador de presença (digitando/pausado). */
+    /** Envia indicador de presença (digitando/pausado/online/offline). */
     async sendPresence(
         instanceName: string,
         number: string,
-        presence: 'composing' | 'paused',
+        presence: 'composing' | 'paused' | 'available' | 'unavailable',
         delayMs: number,
     ): Promise<boolean> {
         try {

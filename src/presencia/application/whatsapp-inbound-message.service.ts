@@ -33,6 +33,9 @@ export class WhatsAppInboundMessageService {
     private static readonly REACTION_MAX_MS = 4000;
     // Typing indicator da WhatsApp Cloud API expira em 25s — renovamos antes
     private static readonly TYPING_RENEWAL_INTERVAL_MS = 20000;
+    // Folga antes de marcar offline de novo, simulando alguém que não fecha
+    // o WhatsApp assim que manda a última mensagem (só tem efeito na Evolution).
+    private static readonly OFFLINE_GRACE_MS = 8000;
 
     constructor(
         private readonly presenciaService: PresenciaService,
@@ -285,81 +288,95 @@ export class WhatsAppInboundMessageService {
                         return;
                     }
 
-                    if (externalId) {
-                        await this.sleep(this.calculateReactionDelay());
-                        await whatsappProvider.markAsRead(tenantId, phoneE164, externalId);
-                    }
+                    await whatsappProvider.setOnlinePresence(tenantId, phoneE164, 'available');
+                    try {
+                        if (externalId) {
+                            await this.sleep(this.calculateReactionDelay());
+                            await whatsappProvider.markAsRead(tenantId, phoneE164, externalId);
+                        }
 
-                    const responseText = await this.presenciaService.handleIncomingMessage({
-                        tenantId,
-                        conversationId: conversation.id as string,
-                        clientIdentifier: phoneE164,
-                        channel,
-                        contentText,
-                        autoReplyEnabled: true,
-                        presenciaEnabled: conversation.presenciaEnabled,
-                        replyToExternalId: (metadata as { replyToExternalId?: string } | undefined)
-                            ?.replyToExternalId,
-                        mediaId: (metadata as { mediaId?: string } | undefined)?.mediaId,
-                        mediaKind: (metadata as { mediaKind?: 'image' | 'audio' } | undefined)
-                            ?.mediaKind,
-                    });
-
-                    if (!responseText) return;
-
-                    const bubbles = splitIntoResponseBubbles(responseText);
-                    const effectiveBubbles =
-                        bubbles.length > 0 ? bubbles : [{ content: responseText }];
-
-                    for (const bubble of effectiveBubbles) {
-                        await this.sleepWithTyping(
-                            this.calculateTypingDelay(bubble.content.length),
-                            tenantId,
-                            phoneE164,
-                            externalId ?? null,
-                            whatsappProvider,
-                        );
-
-                        bubbleContentAtFailure = bubble.content;
-                        const sendResult = await provider.sendMessage({
-                            tenantId,
-                            clientIdentifier: phoneE164,
-                            content: bubble.content,
-                            replyToExternalId: bubble.replyToExternalId,
-                        });
-                        bubbleContentAtFailure = undefined;
-
-                        const presenciaMsg = await this.messageRepo.create(
-                            conversation.id as string,
-                            {
-                                sender: 'presencia',
-                                channel,
-                                contentText: bubble.content,
-                                metadata: {
-                                    externalId: sendResult.messageId ?? undefined,
-                                    replyToExternalId: bubble.replyToExternalId,
-                                },
-                            },
-                        );
-                        this.wsGateway.emitNewMessage(
-                            tenantId,
-                            toNewMessagePayload(conversation.id as string, presenciaMsg),
-                        );
-                        this.domainEventEmitter.emit({
-                            type: 'MESSAGE_OUTBOUND_AI',
+                        const responseText = await this.presenciaService.handleIncomingMessage({
                             tenantId,
                             conversationId: conversation.id as string,
-                            contactId: contact.id as string,
-                            occurredAt: new Date(),
-                            payload: { intent: 'unknown', contentLength: bubble.content.length },
-                            source: 'PRESENCIA',
+                            clientIdentifier: phoneE164,
+                            channel,
+                            contentText,
+                            autoReplyEnabled: true,
+                            presenciaEnabled: conversation.presenciaEnabled,
+                            replyToExternalId: (
+                                metadata as { replyToExternalId?: string } | undefined
+                            )?.replyToExternalId,
+                            mediaId: (metadata as { mediaId?: string } | undefined)?.mediaId,
+                            mediaKind: (metadata as { mediaKind?: 'image' | 'audio' } | undefined)
+                                ?.mediaKind,
                         });
-                    }
 
-                    await this.prisma.contact.update({
-                        where: { id: contact.id },
-                        data: { lastOutboundAt: new Date(), lastMessageAt: new Date() },
-                    });
+                        if (!responseText) return;
+
+                        const bubbles = splitIntoResponseBubbles(responseText);
+                        const effectiveBubbles =
+                            bubbles.length > 0 ? bubbles : [{ content: responseText }];
+
+                        for (const bubble of effectiveBubbles) {
+                            await this.sleepWithTyping(
+                                this.calculateTypingDelay(bubble.content.length),
+                                tenantId,
+                                phoneE164,
+                                externalId ?? null,
+                                whatsappProvider,
+                            );
+
+                            bubbleContentAtFailure = bubble.content;
+                            const sendResult = await provider.sendMessage({
+                                tenantId,
+                                clientIdentifier: phoneE164,
+                                content: bubble.content,
+                                replyToExternalId: bubble.replyToExternalId,
+                            });
+                            bubbleContentAtFailure = undefined;
+
+                            const presenciaMsg = await this.messageRepo.create(
+                                conversation.id as string,
+                                {
+                                    sender: 'presencia',
+                                    channel,
+                                    contentText: bubble.content,
+                                    metadata: {
+                                        externalId: sendResult.messageId ?? undefined,
+                                        replyToExternalId: bubble.replyToExternalId,
+                                    },
+                                },
+                            );
+                            this.wsGateway.emitNewMessage(
+                                tenantId,
+                                toNewMessagePayload(conversation.id as string, presenciaMsg),
+                            );
+                            this.domainEventEmitter.emit({
+                                type: 'MESSAGE_OUTBOUND_AI',
+                                tenantId,
+                                conversationId: conversation.id as string,
+                                contactId: contact.id as string,
+                                occurredAt: new Date(),
+                                payload: {
+                                    intent: 'unknown',
+                                    contentLength: bubble.content.length,
+                                },
+                                source: 'PRESENCIA',
+                            });
+                        }
+
+                        await this.prisma.contact.update({
+                            where: { id: contact.id },
+                            data: { lastOutboundAt: new Date(), lastMessageAt: new Date() },
+                        });
+                    } finally {
+                        await this.sleep(WhatsAppInboundMessageService.OFFLINE_GRACE_MS);
+                        await whatsappProvider.setOnlinePresence(
+                            tenantId,
+                            phoneE164,
+                            'unavailable',
+                        );
+                    }
                 } catch (asyncError) {
                     const bubbleSuffix =
                         bubbleContentAtFailure !== undefined
