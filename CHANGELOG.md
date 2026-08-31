@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.35](https://github.com/useagendaflow/api-presencia/compare/v0.0.34...v0.0.35) (2026-08-31)
+
+### Bug Fixes
+
+- liga presença online só durante a resposta (Evolution) ([ff5fba4](https://github.com/useagendaflow/api-presencia/commit/ff5fba4bb9487ddf10ae70e9ca8073e7c37da848))
+- marca nova conexão Evolution como sempre online (alwaysOnline) ([bc31344](https://github.com/useagendaflow/api-presencia/commit/bc31344812c0b2cda8edfe2ed2cefd5518bb1ad2))
+
 ### [0.0.34](https://github.com/useagendaflow/api-presencia/compare/v0.0.33...v0.0.34) (2026-08-31)
 
 ### Bug Fixes
