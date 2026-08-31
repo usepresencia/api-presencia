@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.38](https://github.com/useagendaflow/api-presencia/compare/v0.0.37...v0.0.38) (2026-08-31)
+
+### Bug Fixes
+
+- dá retry com backoff no healthcheck do deploy ([66e19e3](https://github.com/useagendaflow/api-presencia/commit/66e19e3a584e24cfe0f4c558d59cabdd45e72542))
+
 ### [0.0.37](https://github.com/useagendaflow/api-presencia/compare/v0.0.36...v0.0.37) (2026-08-31)
 
 ### Bug Fixes
