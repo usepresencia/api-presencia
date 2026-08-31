@@ -174,6 +174,19 @@ describe('WhatsAppInboundMessageService', () => {
         );
     });
 
+    it('toca updatedAt mesmo quando nenhum outro campo muda (conversa já estabelecida recebendo mais uma mensagem)', async () => {
+        // conversation (default do teste) já bate com contactId/connectionId/channel
+        // da mensagem normalizada — nenhum dos branches de "field sync" deveria
+        // disparar, mas updatedAt precisa ser tocado mesmo assim (é o que ordena
+        // a lista de conversas; deixou de ser automático via @updatedAt).
+        await service.ingest(buildNormalized());
+
+        expect(prisma.conversation.update).toHaveBeenCalledWith({
+            where: { id: 'conv_1' },
+            data: { updatedAt: expect.any(Date) },
+        });
+    });
+
     it('ressuscita (deletedAt: null) uma conversa soft-deletada quando o cliente escreve de novo', async () => {
         prisma.conversation.findUnique.mockResolvedValueOnce({
             ...conversation,
@@ -192,6 +205,13 @@ describe('WhatsAppInboundMessageService', () => {
 
     it('não processa resposta da IA quando autoReplyEnabled é false', async () => {
         prisma.conversation.findUnique.mockResolvedValueOnce({
+            ...conversation,
+            autoReplyEnabled: false,
+        });
+        // ingest() sempre toca updatedAt (atividade real de mensagem) mesmo
+        // quando nenhum outro campo muda — o mock precisa preservar
+        // autoReplyEnabled: false, como o Prisma de verdade faria.
+        prisma.conversation.update.mockResolvedValueOnce({
             ...conversation,
             autoReplyEnabled: false,
         });

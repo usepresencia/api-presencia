@@ -202,7 +202,10 @@ export class WhatsAppInboundMessageService {
             try {
                 conversation = await this.prisma.conversation.update({
                     where: { id: conversation.id },
-                    data: { clientIdentifier: phoneE164 },
+                    // updatedAt não é mais automático (@updatedAt removido) —
+                    // seta explicitamente aqui porque isso representa uma
+                    // mensagem nova chegando, que deve subir a conversa na lista.
+                    data: { clientIdentifier: phoneE164, updatedAt: now },
                 });
                 this.wsGateway.emitConversationUpdated(tenantId, {
                     conversationId: conversation.id as string,
@@ -232,26 +235,31 @@ export class WhatsAppInboundMessageService {
                 clientIdentifier: phoneE164,
                 contactId: contact.id as string,
             });
-        } else if (
-            conversation.contactId !== contact.id ||
-            conversation.connectionId !== connectionId ||
-            conversation.deletedAt != null
-        ) {
-            // Cliente escrevendo de novo "ressuscita" uma conversa apagada
-            // (soft-delete) — mesmo padrão já usado pra Contact.deletedAt acima.
+        } else {
+            // Toda mensagem inbound conta como atividade real da conversa —
+            // updatedAt não é mais automático (@updatedAt removido do schema
+            // porque bumpava até em toggles de auto-reply/presencia), então
+            // precisa ser tocado explicitamente aqui, mesmo quando nenhum
+            // outro campo muda (caso mais comum: conversa já estabelecida
+            // recebendo mais uma mensagem do mesmo contato/conexão).
+            const needsFieldSync =
+                conversation.contactId !== contact.id ||
+                conversation.connectionId !== connectionId ||
+                conversation.deletedAt != null ||
+                conversation.channel !== 'whatsapp';
             conversation = await this.prisma.conversation.update({
                 where: { id: conversation.id },
                 data: {
-                    contactId: contact.id,
-                    channel: 'whatsapp',
-                    connectionId,
-                    ...(conversation.deletedAt != null && { deletedAt: null }),
+                    updatedAt: now,
+                    ...(needsFieldSync && {
+                        contactId: contact.id,
+                        channel: 'whatsapp',
+                        connectionId,
+                        // Cliente escrevendo de novo "ressuscita" uma conversa
+                        // apagada (soft-delete) — mesmo padrão do Contact.deletedAt acima.
+                        ...(conversation.deletedAt != null && { deletedAt: null }),
+                    }),
                 },
-            });
-        } else if (conversation.channel !== 'whatsapp') {
-            conversation = await this.prisma.conversation.update({
-                where: { id: conversation.id },
-                data: { channel: 'whatsapp' },
             });
         }
 
