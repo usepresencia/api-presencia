@@ -53,11 +53,17 @@ export class ConversationPrismaRepository implements IConversationRepository {
         return c ? this.toConversation(c as ConversationRow) : null;
     }
 
-    /** @param tenantId - Tenant id. @returns Conversations ordered by updatedAt desc (excluí soft-deletadas). */
+    /**
+     * @param tenantId - Tenant id.
+     * @returns Conversations ordered by updatedAt desc (excluí soft-deletadas).
+     * `id` como segundo critério: conversas antigas nunca mais tocadas costumam
+     * empatar em updatedAt (== createdAt), e sem desempate o Postgres não
+     * garante ordem estável pra elas entre execuções da mesma query.
+     */
     async findManyByTenantId(tenantId: string): Promise<Conversation[]> {
         const list = await this.prisma.conversation.findMany({
             where: { tenantId, deletedAt: null },
-            orderBy: { updatedAt: 'desc' },
+            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
         });
         return list.map(c => this.toConversation(c as ConversationRow));
     }
