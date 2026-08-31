@@ -439,7 +439,11 @@ model Conversation {
   /// se o cliente escrever de novo (mesmo padrão do Contact.deletedAt).
   deletedAt        DateTime?
   createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
+  /// NÃO usa @updatedAt (que bumpa em QUALQUER .update(), inclusive toggles
+  /// de autoReplyEnabled/presenciaEnabled) — é setado explicitamente só nos
+  /// pontos que representam atividade real de mensagem, porque é o que
+  /// ordena a lista de conversas (mais recente primeiro).
+  updatedAt        DateTime            @default(now())
   tenant           Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   contact          Contact?            @relation(fields: [contactId], references: [id], onDelete: SetNull)
   connection       WhatsAppConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)

@@ -62,19 +62,26 @@ export class ConversationPrismaRepository implements IConversationRepository {
         return list.map(c => this.toConversation(c as ConversationRow));
     }
 
-    /** @param id - Conversation id. @param autoReplyEnabled - New value. */
+    /**
+     * @param id - Conversation id. @param autoReplyEnabled - New value.
+     * Não toca updatedAt — ativar/desativar auto-reply não é atividade de
+     * mensagem, não deve mudar a posição da conversa na lista.
+     */
     async updateAutoReply(id: string, autoReplyEnabled: boolean): Promise<void> {
         await this.prisma.conversation.update({
             where: { id },
-            data: { autoReplyEnabled, updatedAt: new Date() },
+            data: { autoReplyEnabled },
         });
     }
 
-    /** @param id - Conversation id. @param presenciaEnabled - New value. */
+    /**
+     * @param id - Conversation id. @param presenciaEnabled - New value.
+     * Não toca updatedAt — mesmo motivo do updateAutoReply.
+     */
     async updatePresenciaEnabled(id: string, presenciaEnabled: boolean): Promise<void> {
         await this.prisma.conversation.update({
             where: { id },
-            data: { presenciaEnabled, updatedAt: new Date() },
+            data: { presenciaEnabled },
         });
     }
 
