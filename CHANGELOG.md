@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.37](https://github.com/useagendaflow/api-presencia/compare/v0.0.36...v0.0.37) (2026-08-31)
+
+### Bug Fixes
+
+- desempata ordenação da lista de conversas por id ([4469da5](https://github.com/useagendaflow/api-presencia/commit/4469da5e8d5a40ca3c0954e345425c47e3ba1a01))
+
 ### [0.0.36](https://github.com/useagendaflow/api-presencia/compare/v0.0.35...v0.0.36) (2026-08-31)
 
 ### [0.0.35](https://github.com/useagendaflow/api-presencia/compare/v0.0.34...v0.0.35) (2026-08-31)
