@@ -1,6 +1,7 @@
 import {
     Body,
     Controller,
+    Delete,
     Get,
     Logger,
     NotFoundException,
@@ -546,6 +547,17 @@ export class ChatController {
         });
 
         return { conversationId: conversation.id };
+    }
+
+    /** Soft-deletes a conversation (some da lista até o cliente escrever de novo); 404 if not found or not in tenant. */
+    @Delete(':id')
+    @UseGuards(TenantIsolationGuard)
+    async remove(
+        @TenantContext() ctx: { tenantId: string },
+        @Param('id') id: string,
+    ): Promise<void> {
+        await this.getConversationOrThrow(ctx.tenantId, id);
+        await this.conversationRepo.softDelete(id);
     }
 
     /** Toggles auto-reply for a conversation; 404 if conversation not found or not in tenant. */

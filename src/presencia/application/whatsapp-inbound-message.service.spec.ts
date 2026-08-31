@@ -170,6 +170,22 @@ describe('WhatsAppInboundMessageService', () => {
         );
     });
 
+    it('ressuscita (deletedAt: null) uma conversa soft-deletada quando o cliente escreve de novo', async () => {
+        prisma.conversation.findUnique.mockResolvedValueOnce({
+            ...conversation,
+            deletedAt: new Date('2026-01-01T00:00:00Z'),
+        });
+
+        await service.ingest(buildNormalized());
+
+        expect(prisma.conversation.update).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { id: 'conv_1' },
+                data: expect.objectContaining({ deletedAt: null }),
+            }),
+        );
+    });
+
     it('não processa resposta da IA quando autoReplyEnabled é false', async () => {
         prisma.conversation.findUnique.mockResolvedValueOnce({
             ...conversation,

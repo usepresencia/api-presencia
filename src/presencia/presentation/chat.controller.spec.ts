@@ -259,3 +259,91 @@ describe('ChatController.postConversationMessage - janela de 24h', () => {
         expect(sendMessage).toHaveBeenCalled();
     });
 });
+
+describe('ChatController.remove (apagar conversa)', () => {
+    const tenantId = 't1';
+    const conversationId = 'conv1';
+
+    function buildConversation(overrides: Partial<Conversation> = {}): Conversation {
+        return {
+            id: conversationId,
+            tenantId,
+            clientIdentifier: '5511999999999',
+            channel: 'whatsapp',
+            contactId: 'contact1',
+            autoReplyEnabled: true,
+            presenciaEnabled: true,
+            createdAt: new Date('2026-01-01T00:00:00Z'),
+            updatedAt: new Date('2026-01-01T00:00:00Z'),
+            ...overrides,
+        };
+    }
+
+    it('soft-deleta a conversa quando ela existe e pertence ao tenant', async () => {
+        const conversationRepo = {
+            findById: vi.fn().mockResolvedValue(buildConversation()),
+            softDelete: vi.fn().mockResolvedValue(undefined),
+        };
+        const controller = new ChatController(
+            {} as never,
+            conversationRepo as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+        );
+
+        await controller.remove({ tenantId }, conversationId);
+
+        expect(conversationRepo.softDelete).toHaveBeenCalledWith(conversationId);
+    });
+
+    it('lança NotFoundException se a conversa não existe ou não é do tenant', async () => {
+        const conversationRepo = {
+            findById: vi.fn().mockResolvedValue(null),
+            softDelete: vi.fn(),
+        };
+        const controller = new ChatController(
+            {} as never,
+            conversationRepo as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+        );
+
+        await expect(controller.remove({ tenantId }, conversationId)).rejects.toThrow(
+            'Conversation not found',
+        );
+        expect(conversationRepo.softDelete).not.toHaveBeenCalled();
+    });
+
+    it('lança NotFoundException se a conversa é de outro tenant', async () => {
+        const conversationRepo = {
+            findById: vi.fn().mockResolvedValue(buildConversation({ tenantId: 'other-tenant' })),
+            softDelete: vi.fn(),
+        };
+        const controller = new ChatController(
+            {} as never,
+            conversationRepo as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+        );
+
+        await expect(controller.remove({ tenantId }, conversationId)).rejects.toThrow(
+            'Conversation not found',
+        );
+        expect(conversationRepo.softDelete).not.toHaveBeenCalled();
+    });
+});
