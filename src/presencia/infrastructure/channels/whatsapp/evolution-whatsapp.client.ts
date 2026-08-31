@@ -35,6 +35,10 @@ export class EvolutionWhatsAppClient {
                     instanceName,
                     qrcode: true,
                     integration: 'WHATSAPP-BAILEYS',
+                    // markOnlineOnConnect no Baileys — sem isso a sessão nunca
+                    // aparece "online" pro cliente, só "digitando..." durante
+                    // o sendPresence pontual.
+                    alwaysOnline: true,
                 }),
             });
             if (!res.ok) {

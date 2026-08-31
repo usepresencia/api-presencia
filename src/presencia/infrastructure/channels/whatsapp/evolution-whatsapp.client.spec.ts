@@ -47,6 +47,10 @@ describe('EvolutionWhatsAppClient', () => {
                 instanceName: 'omni-x',
                 qrcode: true,
                 integration: 'WHATSAPP-BAILEYS',
+                // Sem isso o Baileys nunca marca a sessão como "online" pro
+                // cliente (markOnlineOnConnect fica false) — só aparece
+                // "digitando..." durante a janela do sendPresence.
+                alwaysOnline: true,
             });
         });
 
