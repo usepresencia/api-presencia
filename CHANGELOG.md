@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.39](https://github.com/useagendaflow/api-presencia/compare/v0.0.38...v0.0.39) (2026-08-31)
+
+### Bug Fixes
+
+- impede toggles de auto-reply/presencia de reordenar a lista de conversas ([9f0f131](https://github.com/useagendaflow/api-presencia/commit/9f0f1313ba410315b0cfc281a0d8cca7a5996c5a))
+
 ### [0.0.38](https://github.com/useagendaflow/api-presencia/compare/v0.0.37...v0.0.38) (2026-08-31)
 
 ### Bug Fixes
