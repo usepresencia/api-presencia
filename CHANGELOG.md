@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.33](https://github.com/useagendaflow/api-presencia/compare/v0.0.32...v0.0.33) (2026-08-31)
+
+### Features
+
+- adiciona soft-delete de conversa (DELETE /conversation/:id) ([a9182af](https://github.com/useagendaflow/api-presencia/commit/a9182af97f87308220051da2d297adff4be5e189))
+
 ### [0.0.32](https://github.com/useagendaflow/api-presencia/compare/v0.0.31...v0.0.32) (2026-08-30)
 
 ### Bug Fixes
