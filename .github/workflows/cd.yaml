@@ -77,13 +77,26 @@ jobs:
                       docker compose up -d --force-recreate "$SERVICE"
 
                       echo "Aguardando aplicação subir..."
-                      sleep 15
+                      sleep 10
 
-                      if curl -fk "https://${{ secrets.API_DOMAIN }}/api/v1/health"; then
+                      # Boot completo (migrations + Nest) fica perto de 13-15s — um
+                      # único curl de tiro certeiro derrubava deploys bons por
+                      # margem apertada. Retry com backoff em vez de um shot só.
+                      HEALTHY=false
+                      for i in $(seq 1 12); do
+                        if curl -fk -s -o /dev/null "https://${{ secrets.API_DOMAIN }}/api/v1/health"; then
+                          HEALTHY=true
+                          break
+                        fi
+                        echo "Healthcheck tentativa $i/12 falhou, aguardando 5s..."
+                        sleep 5
+                      done
+
+                      if [ "$HEALTHY" = "true" ]; then
                         echo "Deploy validado com sucesso."
                         rm -f "${ENV_FILE}.bak"
                       else
-                        echo "Falha no healthcheck. Iniciando rollback..."
+                        echo "Falha no healthcheck após 12 tentativas. Iniciando rollback..."
                         mv "${ENV_FILE}.bak" "$ENV_FILE"
                         set -a; source "$ENV_FILE"; set +a
                         docker compose pull "$SERVICE"
