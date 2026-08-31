@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.34](https://github.com/useagendaflow/api-presencia/compare/v0.0.33...v0.0.34) (2026-08-31)
+
+### Bug Fixes
+
+- separa markAsRead de sendTypingIndicator no IWhatsAppTransport ([9e943a5](https://github.com/useagendaflow/api-presencia/commit/9e943a5113b1b34476a851a61b3072b81138ab78))
+
 ### [0.0.33](https://github.com/useagendaflow/api-presencia/compare/v0.0.32...v0.0.33) (2026-08-31)
 
 ### Features
