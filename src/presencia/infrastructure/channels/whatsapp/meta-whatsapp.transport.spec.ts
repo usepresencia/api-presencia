@@ -306,25 +306,54 @@ describe('MetaWhatsAppTransport', () => {
     });
 
     describe('sendTypingIndicator', () => {
-        it('envia o indicador usando o messageId (não lança em sucesso)', async () => {
+        it('envia o indicador usando o messageId, incluindo typing_indicator (não lança em sucesso)', async () => {
             fetchMock.mockResolvedValueOnce(jsonResponse(200, {}));
             await transport.sendTypingIndicator(buildConnection(), {
-                number: '+5511999999999',
+                clientIdentifier: '+5511999999999',
                 messageId: 'wamid_1',
                 delayMs: 0,
             });
             const [url, init] = fetchMock.mock.calls[0];
             expect(String(url)).toContain('/phone_1/messages');
-            expect(JSON.parse(init.body)).toMatchObject({ message_id: 'wamid_1', status: 'read' });
+            expect(JSON.parse(init.body)).toMatchObject({
+                message_id: 'wamid_1',
+                status: 'read',
+                typing_indicator: { type: 'text' },
+            });
         });
 
         it('não lança quando o fetch falha (best-effort)', async () => {
             fetchMock.mockRejectedValueOnce(new Error('network down'));
             await expect(
                 transport.sendTypingIndicator(buildConnection(), {
-                    number: '+5511999999999',
+                    clientIdentifier: '+5511999999999',
                     messageId: 'wamid_1',
                     delayMs: 0,
+                }),
+            ).resolves.toBeUndefined();
+        });
+    });
+
+    describe('markAsRead', () => {
+        it('marca a mensagem como lida usando o messageId, sem typing_indicator', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(200, {}));
+            await transport.markAsRead(buildConnection(), {
+                clientIdentifier: '+5511999999999',
+                messageId: 'wamid_1',
+            });
+            const [url, init] = fetchMock.mock.calls[0];
+            expect(String(url)).toContain('/phone_1/messages');
+            const body = JSON.parse(init.body);
+            expect(body).toMatchObject({ message_id: 'wamid_1', status: 'read' });
+            expect(body.typing_indicator).toBeUndefined();
+        });
+
+        it('não lança quando o fetch falha (best-effort)', async () => {
+            fetchMock.mockRejectedValueOnce(new Error('network down'));
+            await expect(
+                transport.markAsRead(buildConnection(), {
+                    clientIdentifier: '+5511999999999',
+                    messageId: 'wamid_1',
                 }),
             ).resolves.toBeUndefined();
         });

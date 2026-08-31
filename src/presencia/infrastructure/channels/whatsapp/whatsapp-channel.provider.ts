@@ -65,12 +65,25 @@ export class WhatsAppChannelProvider implements IMessagingChannelProvider {
         return this.connectionRepo.findDefaultByTenantId(tenantId);
     }
 
-    /** @param messageId - externalId da mensagem inbound (wamid da Meta). */
-    async sendTypingIndicator(tenantId: string, messageId: string): Promise<void> {
-        const connection = await this.connectionRepo.findDefaultByTenantId(tenantId);
+    /** Marca a mensagem inbound como lida — mesmo roteamento por conversa do sendMessage. */
+    async markAsRead(tenantId: string, clientIdentifier: string, messageId: string): Promise<void> {
+        const connection = await this.resolveConnection(tenantId, clientIdentifier);
         if (!connection) return;
         const transport = this.transportFactory.getTransport(connection);
-        await transport.sendTypingIndicator(connection, { number: '', messageId, delayMs: 0 });
+        await transport.markAsRead(connection, { clientIdentifier, messageId });
+    }
+
+    /** @param messageId - externalId da mensagem inbound. Mesmo roteamento por conversa do sendMessage. */
+    async sendTypingIndicator(
+        tenantId: string,
+        clientIdentifier: string,
+        messageId: string,
+        delayMs: number,
+    ): Promise<void> {
+        const connection = await this.resolveConnection(tenantId, clientIdentifier);
+        if (!connection) return;
+        const transport = this.transportFactory.getTransport(connection);
+        await transport.sendTypingIndicator(connection, { clientIdentifier, messageId, delayMs });
     }
 
     /** Resolve mídia recebida — hoje só a Meta suporta (usado pelo bridge da ouvidoria). */

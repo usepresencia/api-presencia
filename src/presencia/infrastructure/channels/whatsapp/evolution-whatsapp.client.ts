@@ -175,6 +175,26 @@ export class EvolutionWhatsAppClient {
         }
     }
 
+    /** Marca mensagens como lidas (double-check azul). */
+    async markAsRead(
+        instanceName: string,
+        readMessages: Array<{ remoteJid: string; fromMe: boolean; id: string }>,
+    ): Promise<boolean> {
+        try {
+            const res = await fetch(`${this.baseUrl()}/chat/markMessageAsRead/${instanceName}`, {
+                method: 'POST',
+                headers: this.headers(),
+                body: JSON.stringify({ readMessages }),
+            });
+            return res.ok;
+        } catch (err) {
+            this.logger.error(
+                `[EvolutionWhatsAppClient] Erro de rede ao marcar como lida via ${instanceName}: ${String(err)}`,
+            );
+            return false;
+        }
+    }
+
     /** Envia indicador de presença (digitando/pausado). */
     async sendPresence(
         instanceName: string,

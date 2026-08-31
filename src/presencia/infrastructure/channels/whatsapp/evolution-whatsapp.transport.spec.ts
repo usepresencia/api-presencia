@@ -17,11 +17,15 @@ function buildConnection(
 
 describe('EvolutionWhatsAppTransport', () => {
     let transport: EvolutionWhatsAppTransport;
-    let client: { sendText: ReturnType<typeof vi.fn>; sendPresence: ReturnType<typeof vi.fn> };
+    let client: {
+        sendText: ReturnType<typeof vi.fn>;
+        sendPresence: ReturnType<typeof vi.fn>;
+        markAsRead: ReturnType<typeof vi.fn>;
+    };
     let connectionRepo: { findByEvolutionInstanceName: ReturnType<typeof vi.fn> };
 
     beforeEach(() => {
-        client = { sendText: vi.fn(), sendPresence: vi.fn() };
+        client = { sendText: vi.fn(), sendPresence: vi.fn(), markAsRead: vi.fn() };
         connectionRepo = { findByEvolutionInstanceName: vi.fn() };
         transport = new EvolutionWhatsAppTransport(
             client as unknown as EvolutionWhatsAppClient,
@@ -168,11 +172,11 @@ describe('EvolutionWhatsAppTransport', () => {
     });
 
     describe('sendTypingIndicator', () => {
-        it('envia presença composing via EvolutionWhatsAppClient', async () => {
+        it('envia presença composing via EvolutionWhatsAppClient, extraindo dígitos do clientIdentifier em E.164', async () => {
             client.sendPresence.mockResolvedValueOnce(true);
             await transport.sendTypingIndicator(buildConnection(), {
-                number: '5511999999999',
-                messageId: null,
+                clientIdentifier: '+5511999999999',
+                messageId: 'MSG1',
                 delayMs: 3000,
             });
             expect(client.sendPresence).toHaveBeenCalledWith(
@@ -185,11 +189,32 @@ describe('EvolutionWhatsAppTransport', () => {
 
         it('não chama o client se a conexão não tem evolutionInstanceName', async () => {
             await transport.sendTypingIndicator(buildConnection({ evolutionInstanceName: null }), {
-                number: '5511999999999',
-                messageId: null,
+                clientIdentifier: '+5511999999999',
+                messageId: 'MSG1',
                 delayMs: 3000,
             });
             expect(client.sendPresence).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('markAsRead', () => {
+        it('marca como lida via EvolutionWhatsAppClient, montando o remoteJid a partir do clientIdentifier', async () => {
+            client.markAsRead.mockResolvedValueOnce(true);
+            await transport.markAsRead(buildConnection(), {
+                clientIdentifier: '+5511999999999',
+                messageId: 'MSG1',
+            });
+            expect(client.markAsRead).toHaveBeenCalledWith('omni-conn_1', [
+                { remoteJid: '5511999999999@s.whatsapp.net', fromMe: false, id: 'MSG1' },
+            ]);
+        });
+
+        it('não chama o client se a conexão não tem evolutionInstanceName', async () => {
+            await transport.markAsRead(buildConnection({ evolutionInstanceName: null }), {
+                clientIdentifier: '+5511999999999',
+                messageId: 'MSG1',
+            });
+            expect(client.markAsRead).not.toHaveBeenCalled();
         });
     });
 });
