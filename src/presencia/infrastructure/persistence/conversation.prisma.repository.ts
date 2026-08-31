@@ -45,18 +45,18 @@ export class ConversationPrismaRepository implements IConversationRepository {
         return this.toConversation(row as ConversationRow);
     }
 
-    /** @param id - Conversation id. @returns Conversation or null. */
+    /** @param id - Conversation id. @returns Conversation or null (excluí soft-deletadas). */
     async findById(id: string): Promise<Conversation | null> {
-        const c = await this.prisma.conversation.findUnique({
-            where: { id },
+        const c = await this.prisma.conversation.findFirst({
+            where: { id, deletedAt: null },
         });
         return c ? this.toConversation(c as ConversationRow) : null;
     }
 
-    /** @param tenantId - Tenant id. @returns Conversations ordered by updatedAt desc. */
+    /** @param tenantId - Tenant id. @returns Conversations ordered by updatedAt desc (excluí soft-deletadas). */
     async findManyByTenantId(tenantId: string): Promise<Conversation[]> {
         const list = await this.prisma.conversation.findMany({
-            where: { tenantId },
+            where: { tenantId, deletedAt: null },
             orderBy: { updatedAt: 'desc' },
         });
         return list.map(c => this.toConversation(c as ConversationRow));
@@ -75,6 +75,14 @@ export class ConversationPrismaRepository implements IConversationRepository {
         await this.prisma.conversation.update({
             where: { id },
             data: { presenciaEnabled, updatedAt: new Date() },
+        });
+    }
+
+    /** @param id - Conversation id. Soft-delete (deletedAt = now). */
+    async softDelete(id: string): Promise<void> {
+        await this.prisma.conversation.update({
+            where: { id },
+            data: { deletedAt: new Date() },
         });
     }
 

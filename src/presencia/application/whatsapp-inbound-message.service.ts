@@ -214,11 +214,19 @@ export class WhatsAppInboundMessageService {
             });
         } else if (
             conversation.contactId !== contact.id ||
-            conversation.connectionId !== connectionId
+            conversation.connectionId !== connectionId ||
+            conversation.deletedAt != null
         ) {
+            // Cliente escrevendo de novo "ressuscita" uma conversa apagada
+            // (soft-delete) — mesmo padrão já usado pra Contact.deletedAt acima.
             conversation = await this.prisma.conversation.update({
                 where: { id: conversation.id },
-                data: { contactId: contact.id, channel: 'whatsapp', connectionId },
+                data: {
+                    contactId: contact.id,
+                    channel: 'whatsapp',
+                    connectionId,
+                    ...(conversation.deletedAt != null && { deletedAt: null }),
+                },
             });
         } else if (conversation.channel !== 'whatsapp') {
             conversation = await this.prisma.conversation.update({

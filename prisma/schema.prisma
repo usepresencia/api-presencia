@@ -434,6 +434,10 @@ model Conversation {
   channel          MessageChannel      @default(app)
   autoReplyEnabled Boolean             @default(true)
   presenciaEnabled Boolean             @default(true)
+  /// Soft-delete ("apagar conversa" no header do chat) — some da lista do
+  /// profissional, mas não apaga o histórico. Volta a null automaticamente
+  /// se o cliente escrever de novo (mesmo padrão do Contact.deletedAt).
+  deletedAt        DateTime?
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
   tenant           Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -446,6 +450,7 @@ model Conversation {
   @@unique([tenantId, clientIdentifier])
   @@index([tenantId])
   @@index([tenantId, contactId])
+  @@index([tenantId, deletedAt])
   @@index([updatedAt])
 }
 
