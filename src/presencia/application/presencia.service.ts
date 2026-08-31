@@ -453,9 +453,13 @@ export class PresenciaService {
 
                 return refusal;
             }
-            const level = await this.getPresenciaLevel.getPresenciaLevel(tenantId);
-            const profile = await this.personalityResolver.getActiveProfile(tenantId);
-            const tenantContext = await this.tenantContextService.getTenantContext(tenantId);
+            // Três lookups independentes por tenantId, sem dependência entre
+            // si — em paralelo em vez de somar a latência dos três em série.
+            const [level, profile, tenantContext] = await Promise.all([
+                this.getPresenciaLevel.getPresenciaLevel(tenantId),
+                this.personalityResolver.getActiveProfile(tenantId),
+                this.tenantContextService.getTenantContext(tenantId),
+            ]);
 
             const convState = await this.conversationStateRepo.findByConversationId(conversationId);
             if (convState?.pendingData?.escalated) {
@@ -534,14 +538,20 @@ export class PresenciaService {
                 pendingFlow: convState?.pendingFlow ?? null,
             });
 
-            await this.updateConversationState(conversationId, tenantId, intent, convState);
+            // updateConversationState já upsertou o novo unknownStreak — reusar
+            // o valor de retorno evita reconsultar a mesma linha que acabou de
+            // ser gravada.
+            const updatedConvState = await this.updateConversationState(
+                conversationId,
+                tenantId,
+                intent,
+                convState,
+            );
 
             const conversation = await this.conversationRepo.findById(conversationId);
             const contactId = conversation?.contactId ?? undefined;
 
             // Check for escalation trigger: repeated off-topic (unknownStreak threshold)
-            const updatedConvState =
-                await this.conversationStateRepo.findByConversationId(conversationId);
             // Pergunta de identidade ("você é robô?") nunca deve cair no fallback técnico
             // de escalação — a persona já tem instrução própria pra responder isso.
             // Exceção: se a mesma mensagem também contém ameaça legal ou linguagem
@@ -554,7 +564,6 @@ export class PresenciaService {
                 !testPatterns(redactedContent, LEGAL_THREAT_PATTERNS_TEST) &&
                 !testPatterns(redactedContent, ABUSIVE_LANGUAGE_PATTERNS_TEST);
             if (
-                updatedConvState &&
                 updatedConvState.unknownStreak >= UNKNOWN_STREAK_THRESHOLD &&
                 !isIdentityChallenge
             ) {
@@ -583,24 +592,28 @@ export class PresenciaService {
             let behaviorContext: BehaviorContext | null = null;
             let clientName: string | null = null;
             if (contactId) {
-                const contactRecord = await this.prisma.contact.findUnique({
-                    where: { id: contactId },
-                    select: { name: true },
-                });
+                // Duas consultas independentes por contactId — em paralelo em
+                // vez de somar a latência das duas em série.
+                const [contactRecord, snapshot] = await Promise.all([
+                    this.prisma.contact.findUnique({
+                        where: { id: contactId },
+                        select: { name: true },
+                    }),
+                    this.prisma.contactBehaviorSnapshot.findUnique({
+                        where: { contactId },
+                        select: {
+                            reliabilityScore: true,
+                            isRecurrent: true,
+                            lastVisitAt: true,
+                            daysSinceLastVisit: true,
+                            noShowRate: true,
+                            lifetimeValue: true,
+                            recentCancellations: true,
+                        },
+                    }),
+                ]);
                 clientName = contactRecord?.name ?? null;
 
-                const snapshot = await this.prisma.contactBehaviorSnapshot.findUnique({
-                    where: { contactId },
-                    select: {
-                        reliabilityScore: true,
-                        isRecurrent: true,
-                        lastVisitAt: true,
-                        daysSinceLastVisit: true,
-                        noShowRate: true,
-                        lifetimeValue: true,
-                        recentCancellations: true,
-                    },
-                });
                 if (snapshot) {
                     behaviorPolicy = deriveBehaviorPolicy(snapshot.reliabilityScore as number);
                     behaviorContext = {
@@ -1186,7 +1199,7 @@ export class PresenciaService {
         tenantId: string,
         intent: Intent,
         currentState: { pendingFlow: string | null; unknownStreak: number } | null,
-    ): Promise<void> {
+    ): Promise<{ unknownStreak: number }> {
         const unknownStreak = intent === 'other' ? (currentState?.unknownStreak ?? 0) + 1 : 0;
 
         const flowForIntent = this.resolveFlowForIntent(intent, currentState?.pendingFlow);
@@ -1230,6 +1243,8 @@ export class PresenciaService {
                 | null,
             unknownStreak,
         });
+
+        return { unknownStreak };
     }
 
     private resolveFlowForIntent(

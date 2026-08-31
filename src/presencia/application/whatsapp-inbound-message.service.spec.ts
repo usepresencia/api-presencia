@@ -280,6 +280,20 @@ describe('WhatsAppInboundMessageService', () => {
         );
     });
 
+    it('não espera setOnlinePresence/markAsRead responderem antes de seguir o fluxo (fire-and-forget)', async () => {
+        // Promises que nunca resolvem — se o código ainda desse `await` nelas,
+        // a pipeline travaria e handleIncomingMessage nunca seria chamado.
+        provider.setOnlinePresence.mockReturnValue(new Promise(() => {}));
+        provider.markAsRead.mockReturnValue(new Promise(() => {}));
+
+        await service.ingest(buildNormalized());
+        await vi.advanceTimersByTimeAsync(5000);
+        await vi.advanceTimersByTimeAsync(10000);
+
+        expect(presenciaService.handleIncomingMessage).toHaveBeenCalled();
+        expect(provider.sendMessage).toHaveBeenCalled();
+    });
+
     it('aborta o processamento se uma rajada mais recente sobrescreveu o timestamp no Redis', async () => {
         await service.ingest(buildNormalized());
         // Simula uma segunda mensagem chegando antes do debounce completar

@@ -66,6 +66,17 @@ export class WhatsAppInboundMessageService {
         return new Promise(resolve => setTimeout(resolve, ms));
     }
 
+    /**
+     * Dispara uma sinalização best-effort (presença online, marcar como lida)
+     * sem bloquear a pipeline esperando a resposta da rede — nada depende do
+     * resultado dessas chamadas, então esperá-las só soma latência à resposta.
+     */
+    private fireAndForget(promise: Promise<void>, tag: string): void {
+        promise.catch(error => {
+            this.logger.warn(`[${tag}]: ${error instanceof Error ? error.message : String(error)}`);
+        });
+    }
+
     /** Dorme mantendo o typing indicator vivo, enviando-o imediatamente e renovando antes do TTL de 25s. */
     private async sleepWithTyping(
         ms: number,
@@ -288,11 +299,17 @@ export class WhatsAppInboundMessageService {
                         return;
                     }
 
-                    await whatsappProvider.setOnlinePresence(tenantId, phoneE164, 'available');
+                    this.fireAndForget(
+                        whatsappProvider.setOnlinePresence(tenantId, phoneE164, 'available'),
+                        'ONLINE_PRESENCE_ERROR',
+                    );
                     try {
                         if (externalId) {
                             await this.sleep(this.calculateReactionDelay());
-                            await whatsappProvider.markAsRead(tenantId, phoneE164, externalId);
+                            this.fireAndForget(
+                                whatsappProvider.markAsRead(tenantId, phoneE164, externalId),
+                                'MARK_AS_READ_ERROR',
+                            );
                         }
 
                         const responseText = await this.presenciaService.handleIncomingMessage({
