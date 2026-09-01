@@ -14,6 +14,23 @@ import { Inject } from '@nestjs/common';
 
 const CHANNEL_WHATSAPP = 'whatsapp' as const;
 
+/** Tudo que o worker do debounce precisa pra gerar e enviar a resposta de um turno. */
+interface DebouncedTurnContext {
+    tenantId: string;
+    conversationId: string;
+    presenciaEnabled: boolean;
+    phoneE164: string;
+    channel: NormalizedIncomingMessage['channel'];
+    contentText: string;
+    externalId: string | undefined;
+    contactId: string;
+    replyToExternalId: string | undefined;
+    mediaId: string | undefined;
+    mediaKind: 'image' | 'audio' | undefined;
+    burstTimestamp: string;
+    debounceKey: string;
+}
+
 /**
  * Pipeline de ingestão de mensagem, extraído de WhatsappWebhookController pra
  * ser reutilizado tanto pelo webhook da Meta quanto pelo da Evolution: resolve
@@ -36,6 +53,13 @@ export class WhatsAppInboundMessageService {
     // Folga antes de marcar offline de novo, simulando alguém que não fecha
     // o WhatsApp assim que manda a última mensagem (só tem efeito na Evolution).
     private static readonly OFFLINE_GRACE_MS = 8000;
+    // Lock de geração por conversa: garante um worker gerando resposta por vez,
+    // mesmo quando o debounce deixa passar workers de rajadas com timestamps
+    // distintos ou de colisão de timestamp. O TTL é só rede de segurança pra
+    // crash no meio da geração — o caminho normal sempre libera no finally.
+    private static readonly GEN_LOCK_TTL_S = 240;
+    private static readonly GEN_LOCK_RETRY_MS = 8000;
+    private static readonly GEN_LOCK_MAX_RETRIES = 5;
 
     constructor(
         private readonly presenciaService: PresenciaService,
@@ -115,6 +139,25 @@ export class WhatsAppInboundMessageService {
         const profileName = (metadata as { profileName?: string })?.profileName || null;
         const digits = phoneE164.replace(/\D/g, '');
         const externalId = (metadata as { externalId?: string })?.externalId;
+
+        // Idempotência de webhook: Meta e Evolution reentregam o mesmo evento
+        // (retry por lentidão do endpoint, MESSAGES_UPSERT repetido). Sem esta
+        // trava, cada reentrega persiste uma mensagem duplicada do cliente e
+        // dispara uma resposta extra da IA — a mesma conversa acaba com várias
+        // saudações e perguntas repetidas. setNx é atômico e distribuído.
+        if (externalId) {
+            const isFirstDelivery = await this.redis.setNx(
+                `wh:inbound:${tenantId}:${externalId}`,
+                '1',
+                3600,
+            );
+            if (!isFirstDelivery) {
+                this.logger.debug(
+                    `[INBOUND_DEDUP]: entrega duplicada ignorada (externalId=${externalId})`,
+                );
+                return;
+            }
+        }
 
         const now = new Date();
 
@@ -289,132 +332,250 @@ export class WhatsAppInboundMessageService {
             return;
         }
 
-        const whatsappProvider = provider as WhatsAppChannelProvider;
-
         const debounceKey = `debounce:burst:${conversation.id}`;
         const burstTimestamp = now.getTime().toString();
         await this.redis.set(debounceKey, burstTimestamp, 15);
 
+        this.scheduleDebouncedTurn(
+            {
+                tenantId,
+                conversationId: conversation.id as string,
+                presenciaEnabled: conversation.presenciaEnabled,
+                phoneE164,
+                channel,
+                contentText,
+                externalId,
+                contactId: contact.id as string,
+                replyToExternalId: (metadata as { replyToExternalId?: string } | undefined)
+                    ?.replyToExternalId,
+                mediaId: (metadata as { mediaId?: string } | undefined)?.mediaId,
+                mediaKind: (metadata as { mediaKind?: 'image' | 'audio' } | undefined)?.mediaKind,
+                burstTimestamp,
+                debounceKey,
+            },
+            0,
+            5000,
+        );
+    }
+
+    /** Agenda (ou re-arma) o worker do debounce pra rodar daqui a `delayMs`. */
+    private scheduleDebouncedTurn(
+        ctx: DebouncedTurnContext,
+        attempt: number,
+        delayMs: number,
+    ): void {
         setTimeout(() => {
-            void (async () => {
-                let bubbleContentAtFailure: string | undefined;
-                try {
-                    const currentTimestamp = await this.redis.get(debounceKey);
-                    if (currentTimestamp !== burstTimestamp) {
-                        this.logger.debug(
-                            `[BURST_DEBOUNCE_DROPPED]: Mensagem atropelada pela rajada, deixando a mais recente seguir. convId=${conversation.id}`,
-                        );
-                        return;
-                    }
+            void this.runDebouncedTurn(ctx, attempt).catch(error => {
+                this.logger.error(
+                    `[WEBHOOK_ASYNC_ERROR]: Failed to process async webhook loop: ${
+                        error instanceof Error ? error.message : String(error)
+                    }`,
+                    error instanceof Error ? error.stack : undefined,
+                );
+            });
+        }, delayMs);
+    }
 
+    /**
+     * Gera e envia a resposta de um turno, respeitando:
+     *  - o debounce de rajada (só a mensagem mais recente segue);
+     *  - um lock de geração por conversa (`presencia:gen:<id>`) pra nunca ter
+     *    dois workers gerando resposta pra mesma conversa ao mesmo tempo —
+     *    cobre colisão de burstTimestamp e rajadas com timestamps distintos que
+     *    o debounce sozinho deixaria passar.
+     *
+     * Follow-up genuíno (mensagem mais nova que a geração em curso) re-arma o
+     * worker até GEN_LOCK_MAX_RETRIES vezes e responde assim que o lock liberar.
+     */
+    private async runDebouncedTurn(ctx: DebouncedTurnContext, attempt: number): Promise<void> {
+        const {
+            tenantId,
+            conversationId,
+            presenciaEnabled,
+            phoneE164,
+            channel,
+            contentText,
+            externalId,
+            contactId,
+            replyToExternalId,
+            mediaId,
+            mediaKind,
+            burstTimestamp,
+            debounceKey,
+        } = ctx;
+
+        const provider = this.channelRegistry.get(CHANNEL_WHATSAPP);
+        if (!provider) return;
+        const whatsappProvider = provider as WhatsAppChannelProvider;
+
+        const currentTimestamp = await this.redis.get(debounceKey);
+        if (currentTimestamp !== burstTimestamp) {
+            this.logger.debug(
+                `[BURST_DEBOUNCE_DROPPED]: Mensagem atropelada pela rajada, deixando a mais recente seguir. convId=${conversationId}`,
+            );
+            return;
+        }
+
+        const genLockKey = `presencia:gen:${conversationId}`;
+        const gotLock = await this.redis.setNx(
+            genLockKey,
+            burstTimestamp,
+            WhatsAppInboundMessageService.GEN_LOCK_TTL_S,
+        );
+        if (!gotLock) {
+            const holderTimestamp = await this.redis.get(genLockKey);
+            // Quem segura o lock já processa algo tão novo quanto (ou mais novo
+            // que) esta mensagem — ex.: colisão de timestamp na mesma rajada. A
+            // resposta em curso já cobre; nada a fazer.
+            if (holderTimestamp && Number(holderTimestamp) >= Number(burstTimestamp)) {
+                this.logger.debug(
+                    `[GEN_LOCK_COVERED]: geração em curso já cobre esta mensagem, abortando worker. convId=${conversationId}`,
+                );
+                return;
+            }
+            // Esta mensagem é mais nova (follow-up genuíno). Re-arma pra
+            // responder assim que a geração em curso liberar o lock.
+            if (attempt < WhatsAppInboundMessageService.GEN_LOCK_MAX_RETRIES) {
+                this.logger.debug(
+                    `[GEN_LOCK_RETRY]: geração em curso, re-armando worker (tentativa ${
+                        attempt + 1
+                    }/${WhatsAppInboundMessageService.GEN_LOCK_MAX_RETRIES}). convId=${conversationId}`,
+                );
+                this.scheduleDebouncedTurn(
+                    ctx,
+                    attempt + 1,
+                    WhatsAppInboundMessageService.GEN_LOCK_RETRY_MS,
+                );
+            } else {
+                this.logger.warn(
+                    `[GEN_LOCK_GIVEUP]: lock de geração não liberou a tempo, follow-up não respondido. convId=${conversationId}`,
+                );
+            }
+            return;
+        }
+
+        let bubbleContentAtFailure: string | undefined;
+        let lockReleased = false;
+        const releaseGenLock = async (): Promise<void> => {
+            if (lockReleased) return;
+            lockReleased = true;
+            await this.redis.del(genLockKey).catch(() => undefined);
+        };
+        try {
+            // Uma rajada ainda mais nova chegou entre o check do debounce e a
+            // tomada do lock — deixa o worker dela assumir com contexto completo.
+            const stillLatest = await this.redis.get(debounceKey);
+            if (stillLatest !== burstTimestamp) {
+                this.logger.debug(
+                    `[BURST_DEBOUNCE_DROPPED]: rajada mais nova após o lock, abortando. convId=${conversationId}`,
+                );
+                return;
+            }
+
+            this.fireAndForget(
+                whatsappProvider.setOnlinePresence(tenantId, phoneE164, 'available'),
+                'ONLINE_PRESENCE_ERROR',
+            );
+            try {
+                if (externalId) {
+                    await this.sleep(this.calculateReactionDelay());
                     this.fireAndForget(
-                        whatsappProvider.setOnlinePresence(tenantId, phoneE164, 'available'),
-                        'ONLINE_PRESENCE_ERROR',
-                    );
-                    try {
-                        if (externalId) {
-                            await this.sleep(this.calculateReactionDelay());
-                            this.fireAndForget(
-                                whatsappProvider.markAsRead(tenantId, phoneE164, externalId),
-                                'MARK_AS_READ_ERROR',
-                            );
-                        }
-
-                        const responseText = await this.presenciaService.handleIncomingMessage({
-                            tenantId,
-                            conversationId: conversation.id as string,
-                            clientIdentifier: phoneE164,
-                            channel,
-                            contentText,
-                            autoReplyEnabled: true,
-                            presenciaEnabled: conversation.presenciaEnabled,
-                            replyToExternalId: (
-                                metadata as { replyToExternalId?: string } | undefined
-                            )?.replyToExternalId,
-                            mediaId: (metadata as { mediaId?: string } | undefined)?.mediaId,
-                            mediaKind: (metadata as { mediaKind?: 'image' | 'audio' } | undefined)
-                                ?.mediaKind,
-                        });
-
-                        if (!responseText) return;
-
-                        const bubbles = splitIntoResponseBubbles(responseText);
-                        const effectiveBubbles =
-                            bubbles.length > 0 ? bubbles : [{ content: responseText }];
-
-                        for (const bubble of effectiveBubbles) {
-                            await this.sleepWithTyping(
-                                this.calculateTypingDelay(bubble.content.length),
-                                tenantId,
-                                phoneE164,
-                                externalId ?? null,
-                                whatsappProvider,
-                            );
-
-                            bubbleContentAtFailure = bubble.content;
-                            const sendResult = await provider.sendMessage({
-                                tenantId,
-                                clientIdentifier: phoneE164,
-                                content: bubble.content,
-                                replyToExternalId: bubble.replyToExternalId,
-                            });
-                            bubbleContentAtFailure = undefined;
-
-                            const presenciaMsg = await this.messageRepo.create(
-                                conversation.id as string,
-                                {
-                                    sender: 'presencia',
-                                    channel,
-                                    contentText: bubble.content,
-                                    metadata: {
-                                        externalId: sendResult.messageId ?? undefined,
-                                        replyToExternalId: bubble.replyToExternalId,
-                                    },
-                                },
-                            );
-                            this.wsGateway.emitNewMessage(
-                                tenantId,
-                                toNewMessagePayload(conversation.id as string, presenciaMsg),
-                            );
-                            this.domainEventEmitter.emit({
-                                type: 'MESSAGE_OUTBOUND_AI',
-                                tenantId,
-                                conversationId: conversation.id as string,
-                                contactId: contact.id as string,
-                                occurredAt: new Date(),
-                                payload: {
-                                    intent: 'unknown',
-                                    contentLength: bubble.content.length,
-                                },
-                                source: 'PRESENCIA',
-                            });
-                        }
-
-                        await this.prisma.contact.update({
-                            where: { id: contact.id },
-                            data: { lastOutboundAt: new Date(), lastMessageAt: new Date() },
-                        });
-                    } finally {
-                        await this.sleep(WhatsAppInboundMessageService.OFFLINE_GRACE_MS);
-                        await whatsappProvider.setOnlinePresence(
-                            tenantId,
-                            phoneE164,
-                            'unavailable',
-                        );
-                    }
-                } catch (asyncError) {
-                    const bubbleSuffix =
-                        bubbleContentAtFailure !== undefined
-                            ? ` | bolha com falha de envio (${bubbleContentAtFailure.length} chars): "${bubbleContentAtFailure.slice(0, 200)}${bubbleContentAtFailure.length > 200 ? '…' : ''}"`
-                            : '';
-                    this.logger.error(
-                        `[WEBHOOK_ASYNC_ERROR]: Failed to process async webhook loop: ${
-                            asyncError instanceof Error ? asyncError.message : String(asyncError)
-                        }${bubbleSuffix}`,
-                        asyncError instanceof Error ? asyncError.stack : undefined,
+                        whatsappProvider.markAsRead(tenantId, phoneE164, externalId),
+                        'MARK_AS_READ_ERROR',
                     );
                 }
-            })();
-        }, 5000);
+
+                const responseText = await this.presenciaService.handleIncomingMessage({
+                    tenantId,
+                    conversationId,
+                    clientIdentifier: phoneE164,
+                    channel,
+                    contentText,
+                    autoReplyEnabled: true,
+                    presenciaEnabled,
+                    replyToExternalId,
+                    mediaId,
+                    mediaKind,
+                });
+
+                if (!responseText) return;
+
+                const bubbles = splitIntoResponseBubbles(responseText);
+                const effectiveBubbles = bubbles.length > 0 ? bubbles : [{ content: responseText }];
+
+                for (const bubble of effectiveBubbles) {
+                    await this.sleepWithTyping(
+                        this.calculateTypingDelay(bubble.content.length),
+                        tenantId,
+                        phoneE164,
+                        externalId ?? null,
+                        whatsappProvider,
+                    );
+
+                    bubbleContentAtFailure = bubble.content;
+                    const sendResult = await provider.sendMessage({
+                        tenantId,
+                        clientIdentifier: phoneE164,
+                        content: bubble.content,
+                        replyToExternalId: bubble.replyToExternalId,
+                    });
+                    bubbleContentAtFailure = undefined;
+
+                    const presenciaMsg = await this.messageRepo.create(conversationId, {
+                        sender: 'presencia',
+                        channel,
+                        contentText: bubble.content,
+                        metadata: {
+                            externalId: sendResult.messageId ?? undefined,
+                            replyToExternalId: bubble.replyToExternalId,
+                        },
+                    });
+                    this.wsGateway.emitNewMessage(
+                        tenantId,
+                        toNewMessagePayload(conversationId, presenciaMsg),
+                    );
+                    this.domainEventEmitter.emit({
+                        type: 'MESSAGE_OUTBOUND_AI',
+                        tenantId,
+                        conversationId,
+                        contactId,
+                        occurredAt: new Date(),
+                        payload: {
+                            intent: 'unknown',
+                            contentLength: bubble.content.length,
+                        },
+                        source: 'PRESENCIA',
+                    });
+                }
+
+                await this.prisma.contact.update({
+                    where: { id: contactId },
+                    data: { lastOutboundAt: new Date(), lastMessageAt: new Date() },
+                });
+            } finally {
+                // Geração e envio terminaram — libera a conversa já. A folga
+                // offline + setOnlinePresence('unavailable') é só cosmética e
+                // não pode segurar o lock (se travar na rede, prenderia a
+                // conversa até o TTL de GEN_LOCK_TTL_S).
+                await releaseGenLock();
+                await this.sleep(WhatsAppInboundMessageService.OFFLINE_GRACE_MS);
+                await whatsappProvider.setOnlinePresence(tenantId, phoneE164, 'unavailable');
+            }
+        } catch (asyncError) {
+            const bubbleSuffix =
+                bubbleContentAtFailure !== undefined
+                    ? ` | bolha com falha de envio (${bubbleContentAtFailure.length} chars): "${bubbleContentAtFailure.slice(0, 200)}${bubbleContentAtFailure.length > 200 ? '…' : ''}"`
+                    : '';
+            this.logger.error(
+                `[WEBHOOK_ASYNC_ERROR]: Failed to process async webhook loop: ${
+                    asyncError instanceof Error ? asyncError.message : String(asyncError)
+                }${bubbleSuffix}`,
+                asyncError instanceof Error ? asyncError.stack : undefined,
+            );
+        } finally {
+            // Rede de segurança: cobre os caminhos que saem antes do finally
+            // interno (aborto por rajada mais nova, throw antes da geração).
+            await releaseGenLock();
+        }
     }
 }

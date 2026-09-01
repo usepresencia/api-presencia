@@ -20,7 +20,6 @@ import { WhatsAppInboundMessageService } from '../application/whatsapp-inbound-m
 import { extractStateEventWabaIds } from '../infrastructure/channels/whatsapp/whatsapp.utils';
 import { WhatsAppActivationService } from '../application/whatsapp-activation.service';
 import type { IWhatsAppConnectionRepository } from '../domain/whatsapp-connection.repository.interface';
-import { RedisService } from '@/shared/infrastructure/cache/redis.service';
 import { Inject } from '@nestjs/common';
 
 const CHANNEL_WHATSAPP = 'whatsapp' as const;
@@ -28,13 +27,10 @@ const CHANNEL_WHATSAPP = 'whatsapp' as const;
 @Controller('webhook/whatsapp')
 export class WhatsappWebhookController {
     private readonly logger = new Logger(WhatsappWebhookController.name);
-    // BUG 3.3: Substituído Set<string> in-memory (memory leak, não funciona em multi-pod)
-    // por Redis com setNx + TTL de 1h — atômico e distribuído.
 
     constructor(
         private readonly channelRegistry: ChannelProviderRegistry,
         private readonly config: ConfigService,
-        private readonly redis: RedisService,
         private readonly activationService: WhatsAppActivationService,
         @Inject('IWhatsAppConnectionRepository')
         private readonly whatsappConnectionRepo: IWhatsAppConnectionRepository,
@@ -74,19 +70,8 @@ export class WhatsappWebhookController {
                 return;
             }
 
-            // 🔐 Deduplicação via Redis — atômica, distribuída, TTL 1h
-            // BUG 3.3: setNx retorna false se a chave JÁ EXISTE (duplicata)
-            const externalId = (normalized.metadata as { externalId?: string })?.externalId;
-            if (externalId) {
-                const isNew = await this.redis.setNx(`wh:meta:${externalId}`, '1', 3600);
-                if (!isNew) {
-                    this.logger.debug(
-                        `[WEBHOOK_DEDUP]: Duplicate webhook ignored (externalId=${externalId})`,
-                    );
-                    return;
-                }
-            }
-
+            // Deduplicação por externalId agora é feita dentro de ingest()
+            // (setNx em `wh:inbound:*`), cobrindo Meta e Evolution num só ponto.
             await this.inboundMessageService.ingest(normalized);
         } catch (error) {
             // Log error but don't re-throw to prevent webhook re-delivery from Meta

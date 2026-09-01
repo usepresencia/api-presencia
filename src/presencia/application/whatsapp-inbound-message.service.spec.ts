@@ -51,7 +51,12 @@ describe('WhatsAppInboundMessageService', () => {
             update: ReturnType<typeof vi.fn>;
         };
     };
-    let redis: { set: ReturnType<typeof vi.fn>; get: ReturnType<typeof vi.fn> };
+    let redis: {
+        set: ReturnType<typeof vi.fn>;
+        get: ReturnType<typeof vi.fn>;
+        setNx: ReturnType<typeof vi.fn>;
+        del: ReturnType<typeof vi.fn>;
+    };
     let messageRepo: { create: ReturnType<typeof vi.fn> };
 
     const contact = { id: 'contact_1', deletedAt: null, name: null };
@@ -93,11 +98,30 @@ describe('WhatsAppInboundMessageService', () => {
         };
         redis = {
             set: vi.fn().mockResolvedValue(undefined),
-            get: vi.fn().mockImplementation(async (key: string) => {
-                // Simula o valor gravado no início do ingest (mesmo timestamp usado no debounce)
-                return redis.__lastSet;
+            get: vi.fn(),
+            // setNx real: cria a chave só se ainda não existe. Primeira entrega
+            // devolve true; enquanto a chave viver, devolve false. Guarda o
+            // valor pra simular o `get` (usado no lock de geração pra saber
+            // qual burstTimestamp o worker que segura o lock está processando).
+            setNx: vi.fn().mockImplementation(async (key: string, value: string) => {
+                const store = ((
+                    redis as unknown as { __nxStore?: Map<string, string> }
+                ).__nxStore ??= new Map<string, string>());
+                if (store.has(key)) return false;
+                store.set(key, value);
+                return true;
+            }),
+            del: vi.fn().mockImplementation(async (key: string) => {
+                (redis as unknown as { __nxStore?: Map<string, string> }).__nxStore?.delete(key);
             }),
         };
+        // get de chave de lock (`presencia:gen:*`) devolve o valor gravado pelo
+        // setNx; o debounceKey continua usando o __lastSet legado abaixo.
+        redis.get.mockImplementation(async (key: string) => {
+            const store = (redis as unknown as { __nxStore?: Map<string, string> }).__nxStore;
+            if (store?.has(key)) return store.get(key) ?? null;
+            return (redis as unknown as { __lastSet?: string }).__lastSet ?? null;
+        });
         // O service grava o timestamp via redis.set; o teste captura o valor pra devolver no get
         redis.set.mockImplementation(async (_key: string, value: string) => {
             (redis as unknown as { __lastSet: string }).__lastSet = value;
@@ -322,5 +346,80 @@ describe('WhatsAppInboundMessageService', () => {
         await vi.advanceTimersByTimeAsync(10000);
 
         expect(presenciaService.handleIncomingMessage).not.toHaveBeenCalled();
+    });
+
+    it('ignora entrega duplicada do mesmo externalId (idempotência de webhook)', async () => {
+        // Meta e Evolution reentregam o mesmo evento (retry por lentidão do
+        // endpoint, MESSAGES_UPSERT repetido). A segunda entrega não pode criar
+        // outra mensagem do cliente nem disparar uma resposta extra da IA.
+        await service.ingest(buildNormalized());
+        await service.ingest(buildNormalized());
+        await vi.advanceTimersByTimeAsync(30000);
+
+        const clientCreates = messageRepo.create.mock.calls.filter(
+            ([, data]) => (data as { sender?: string }).sender === 'client',
+        );
+        expect(clientCreates).toHaveLength(1);
+        expect(presenciaService.handleIncomingMessage).toHaveBeenCalledTimes(1);
+        expect(provider.sendMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('processa normalmente duas mensagens distintas (externalId diferente) na mesma conversa', async () => {
+        await service.ingest(buildNormalized({ metadata: { externalId: 'wamid_1' } }));
+        await vi.advanceTimersByTimeAsync(30000);
+        await service.ingest(buildNormalized({ metadata: { externalId: 'wamid_2' } }));
+        await vi.advanceTimersByTimeAsync(30000);
+
+        expect(presenciaService.handleIncomingMessage).toHaveBeenCalledTimes(2);
+    });
+
+    it('serializa geração concorrente: colisão de burstTimestamp não gera resposta dupla', async () => {
+        // Duas mensagens distintas processadas no mesmo milissegundo (fake timers
+        // congelam o relógio entre os dois ingest) — burstTimestamp colide e o
+        // debounce deixa os dois workers passarem. O lock de geração por conversa
+        // tem que serializar: quem não pega o lock e não é mais novo que o
+        // holder, aborta.
+        await service.ingest(buildNormalized({ metadata: { externalId: 'colide_a' } }));
+        await service.ingest(buildNormalized({ metadata: { externalId: 'colide_b' } }));
+        await vi.runAllTimersAsync();
+
+        expect(redis.setNx).toHaveBeenCalledWith(
+            'presencia:gen:conv_1',
+            expect.any(String),
+            expect.any(Number),
+        );
+        expect(presenciaService.handleIncomingMessage).toHaveBeenCalledTimes(1);
+        expect(provider.sendMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('re-arma e responde o follow-up genuíno depois que o lock de geração é liberado', async () => {
+        await service.ingest(
+            buildNormalized({ metadata: { externalId: 'm1' }, contentText: 'oi' }),
+        );
+        // worker de m1 passa o debounce (5s) e pega o lock
+        await vi.advanceTimersByTimeAsync(5001);
+        // follow-up chega mais novo, enquanto o worker de m1 ainda está gerando
+        await service.ingest(
+            buildNormalized({ metadata: { externalId: 'm2' }, contentText: 'quero imóvel' }),
+        );
+        await vi.runAllTimersAsync();
+
+        expect(presenciaService.handleIncomingMessage).toHaveBeenCalledTimes(2);
+        expect(presenciaService.handleIncomingMessage).toHaveBeenLastCalledWith(
+            expect.objectContaining({ contentText: 'quero imóvel' }),
+        );
+    });
+
+    it('libera o lock de geração mesmo quando o envio da bolha falha', async () => {
+        provider.sendMessage.mockRejectedValueOnce(new Error('evolution fora do ar'));
+
+        await service.ingest(buildNormalized({ metadata: { externalId: 'x1' } }));
+        await vi.runAllTimersAsync();
+        // nova rajada: o lock não pode ter ficado preso pelo worker que falhou
+        await service.ingest(buildNormalized({ metadata: { externalId: 'x2' } }));
+        await vi.runAllTimersAsync();
+
+        expect(presenciaService.handleIncomingMessage).toHaveBeenCalledTimes(2);
+        expect(redis.del).toHaveBeenCalledWith('presencia:gen:conv_1');
     });
 });
