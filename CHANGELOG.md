@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.40](https://github.com/useagendaflow/api-presencia/compare/v0.0.39...v0.0.40) (2026-09-01)
+
+### Bug Fixes
+
+- elimina respostas duplicadas e concorrentes da IA no WhatsApp ([e82f6d9](https://github.com/useagendaflow/api-presencia/commit/e82f6d930884ab4fbb3dad5dc05bf6eec04ac2a7))
+
 ### [0.0.39](https://github.com/useagendaflow/api-presencia/compare/v0.0.38...v0.0.39) (2026-08-31)
 
 ### Bug Fixes
