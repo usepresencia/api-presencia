@@ -77,4 +77,25 @@ describe('WhatsappEvolutionWebhookController', () => {
         await controller.handleWebhook(payload, 'secret-token');
         expect(inboundMessageService.ingest).not.toHaveBeenCalled();
     });
+
+    it('não propaga erro do ingest — retorna 200 pra não disparar o retry da Evolution', async () => {
+        evolutionTransport.parseIncoming.mockResolvedValueOnce({ tenantId: 't1' });
+        inboundMessageService.ingest.mockRejectedValueOnce(new Error('DB fora do ar'));
+        const payload = { event: 'messages.upsert', instance: 'omni-x', data: {} };
+
+        await expect(controller.handleWebhook(payload, 'secret-token')).resolves.toBeUndefined();
+    });
+
+    it('não propaga erro do handleWebhookEvent de conexão', async () => {
+        evolutionActivation.handleWebhookEvent.mockRejectedValueOnce(new Error('boom'));
+        const payload = { event: 'connection.update', instance: 'omni-x', data: { state: 'open' } };
+
+        await expect(controller.handleWebhook(payload, 'secret-token')).resolves.toBeUndefined();
+    });
+
+    it('ainda lança UnauthorizedException com token inválido (erro de auth não é engolido)', async () => {
+        await expect(
+            controller.handleWebhook({ event: 'messages.upsert' }, 'errado'),
+        ).rejects.toThrow(UnauthorizedException);
+    });
 });
