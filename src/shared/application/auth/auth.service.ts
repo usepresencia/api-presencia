@@ -22,6 +22,9 @@ import { platformRoleSchema } from './auth.schemas';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { TenantProvisionedEvent } from '@/shared/domain/events/tenant-provisioned.event';
 
+/** Status de workspace (Firestore) que concedem acesso ao produto. */
+const ENTITLED_WORKSPACE_STATUSES = new Set(['active', 'trial']);
+
 @Injectable()
 export class AuthService {
     private readonly logger = new Logger(AuthService.name);
@@ -528,7 +531,7 @@ export class AuthService {
         }
 
         const workspaceId = fsUser.workspaceId;
-        const isActive = workspace.status === 'active';
+        const isActive = ENTITLED_WORKSPACE_STATUSES.has(workspace.status);
         const plan = workspace.planId as PlanCode;
 
         await this.prisma.$transaction(async tx => {
@@ -633,7 +636,7 @@ export class AuthService {
             return;
         }
 
-        const isActive = workspace.status === 'active';
+        const isActive = ENTITLED_WORKSPACE_STATUSES.has(workspace.status);
         const plan = workspace.planId as PlanCode;
 
         await this.prisma.entitlement.upsert({
