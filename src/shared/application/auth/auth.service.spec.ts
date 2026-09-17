@@ -103,6 +103,7 @@ function buildSetupFirstLoginMocks(overrides: {
     workspaceOwnerId: string;
     membershipRole?: string;
     ownerUserRow?: { id: string; name: string } | null;
+    workspaceStatus?: string;
 }) {
     const tx = {
         tenant: {
@@ -142,7 +143,7 @@ function buildSetupFirstLoginMocks(overrides: {
     const firestore = {
         getWorkspaceById: vi.fn().mockResolvedValue({
             ownerId: overrides.workspaceOwnerId,
-            status: 'active',
+            status: overrides.workspaceStatus ?? 'active',
             planId: 'essential',
             onboarding: { businessName: 'Negócio Teste' },
         }),
@@ -253,6 +254,38 @@ describe('AuthService.setupFirstLogin', () => {
         expect(tx.tenant.upsert).toHaveBeenCalledWith(
             expect.objectContaining({
                 create: expect.objectContaining({ ownerUserId: 'funcionario-user-id' }),
+            }),
+        );
+    });
+
+    it('cria o Entitlement como ativo quando o workspace está em trial', async () => {
+        const { service, tx, fsUser } = buildSetupFirstLoginMocks({
+            workspaceOwnerId: 'owner-fb-uid',
+            workspaceStatus: 'trial',
+        });
+
+        await callSetupFirstLogin(service, fsUser, 'user-1');
+
+        expect(tx.entitlement.upsert).toHaveBeenCalledWith(
+            expect.objectContaining({
+                create: expect.objectContaining({ isActive: true }),
+                update: expect.objectContaining({ isActive: true }),
+            }),
+        );
+    });
+
+    it('cria o Entitlement como inativo para status de workspace desconhecidos', async () => {
+        const { service, tx, fsUser } = buildSetupFirstLoginMocks({
+            workspaceOwnerId: 'owner-fb-uid',
+            workspaceStatus: 'canceled',
+        });
+
+        await callSetupFirstLogin(service, fsUser, 'user-1');
+
+        expect(tx.entitlement.upsert).toHaveBeenCalledWith(
+            expect.objectContaining({
+                create: expect.objectContaining({ isActive: false }),
+                update: expect.objectContaining({ isActive: false }),
             }),
         );
     });
