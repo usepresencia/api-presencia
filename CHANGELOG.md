@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.42](https://github.com/useagendaflow/api-presencia/compare/v0.0.41...v0.0.42) (2026-09-17)
+
+### Bug Fixes
+
+- permite tenant gerenciar os próprios templates de WhatsApp ([eae7377](https://github.com/useagendaflow/api-presencia/commit/eae7377eac3d9accbce6dcb3faaeacfb310091bb))
+
 ### [0.0.41](https://github.com/useagendaflow/api-presencia/compare/v0.0.40...v0.0.41) (2026-09-17)
 
 ### Bug Fixes
