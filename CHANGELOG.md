@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.41](https://github.com/useagendaflow/api-presencia/compare/v0.0.40...v0.0.41) (2026-09-17)
+
+### Bug Fixes
+
+- reconhece workspace em trial como assinatura ativa ([a654dec](https://github.com/useagendaflow/api-presencia/commit/a654dec4065107508d0fdcd31b4e7c95f19c1f22))
+
 ### [0.0.40](https://github.com/useagendaflow/api-presencia/compare/v0.0.39...v0.0.40) (2026-09-01)
 
 ### Bug Fixes
