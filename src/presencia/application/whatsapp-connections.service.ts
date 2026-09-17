@@ -162,6 +162,12 @@ export class WhatsAppConnectionsService {
         const facebookUserId = await this.fetchFacebookUserId(accessToken);
         await this.connectionRepo.updateToken(connection.id, { accessToken, facebookUserId });
 
+        // Número pode ter sido usado antes por outro tenant (ex.: piloto/demo
+        // encerrado) — sem isso, a linha antiga fica `connected` e o webhook
+        // (que resolve o tenant só pelo phoneNumberId) pode seguir entregando
+        // mensagens novas pro tenant errado.
+        await this.connectionRepo.disconnectOthersByPhoneNumberId(dto.phone_number_id, tenantId);
+
         return this.activationService.activate(connection, accessToken);
     }
 
@@ -193,6 +199,10 @@ export class WhatsAppConnectionsService {
             isDefault: isFirst,
             status: WhatsAppConnectionStatus.pending_verification,
         });
+
+        // Mesmo cuidado do fluxo COEX: garante que nenhum outro tenant continue
+        // com esse número marcado como `connected`.
+        await this.connectionRepo.disconnectOthersByPhoneNumberId(dto.phone_number_id, tenantId);
 
         return this.activationService.activate(connection, systemToken);
     }

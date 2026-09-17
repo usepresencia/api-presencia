@@ -75,6 +75,9 @@ export class MetaWhatsAppTransport implements IWhatsAppTransport {
 
         const connection = await this.connectionRepo.findByPhoneNumberId(phoneNumberId);
         if (!connection) {
+            this.logger.warn(
+                `[MetaWhatsAppTransport] Nenhuma conexão ativa encontrada para phone_number_id=${phoneNumberId} — mensagem descartada`,
+            );
             return null;
         }
 

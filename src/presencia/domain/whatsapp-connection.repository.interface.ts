@@ -38,6 +38,16 @@ export interface IWhatsAppConnectionRepository {
     /** Cria ou atualiza pela unique (tenantId, phoneNumberId). Reconexão do mesmo número não duplica. */
     upsertByTenantAndPhone(data: CreateWhatsAppConnectionData): Promise<WhatsAppConnectionEntity>;
 
+    /**
+     * Marca como `disconnected` qualquer conexão `connected` de OUTROS tenants
+     * com o mesmo phoneNumberId. Um número real da Meta só pode estar ativo
+     * em um tenant por vez — sem isso, reconectar um número reciclado (ex.:
+     * reaproveitado de um tenant antigo) deixa duas linhas `connected`
+     * simultâneas, e o webhook (que resolve o tenant só pelo phoneNumberId)
+     * pode entregar mensagens novas pro tenant antigo errado.
+     */
+    disconnectOthersByPhoneNumberId(phoneNumberId: string, exceptTenantId: string): Promise<void>;
+
     /** Persiste o resultado de um health check / ativação. */
     updateHealth(id: string, data: UpdateWhatsAppConnectionHealthData): Promise<void>;
 
