@@ -31,7 +31,7 @@ import {
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
 import { TenantIsolationGuard } from '@/shared/infrastructure/auth/tenant-isolation.guard';
 import { TenantEntitlementGuard } from '@/shared/infrastructure/auth/tenant-entitlement.guard';
-import { PlatformAccessGuard } from '@/shared/infrastructure/auth/platform-access.guard';
+import { ProfessionalGuard } from '@/shared/infrastructure/auth/professional.guard';
 import { TenantContext } from '@/shared/infrastructure/auth/tenant-context.decorator';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { MetaWhatsAppClient } from '../infrastructure/channels/whatsapp/meta-whatsapp.client';
@@ -137,7 +137,7 @@ class CreateWhatsAppTemplateDto {
 }
 
 @Controller('whatsapp/templates')
-@UseGuards(FirebaseAuthGuard, TenantIsolationGuard, TenantEntitlementGuard, PlatformAccessGuard)
+@UseGuards(FirebaseAuthGuard, TenantIsolationGuard, TenantEntitlementGuard, ProfessionalGuard)
 export class WhatsAppTemplatesController {
     constructor(
         private readonly prisma: PrismaService,
