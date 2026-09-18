@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.43](https://github.com/useagendaflow/api-presencia/compare/v0.0.42...v0.0.43) (2026-09-18)
+
+### Bug Fixes
+
+- evita colisão de tenant ao reconectar número WhatsApp reciclado ([1b2fda9](https://github.com/useagendaflow/api-presencia/commit/1b2fda9be0058eb297165eac97833244a39c5da0))
+
 ### [0.0.42](https://github.com/useagendaflow/api-presencia/compare/v0.0.41...v0.0.42) (2026-09-17)
 
 ### Bug Fixes
