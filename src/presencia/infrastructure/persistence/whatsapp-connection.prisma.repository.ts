@@ -102,12 +102,33 @@ export class WhatsAppConnectionPrismaRepository implements IWhatsAppConnectionRe
         return row ? this.toEntity(row as WhatsAppConnectionRow) : null;
     }
 
-    /** Busca uma conexão ativa pelo phoneNumberId (ID do número na API do Meta). */
+    /**
+     * Busca uma conexão ativa pelo phoneNumberId (ID do número na API do Meta).
+     * `orderBy updatedAt desc` é defesa contra duplicatas remanescentes entre
+     * tenants (número reciclado sem passar por `disconnectOthersByPhoneNumberId`):
+     * na dúvida, prioriza a conexão tocada mais recentemente.
+     */
     async findByPhoneNumberId(phoneNumberId: string): Promise<WhatsAppConnectionEntity | null> {
         const row = await this.prisma.whatsAppConnection.findFirst({
             where: { phoneNumberId, status: WhatsAppConnectionStatus.connected },
+            orderBy: { updatedAt: 'desc' },
         });
         return row ? this.toEntity(row as WhatsAppConnectionRow) : null;
+    }
+
+    /** Marca como `disconnected` as conexões `connected` de outros tenants com o mesmo phoneNumberId. */
+    async disconnectOthersByPhoneNumberId(
+        phoneNumberId: string,
+        exceptTenantId: string,
+    ): Promise<void> {
+        await this.prisma.whatsAppConnection.updateMany({
+            where: {
+                phoneNumberId,
+                tenantId: { not: exceptTenantId },
+                status: WhatsAppConnectionStatus.connected,
+            },
+            data: { status: WhatsAppConnectionStatus.disconnected, updatedAt: new Date() },
+        });
     }
 
     /** Busca uma conexão Evolution pelo nome da instância (usado pelo webhook de estado). */

@@ -54,6 +54,7 @@ describe('WhatsAppConnectionsService', () => {
             findById: vi.fn().mockResolvedValue(baseConnection),
             findByTenantAndId: vi.fn().mockResolvedValue(baseConnection),
             delete: vi.fn().mockResolvedValue(undefined),
+            disconnectOthersByPhoneNumberId: vi.fn().mockResolvedValue(undefined),
         };
         metaClient = { exchangeCodeForToken: vi.fn().mockResolvedValue('tok_biz') };
         activation = {
@@ -107,6 +108,9 @@ describe('WhatsAppConnectionsService', () => {
             'tok_biz',
         );
         expect(result.status).toBe('connected');
+        // Garante que nenhum outro tenant fique com esse número marcado como
+        // `connected` (número reciclado de um tenant antigo).
+        expect(repo.disconnectOthersByPhoneNumberId).toHaveBeenCalledWith('phone_1', 'tenant_1');
     });
 
     it('createCoexConnection apaga a conexão se a troca de code falhar e não havia conexão prévia', async () => {
@@ -121,6 +125,7 @@ describe('WhatsAppConnectionsService', () => {
         ).rejects.toThrow(BadRequestException);
         expect(repo.delete).toHaveBeenCalledWith('conn_1');
         expect(activation.activate).not.toHaveBeenCalled();
+        expect(repo.disconnectOthersByPhoneNumberId).not.toHaveBeenCalled();
     });
 
     it('createCoexConnection restaura a conexão anterior (não apaga) se a reconexão falhar na troca de code', async () => {
@@ -172,6 +177,7 @@ describe('WhatsAppConnectionsService', () => {
             expect.objectContaining({ id: 'conn_1' }),
             'sys_tok',
         );
+        expect(repo.disconnectOthersByPhoneNumberId).toHaveBeenCalledWith('phone_1', 'tenant_1');
     });
 
     it('list inclui os campos de health', async () => {
