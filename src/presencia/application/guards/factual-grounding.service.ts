@@ -111,13 +111,33 @@ export class FactualGroundingService {
             variants.add(`${h}:`); // prefixo para "14:00:00"
         }
 
-        // Preço "r$ 120" → "120" e "r$120"
+        // Preço "r$ 120" → "120"; "r$ 40,00" → "40" e "40.00"; "r$ 1.200,00" → "1200" e "1200.00".
+        // O tool result serializa o preço como número JS puro (JSON.stringify(40) === "40",
+        // sem ",00"), então a claim em pt-BR (sempre com centavos) precisa da forma inteira
+        // pra bater — sem isso, todo preço redondo (a maioria dos casos reais) fica "sem respaldo".
         const priceMatch = claim.match(/^r\$\s*(\d[\d.,]*)$/);
         if (priceMatch) {
-            variants.add(priceMatch[1].replace(',', '.'));
+            const value = this.parseBrCurrency(priceMatch[1]);
+            if (value !== null) {
+                variants.add(String(value));
+                variants.add(value.toFixed(2));
+            } else {
+                variants.add(priceMatch[1].replace(',', '.'));
+            }
         }
 
         return [...variants];
+    }
+
+    /**
+     * Converte um número no formato monetário brasileiro (ponto como separador
+     * de milhar, vírgula como decimal — ex.: "1.200,00") para `number`. Sem
+     * vírgula, assume que não há separador de milhar (ex.: "120" ou "120.00").
+     */
+    private parseBrCurrency(raw: string): number | null {
+        const normalized = raw.includes(',') ? raw.replace(/\./g, '').replace(',', '.') : raw;
+        const value = Number(normalized);
+        return Number.isNaN(value) ? null : value;
     }
 
     /**
