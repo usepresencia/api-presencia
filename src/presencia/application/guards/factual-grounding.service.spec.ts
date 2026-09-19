@@ -105,5 +105,25 @@ describe('FactualGroundingService', () => {
             const result = service.groundResponse(claims, toolResults);
             expect(result.grounded).toBe(true);
         });
+
+        it('retorna grounded=true para preço redondo escrito com centavos ("r$ 40,00" vs price:40)', () => {
+            // Forma natural em pt-BR de citar um preço inteiro — o tool result
+            // serializa o número sem casas decimais (JSON.stringify(40) === "40").
+            const claims = ['r$ 40,00'];
+            const toolResults = [
+                '{"name":"Lavagem de Edredom Casal","price":40,"durationMinutes":60}',
+            ];
+
+            const result = service.groundResponse(claims, toolResults);
+            expect(result.grounded).toBe(true);
+        });
+
+        it('retorna grounded=true para preço com separador de milhar ("r$ 1.200,00" vs price:1200)', () => {
+            const claims = ['r$ 1.200,00'];
+            const toolResults = ['{"name":"Pacote Anual","price":1200}'];
+
+            const result = service.groundResponse(claims, toolResults);
+            expect(result.grounded).toBe(true);
+        });
     });
 });
