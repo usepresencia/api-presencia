@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.48](https://github.com/usepresencia/api-presencia/compare/v0.0.47...v0.0.48) (2026-09-19)
+
+### Bug Fixes
+
+- evita alucinação de prazo de entrega/duração de serviço ([248ebac](https://github.com/usepresencia/api-presencia/commit/248ebacb80a88520871a7e780daa69b290919022))
+
 ### [0.0.47](https://github.com/usepresencia/api-presencia/compare/v0.0.46...v0.0.47) (2026-09-19)
 
 ### [0.0.46](https://github.com/usepresencia/api-presencia/compare/v0.0.45...v0.0.46) (2026-09-19)
