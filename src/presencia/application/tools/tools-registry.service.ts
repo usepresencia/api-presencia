@@ -73,7 +73,10 @@ export class ToolsRegistryService {
                     );
                     break;
                 case 'list_appointments': {
-                    const contactId = (args?.contactId as string) ?? context.contactId;
+                    // context.contactId é o contato real da conversa (autenticado
+                    // pelo canal), sempre tem prioridade sobre o que a IA colocar em
+                    // args — um cuid é fácil de sair errado/trocado na saída do LLM.
+                    const contactId = context.contactId ?? (args?.contactId as string);
                     if (!contactId) {
                         content = JSON.stringify({
                             error: 'contactId is required to list appointments for this conversation',
@@ -101,7 +104,7 @@ export class ToolsRegistryService {
                     break;
                 case 'get_next_appointment':
                     content = await this.basicsTools.getNextAppointment(
-                        (args?.contactId as string) ?? context.contactId ?? '',
+                        context.contactId ?? (args?.contactId as string) ?? '',
                     );
                     break;
                 case 'submit_review':
@@ -124,7 +127,7 @@ export class ToolsRegistryService {
                 case 'get_contact_appointment_history':
                     content = JSON.stringify(
                         await this.advancedTools.getContactAppointmentHistory(
-                            args?.contactId as string,
+                            context.contactId ?? (args?.contactId as string),
                         ),
                     );
                     break;

@@ -213,7 +213,13 @@ export class BasicsToolsProvider {
         this.logger.debug(`[TOOL_CREATE_APPOINTMENT]: Creating appointment for tenant ${tenantId}`);
 
         try {
-            const contactId = args?.contactId as string;
+            // context.contactId é o contato real da conversa (autenticado pelo
+            // canal), sempre tem prioridade sobre o que a IA colocar em args — um
+            // cuid é fácil de sair errado/trocado na saída do LLM, e um contactId
+            // inválido só é descoberto como violação de FK no INSERT, depois de já
+            // ter gastado as tentativas de retry (retry não ajuda: o erro é
+            // determinístico, tentar de novo com o mesmo args nunca funciona).
+            const contactId = context.contactId ?? (args?.contactId as string);
             const professionalProfileId = args?.professionalProfileId as string;
             const dateTimeStr = args?.dateTime as string;
             const serviceId = (args?.serviceId as string) ?? null;
