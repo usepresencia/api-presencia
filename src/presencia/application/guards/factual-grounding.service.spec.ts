@@ -41,6 +41,18 @@ describe('FactualGroundingService', () => {
             );
             expect(claims.some(c => c.includes('2026-04-16'))).toBe(true);
         });
+
+        it('extrai prazo em dias úteis ("3 a 5 dias úteis")', () => {
+            const claims = service.extractClaims(
+                'Normalmente a gente entrega em 3 a 5 dias úteis, dependendo da demanda.',
+            );
+            expect(claims.some(c => c.includes('dias'))).toBe(true);
+        });
+
+        it('extrai prazo em horas ("48 horas")', () => {
+            const claims = service.extractClaims('O prazo de entrega é de 48 horas.');
+            expect(claims.some(c => c.includes('horas'))).toBe(true);
+        });
     });
 
     describe('groundResponse', () => {
@@ -124,6 +136,50 @@ describe('FactualGroundingService', () => {
 
             const result = service.groundResponse(claims, toolResults);
             expect(result.grounded).toBe(true);
+        });
+
+        it('retorna grounded=false quando a IA inventa um prazo sem ter chamado nenhuma tool no turno', () => {
+            // Reprodução do incidente real: a IA respondeu "3 a 5 dias úteis" pra
+            // um serviço com durationMinutes=2880 (48h) sem chamar list_services —
+            // o turno não teve tool result nenhum, então a claim tem que ser
+            // barrada mesmo sem checar o valor específico.
+            const claims = service.extractClaims(
+                'Normalmente a gente entrega em 3 a 5 dias úteis, dependendo da demanda.',
+            );
+            const result = service.groundResponse(claims, []);
+            expect(result.grounded).toBe(false);
+        });
+
+        it('retorna grounded=true para prazo em dias convertido corretamente pra durationMinutes ("2 dias" vs durationMinutes:2880)', () => {
+            const claims = ['2 dias'];
+            const toolResults = ['{"name":"Lavagem de Edredom Casal","durationMinutes":2880}'];
+
+            const result = service.groundResponse(claims, toolResults);
+            expect(result.grounded).toBe(true);
+        });
+
+        it('retorna grounded=true para prazo em horas convertido corretamente pra durationMinutes ("48 horas" vs durationMinutes:2880)', () => {
+            const claims = ['48 horas'];
+            const toolResults = ['{"name":"Lavagem de Edredom Casal","durationMinutes":2880}'];
+
+            const result = service.groundResponse(claims, toolResults);
+            expect(result.grounded).toBe(true);
+        });
+
+        it('retorna grounded=true quando um dos lados do intervalo bate com durationMinutes ("3 a 5 dias" vs durationMinutes:4320)', () => {
+            const claims = ['3 a 5 dias'];
+            const toolResults = ['{"name":"Serviço X","durationMinutes":4320}']; // 3 dias
+
+            const result = service.groundResponse(claims, toolResults);
+            expect(result.grounded).toBe(true);
+        });
+
+        it('retorna grounded=false para prazo que não bate com nenhum durationMinutes do turno', () => {
+            const claims = ['10 dias'];
+            const toolResults = ['{"name":"Lavagem de Edredom Casal","durationMinutes":2880}']; // 2 dias
+
+            const result = service.groundResponse(claims, toolResults);
+            expect(result.grounded).toBe(false);
         });
     });
 });
