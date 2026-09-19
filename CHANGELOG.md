@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.49](https://github.com/usepresencia/api-presencia/compare/v0.0.48...v0.0.49) (2026-09-19)
+
+### Bug Fixes
+
+- contactId da conversa tem prioridade sobre o da IA, e erro não-transiente não repete retry ([5953f33](https://github.com/usepresencia/api-presencia/commit/5953f3317c88511e25e1289af6662c61c572e2f8))
+
 ### [0.0.48](https://github.com/usepresencia/api-presencia/compare/v0.0.47...v0.0.48) (2026-09-19)
 
 ### Bug Fixes
