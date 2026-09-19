@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.44](https://github.com/usepresencia/api-presencia/compare/v0.0.43...v0.0.44) (2026-09-19)
+
+### Bug Fixes
+
+- corrige falso positivo de alucinação para preços redondos em reais ([5309a82](https://github.com/usepresencia/api-presencia/commit/5309a82734bfa6754007333e8f6c23ab66a3b6c0))
+
 ### [0.0.43](https://github.com/useagendaflow/api-presencia/compare/v0.0.42...v0.0.43) (2026-09-18)
 
 ### Bug Fixes
