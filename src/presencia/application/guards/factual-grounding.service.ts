@@ -58,6 +58,11 @@ export class FactualGroundingService {
         /R\$\s*\d+(?:[.,]\d{2})?/gi,
         /\d+\s*reais/gi,
 
+        // Prazo/duração: "3 a 5 dias úteis", "2 dias", "48 horas"
+        /\d{1,3}\s*a\s*\d{1,3}\s*dias?(?:\s*úteis)?/gi,
+        /\d{1,3}\s*dias?(?:\s*úteis)?/gi,
+        /\d{1,3}\s*horas?\b/gi,
+
         // IDs cuid-like (20+ chars alfanuméricos minúsculos)
         /\b[a-z0-9]{20,}\b/g,
 
@@ -124,6 +129,26 @@ export class FactualGroundingService {
             } else {
                 variants.add(priceMatch[1].replace(',', '.'));
             }
+        }
+
+        // Prazo em dias/horas → minutos, pra bater com `durationMinutes` do tool
+        // result (só existe em minutos no banco; a IA sempre converte pra dia/hora
+        // na resposta). "3 a 5 dias úteis" vira as duas pontas do intervalo —
+        // qualquer uma batendo já ancora a claim.
+        const dayRangeMatch = claim.match(/^(\d{1,3})\s*a\s*(\d{1,3})\s*dias?(?:\s*úteis)?$/);
+        if (dayRangeMatch) {
+            const [, d1, d2] = dayRangeMatch;
+            variants.add(String(Number(d1) * 1440));
+            variants.add(String(Number(d2) * 1440));
+        } else {
+            const dayMatch = claim.match(/^(\d{1,3})\s*dias?(?:\s*úteis)?$/);
+            if (dayMatch) {
+                variants.add(String(Number(dayMatch[1]) * 1440));
+            }
+        }
+        const hourMatch = claim.match(/^(\d{1,3})\s*horas?$/);
+        if (hourMatch) {
+            variants.add(String(Number(hourMatch[1]) * 60));
         }
 
         return [...variants];
