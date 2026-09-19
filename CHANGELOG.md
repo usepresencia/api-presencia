@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.45](https://github.com/usepresencia/api-presencia/compare/v0.0.44...v0.0.45) (2026-09-19)
+
+### Bug Fixes
+
+- evita descarte de mensagem por expiração prematura do debounce ([212a148](https://github.com/usepresencia/api-presencia/commit/212a148355d74feda9cdf0dac56d3aa679d28951))
+
 ### [0.0.44](https://github.com/usepresencia/api-presencia/compare/v0.0.43...v0.0.44) (2026-09-19)
 
 ### Bug Fixes
