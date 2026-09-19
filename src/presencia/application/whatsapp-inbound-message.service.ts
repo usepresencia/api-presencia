@@ -334,7 +334,18 @@ export class WhatsAppInboundMessageService {
 
         const debounceKey = `debounce:burst:${conversation.id}`;
         const burstTimestamp = now.getTime().toString();
-        await this.redis.set(debounceKey, burstTimestamp, 15);
+        // TTL precisa sobreviver ao pior caso de GEN_LOCK_RETRY (5000ms inicial +
+        // até 5 tentativas de 8000ms = 45s) somado à digitação simulada de uma
+        // resposta anterior ainda em andamento — 15s expirava no meio disso e o
+        // worker lia a chave já sumida, achando (errado) que uma rajada mais nova
+        // tinha assumido, e descartava a mensagem sem ninguém pra responder no lugar.
+        // Alinhado ao GEN_LOCK_TTL_S: mesmo teto já usado como rede de segurança
+        // pra um turno inteiro de geração.
+        await this.redis.set(
+            debounceKey,
+            burstTimestamp,
+            WhatsAppInboundMessageService.GEN_LOCK_TTL_S,
+        );
 
         this.scheduleDebouncedTurn(
             {

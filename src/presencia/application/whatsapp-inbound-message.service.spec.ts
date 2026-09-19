@@ -267,6 +267,23 @@ describe('WhatsAppInboundMessageService', () => {
         );
     });
 
+    it('grava a chave de debounce com TTL suficiente pra sobreviver ao pior caso de retry + digitação simulada', async () => {
+        // Regressão: TTL de 15s expirava antes do worker conseguir tentar de
+        // novo (retry a cada 8s, até 5x) enquanto uma resposta longa anterior
+        // ainda "digitava" — o follow-up era descartado como se uma mensagem
+        // mais nova tivesse assumido, mas não havia nenhuma. Ver GEN_LOCK_RETRY_MS/
+        // GEN_LOCK_MAX_RETRIES: o TTL precisa cobrir 5000 + 5*8000 = 45000ms com folga.
+        await service.ingest(buildNormalized());
+
+        expect(redis.set).toHaveBeenCalledWith(
+            'debounce:burst:conv_1',
+            expect.any(String),
+            expect.any(Number),
+        );
+        const ttlArg = redis.set.mock.calls[0][2] as number;
+        expect(ttlArg).toBeGreaterThanOrEqual(60);
+    });
+
     it('marca como lida e envia o indicador de digitação com o clientIdentifier (não mais vazio)', async () => {
         await service.ingest(buildNormalized());
         await vi.advanceTimersByTimeAsync(5000);
