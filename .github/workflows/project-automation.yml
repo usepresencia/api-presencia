@@ -20,7 +20,7 @@ jobs:
               run: |
                   PROJECT_ID=$(gh api graphql \
                     --field query='query($org:String!,$n:Int!){organization(login:$org){projectV2(number:$n){id}}}' \
-                    --field org=useagendaflow \
+                    --field org=usepresencia \
                     --field n=4 \
                     --jq '.data.organization.projectV2.id')
                   echo "id=$PROJECT_ID" >> "$GITHUB_OUTPUT"
@@ -29,7 +29,7 @@ jobs:
               id: add
               uses: actions/add-to-project@v1.0.2
               with:
-                  project-url: https://github.com/orgs/useagendaflow/projects/4
+                  project-url: https://github.com/orgs/usepresencia/projects/4
                   github-token: ${{ secrets.PROJECT_TOKEN }}
 
             - name: Set card status
