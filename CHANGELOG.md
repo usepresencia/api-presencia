@@ -16,504 +16,504 @@ All notable changes to this project will be documented in this file. See [standa
 
 - corrige falso positivo de alucinação para preços redondos em reais ([5309a82](https://github.com/usepresencia/api-presencia/commit/5309a82734bfa6754007333e8f6c23ab66a3b6c0))
 
-### [0.0.43](https://github.com/useagendaflow/api-presencia/compare/v0.0.42...v0.0.43) (2026-09-18)
+### [0.0.43](https://github.com/usepresencia/api-presencia/compare/v0.0.42...v0.0.43) (2026-09-18)
 
 ### Bug Fixes
 
-- evita colisão de tenant ao reconectar número WhatsApp reciclado ([1b2fda9](https://github.com/useagendaflow/api-presencia/commit/1b2fda9be0058eb297165eac97833244a39c5da0))
+- evita colisão de tenant ao reconectar número WhatsApp reciclado ([1b2fda9](https://github.com/usepresencia/api-presencia/commit/1b2fda9be0058eb297165eac97833244a39c5da0))
 
-### [0.0.42](https://github.com/useagendaflow/api-presencia/compare/v0.0.41...v0.0.42) (2026-09-17)
-
-### Bug Fixes
-
-- permite tenant gerenciar os próprios templates de WhatsApp ([eae7377](https://github.com/useagendaflow/api-presencia/commit/eae7377eac3d9accbce6dcb3faaeacfb310091bb))
-
-### [0.0.41](https://github.com/useagendaflow/api-presencia/compare/v0.0.40...v0.0.41) (2026-09-17)
+### [0.0.42](https://github.com/usepresencia/api-presencia/compare/v0.0.41...v0.0.42) (2026-09-17)
 
 ### Bug Fixes
 
-- reconhece workspace em trial como assinatura ativa ([a654dec](https://github.com/useagendaflow/api-presencia/commit/a654dec4065107508d0fdcd31b4e7c95f19c1f22))
+- permite tenant gerenciar os próprios templates de WhatsApp ([eae7377](https://github.com/usepresencia/api-presencia/commit/eae7377eac3d9accbce6dcb3faaeacfb310091bb))
 
-### [0.0.40](https://github.com/useagendaflow/api-presencia/compare/v0.0.39...v0.0.40) (2026-09-01)
-
-### Bug Fixes
-
-- elimina respostas duplicadas e concorrentes da IA no WhatsApp ([e82f6d9](https://github.com/useagendaflow/api-presencia/commit/e82f6d930884ab4fbb3dad5dc05bf6eec04ac2a7))
-
-### [0.0.39](https://github.com/useagendaflow/api-presencia/compare/v0.0.38...v0.0.39) (2026-08-31)
+### [0.0.41](https://github.com/usepresencia/api-presencia/compare/v0.0.40...v0.0.41) (2026-09-17)
 
 ### Bug Fixes
 
-- impede toggles de auto-reply/presencia de reordenar a lista de conversas ([9f0f131](https://github.com/useagendaflow/api-presencia/commit/9f0f1313ba410315b0cfc281a0d8cca7a5996c5a))
+- reconhece workspace em trial como assinatura ativa ([a654dec](https://github.com/usepresencia/api-presencia/commit/a654dec4065107508d0fdcd31b4e7c95f19c1f22))
 
-### [0.0.38](https://github.com/useagendaflow/api-presencia/compare/v0.0.37...v0.0.38) (2026-08-31)
-
-### Bug Fixes
-
-- dá retry com backoff no healthcheck do deploy ([66e19e3](https://github.com/useagendaflow/api-presencia/commit/66e19e3a584e24cfe0f4c558d59cabdd45e72542))
-
-### [0.0.37](https://github.com/useagendaflow/api-presencia/compare/v0.0.36...v0.0.37) (2026-08-31)
+### [0.0.40](https://github.com/usepresencia/api-presencia/compare/v0.0.39...v0.0.40) (2026-09-01)
 
 ### Bug Fixes
 
-- desempata ordenação da lista de conversas por id ([4469da5](https://github.com/useagendaflow/api-presencia/commit/4469da5e8d5a40ca3c0954e345425c47e3ba1a01))
+- elimina respostas duplicadas e concorrentes da IA no WhatsApp ([e82f6d9](https://github.com/usepresencia/api-presencia/commit/e82f6d930884ab4fbb3dad5dc05bf6eec04ac2a7))
 
-### [0.0.36](https://github.com/useagendaflow/api-presencia/compare/v0.0.35...v0.0.36) (2026-08-31)
-
-### [0.0.35](https://github.com/useagendaflow/api-presencia/compare/v0.0.34...v0.0.35) (2026-08-31)
+### [0.0.39](https://github.com/usepresencia/api-presencia/compare/v0.0.38...v0.0.39) (2026-08-31)
 
 ### Bug Fixes
 
-- liga presença online só durante a resposta (Evolution) ([ff5fba4](https://github.com/useagendaflow/api-presencia/commit/ff5fba4bb9487ddf10ae70e9ca8073e7c37da848))
-- marca nova conexão Evolution como sempre online (alwaysOnline) ([bc31344](https://github.com/useagendaflow/api-presencia/commit/bc31344812c0b2cda8edfe2ed2cefd5518bb1ad2))
+- impede toggles de auto-reply/presencia de reordenar a lista de conversas ([9f0f131](https://github.com/usepresencia/api-presencia/commit/9f0f1313ba410315b0cfc281a0d8cca7a5996c5a))
 
-### [0.0.34](https://github.com/useagendaflow/api-presencia/compare/v0.0.33...v0.0.34) (2026-08-31)
+### [0.0.38](https://github.com/usepresencia/api-presencia/compare/v0.0.37...v0.0.38) (2026-08-31)
 
 ### Bug Fixes
 
-- separa markAsRead de sendTypingIndicator no IWhatsAppTransport ([9e943a5](https://github.com/useagendaflow/api-presencia/commit/9e943a5113b1b34476a851a61b3072b81138ab78))
+- dá retry com backoff no healthcheck do deploy ([66e19e3](https://github.com/usepresencia/api-presencia/commit/66e19e3a584e24cfe0f4c558d59cabdd45e72542))
 
-### [0.0.33](https://github.com/useagendaflow/api-presencia/compare/v0.0.32...v0.0.33) (2026-08-31)
+### [0.0.37](https://github.com/usepresencia/api-presencia/compare/v0.0.36...v0.0.37) (2026-08-31)
+
+### Bug Fixes
+
+- desempata ordenação da lista de conversas por id ([4469da5](https://github.com/usepresencia/api-presencia/commit/4469da5e8d5a40ca3c0954e345425c47e3ba1a01))
+
+### [0.0.36](https://github.com/usepresencia/api-presencia/compare/v0.0.35...v0.0.36) (2026-08-31)
+
+### [0.0.35](https://github.com/usepresencia/api-presencia/compare/v0.0.34...v0.0.35) (2026-08-31)
+
+### Bug Fixes
+
+- liga presença online só durante a resposta (Evolution) ([ff5fba4](https://github.com/usepresencia/api-presencia/commit/ff5fba4bb9487ddf10ae70e9ca8073e7c37da848))
+- marca nova conexão Evolution como sempre online (alwaysOnline) ([bc31344](https://github.com/usepresencia/api-presencia/commit/bc31344812c0b2cda8edfe2ed2cefd5518bb1ad2))
+
+### [0.0.34](https://github.com/usepresencia/api-presencia/compare/v0.0.33...v0.0.34) (2026-08-31)
+
+### Bug Fixes
+
+- separa markAsRead de sendTypingIndicator no IWhatsAppTransport ([9e943a5](https://github.com/usepresencia/api-presencia/commit/9e943a5113b1b34476a851a61b3072b81138ab78))
+
+### [0.0.33](https://github.com/usepresencia/api-presencia/compare/v0.0.32...v0.0.33) (2026-08-31)
 
 ### Features
 
-- adiciona soft-delete de conversa (DELETE /conversation/:id) ([a9182af](https://github.com/useagendaflow/api-presencia/commit/a9182af97f87308220051da2d297adff4be5e189))
+- adiciona soft-delete de conversa (DELETE /conversation/:id) ([a9182af](https://github.com/usepresencia/api-presencia/commit/a9182af97f87308220051da2d297adff4be5e189))
 
-### [0.0.32](https://github.com/useagendaflow/api-presencia/compare/v0.0.31...v0.0.32) (2026-08-30)
+### [0.0.32](https://github.com/usepresencia/api-presencia/compare/v0.0.31...v0.0.32) (2026-08-30)
 
 ### Bug Fixes
 
-- normaliza clientIdentifier da Evolution em E.164 pra deduplicar contato/conversa ([bec5960](https://github.com/useagendaflow/api-presencia/commit/bec5960ffb6887a6aeed7e393f808d10cfc8ced1))
+- normaliza clientIdentifier da Evolution em E.164 pra deduplicar contato/conversa ([bec5960](https://github.com/usepresencia/api-presencia/commit/bec5960ffb6887a6aeed7e393f808d10cfc8ced1))
 
-### [0.0.31](https://github.com/useagendaflow/api-presencia/compare/v0.0.30...v0.0.31) (2026-08-30)
+### [0.0.31](https://github.com/usepresencia/api-presencia/compare/v0.0.30...v0.0.31) (2026-08-30)
 
 ### Features
 
-- adiciona EvolutionWhatsAppTransport ([a959952](https://github.com/useagendaflow/api-presencia/commit/a959952d33986cad977274496bbd580889c1aa82))
-- adiciona resolução de EvolutionWhatsAppTransport no WhatsAppTransportFactory ([ab83c8c](https://github.com/useagendaflow/api-presencia/commit/ab83c8ccfeac6d4b87d877f1f6743b91c0b80c29))
-- adiciona sendText e sendPresence ao EvolutionWhatsAppClient ([64aa5ef](https://github.com/useagendaflow/api-presencia/commit/64aa5ef7f5daf45e57317b41848c9b40519bf408))
-- roteia envio pela conexão que recebeu a mensagem (Conversation.connectionId) ([a25d8ae](https://github.com/useagendaflow/api-presencia/commit/a25d8ae6f8fb3c6050423f95a4f2c397bae92eab))
-- webhook da Evolution processa mensagens (MESSAGES_UPSERT) pelo pipeline de chat ([fda4cc2](https://github.com/useagendaflow/api-presencia/commit/fda4cc2899ee907b39a550bceb8cded9c39f3d65))
+- adiciona EvolutionWhatsAppTransport ([a959952](https://github.com/usepresencia/api-presencia/commit/a959952d33986cad977274496bbd580889c1aa82))
+- adiciona resolução de EvolutionWhatsAppTransport no WhatsAppTransportFactory ([ab83c8c](https://github.com/usepresencia/api-presencia/commit/ab83c8ccfeac6d4b87d877f1f6743b91c0b80c29))
+- adiciona sendText e sendPresence ao EvolutionWhatsAppClient ([64aa5ef](https://github.com/usepresencia/api-presencia/commit/64aa5ef7f5daf45e57317b41848c9b40519bf408))
+- roteia envio pela conexão que recebeu a mensagem (Conversation.connectionId) ([a25d8ae](https://github.com/usepresencia/api-presencia/commit/a25d8ae6f8fb3c6050423f95a4f2c397bae92eab))
+- webhook da Evolution processa mensagens (MESSAGES_UPSERT) pelo pipeline de chat ([fda4cc2](https://github.com/usepresencia/api-presencia/commit/fda4cc2899ee907b39a550bceb8cded9c39f3d65))
 
-### [0.0.30](https://github.com/useagendaflow/api-presencia/compare/v0.0.29...v0.0.30) (2026-08-30)
-
-### Features
-
-- adiciona IWhatsAppTransport e connectionId em NormalizedIncomingMessage ([50633a5](https://github.com/useagendaflow/api-presencia/commit/50633a546262c4199f0ff2437f29329c0c54abe0))
-- adiciona WhatsAppTransportFactory (só meta_cloud por enquanto) ([0dc7651](https://github.com/useagendaflow/api-presencia/commit/0dc7651cd08f32ff8565426d2c038dee05570e04))
-- extrai MetaWhatsAppTransport de WhatsAppChannelProvider ([68d5640](https://github.com/useagendaflow/api-presencia/commit/68d56400dfa9648fc376769858cedf12797413cc))
-- extrai WhatsAppInboundMessageService do WhatsappWebhookController ([3543470](https://github.com/useagendaflow/api-presencia/commit/3543470c90eb4270b47e65101659f01e2876b0ee))
-
-### Bug Fixes
-
-- corrige parâmetro não usado no stub inicial do WhatsAppTransportFactory ([c1a1762](https://github.com/useagendaflow/api-presencia/commit/c1a17626187236f34f2a94aa1e2582f14401ad76))
-
-### [0.0.29](https://github.com/useagendaflow/api-presencia/compare/v0.0.28...v0.0.29) (2026-08-30)
-
-### Bug Fixes
-
-- exclui webhook/whatsapp/evolution do prefixo global api/v1 ([33914cc](https://github.com/useagendaflow/api-presencia/commit/33914cc5ecc3a49533903f1481de722189de06a3))
-
-### [0.0.28](https://github.com/useagendaflow/api-presencia/compare/v0.0.27...v0.0.28) (2026-08-30)
+### [0.0.30](https://github.com/usepresencia/api-presencia/compare/v0.0.29...v0.0.30) (2026-08-30)
 
 ### Features
 
-- adiciona endpoints de start/regenerate QR Code evolution e branch de disconnect ([ceb55c9](https://github.com/useagendaflow/api-presencia/commit/ceb55c938593a1e839275aa937edf5b97d3674b3))
-- adiciona evolutionInstanceName e findByEvolutionInstanceName ao repositório de conexões ([5b5674e](https://github.com/useagendaflow/api-presencia/commit/5b5674e83fab37cd3464af4c34d3695258399f99))
-- adiciona EvolutionWhatsAppClient ([c63ecf9](https://github.com/useagendaflow/api-presencia/commit/c63ecf993dbd8a4afebc651729c639a7785cb3f0))
-- adiciona provider evolution e evolutionInstanceName ao WhatsAppConnection ([3cabd3b](https://github.com/useagendaflow/api-presencia/commit/3cabd3b8c021f5e8649c136b86c841d26d9caa74))
-- adiciona webhook de connection.update da Evolution API ([e4ab7a0](https://github.com/useagendaflow/api-presencia/commit/e4ab7a0d1c20c4212c0bb6c940d1fc3e9d2ebd8d))
-- adiciona WhatsAppEvolutionActivationService ([cb79e19](https://github.com/useagendaflow/api-presencia/commit/cb79e19e2d09fa07cc934a29e4168ce2299c8d23))
-- registra EvolutionWhatsAppClient e webhook no módulo ([eab406a](https://github.com/useagendaflow/api-presencia/commit/eab406ae7983901ec2ae5207882d20d9989e6ffc))
+- adiciona IWhatsAppTransport e connectionId em NormalizedIncomingMessage ([50633a5](https://github.com/usepresencia/api-presencia/commit/50633a546262c4199f0ff2437f29329c0c54abe0))
+- adiciona WhatsAppTransportFactory (só meta_cloud por enquanto) ([0dc7651](https://github.com/usepresencia/api-presencia/commit/0dc7651cd08f32ff8565426d2c038dee05570e04))
+- extrai MetaWhatsAppTransport de WhatsAppChannelProvider ([68d5640](https://github.com/usepresencia/api-presencia/commit/68d56400dfa9648fc376769858cedf12797413cc))
+- extrai WhatsAppInboundMessageService do WhatsappWebhookController ([3543470](https://github.com/usepresencia/api-presencia/commit/3543470c90eb4270b47e65101659f01e2876b0ee))
 
 ### Bug Fixes
 
-- corrige achados de code review no fluxo de conexão evolution ([7e62dfa](https://github.com/useagendaflow/api-presencia/commit/7e62dfa590caae62e783b3358f32bd941c0dbe3f))
+- corrige parâmetro não usado no stub inicial do WhatsAppTransportFactory ([c1a1762](https://github.com/usepresencia/api-presencia/commit/c1a17626187236f34f2a94aa1e2582f14401ad76))
 
-### [0.0.27](https://github.com/useagendaflow/api-presencia/compare/v0.0.26...v0.0.27) (2026-08-29)
+### [0.0.29](https://github.com/usepresencia/api-presencia/compare/v0.0.28...v0.0.29) (2026-08-30)
+
+### Bug Fixes
+
+- exclui webhook/whatsapp/evolution do prefixo global api/v1 ([33914cc](https://github.com/usepresencia/api-presencia/commit/33914cc5ecc3a49533903f1481de722189de06a3))
+
+### [0.0.28](https://github.com/usepresencia/api-presencia/compare/v0.0.27...v0.0.28) (2026-08-30)
 
 ### Features
 
-- adiciona colunas de header/footer/botoes ao WhatsAppTemplate sandbox ([5cbb078](https://github.com/useagendaflow/api-presencia/commit/5cbb078e76981c4924cddebf2526e2027291dba0))
-- adiciona model WhatsAppHealthSnapshot para histórico de tendências ([24543cd](https://github.com/useagendaflow/api-presencia/commit/24543cd88d4f62afab7decd5f0632bb101d8102a))
-- adiciona service de stats de dashboard do WhatsApp com cache de 60s ([ea583f6](https://github.com/useagendaflow/api-presencia/commit/ea583f688c2cdc1fb504213965fe6eaea7af95ab))
-- adiciona tipos de header/footer/botoes e achatamento de components de template ([dfc4f19](https://github.com/useagendaflow/api-presencia/commit/dfc4f1943302359b38896d7fb3b28e892cf9f45c))
-- adiciona upload de midia e monta header/footer/botoes na criacao de templates ([1d4fc94](https://github.com/useagendaflow/api-presencia/commit/1d4fc94685347b369d8a5cc270afeaf73f772a7b))
-- calcula tempo médio de resposta da Presencia no MetricsService ([055d1f9](https://github.com/useagendaflow/api-presencia/commit/055d1f9bf00030a3266686057282e88d0ab51d88))
-- cliente Meta ganha leitura e escrita de templates reais ([1148540](https://github.com/useagendaflow/api-presencia/commit/11485408444cf521eb47ac53d741e7e08b2bf723))
-- consultar quality rating, verificação de negócio e limite de mensagens da Meta ([b360a38](https://github.com/useagendaflow/api-presencia/commit/b360a38e566059288853b2778b1142b92086ba96))
-- cron diário de snapshot de saúde do WhatsApp ([6c7cc41](https://github.com/useagendaflow/api-presencia/commit/6c7cc4121dc091451b98c397bbbde386ecd7c750))
-- endpoint de upload de midia e criacao completa de templates com header/footer/botoes ([ec3f01f](https://github.com/useagendaflow/api-presencia/commit/ec3f01fc188613008a477660f6bdcd4eb939ef1d))
-- expoe updatedAt real do template sandbox na listagem e criacao ([f98cc75](https://github.com/useagendaflow/api-presencia/commit/f98cc756c3ac0d6c89c0dde692af39d6f737672f))
-- expor connectedAt, planCode e botActive na listagem de conexões WhatsApp ([6534965](https://github.com/useagendaflow/api-presencia/commit/653496577fa086c627f1d1d35388e6974e096aa8))
-- expor tendência de quality rating e uso de mensagens na listagem ([bcb635d](https://github.com/useagendaflow/api-presencia/commit/bcb635d1414ea160cc79783c3aad146d8de0e308))
-- findAllConnected no repositório de conexões WhatsApp ([a75e002](https://github.com/useagendaflow/api-presencia/commit/a75e002a21a6cc0ee542004220972fd6389cc49b))
-- funções puras de tendência de quality rating e uso de mensagens ([9b07e4b](https://github.com/useagendaflow/api-presencia/commit/9b07e4b027d7a751f18cfa6ea712834b394bd39d))
-- rastreia quando o status real do template mudou pra alimentar atualizado ha X ([9413e0c](https://github.com/useagendaflow/api-presencia/commit/9413e0ca01847b2a970dc4661cbfdb37227e5dc0))
-- seed grava snapshot de ontem para exercitar tendência do WhatsApp ([cee2757](https://github.com/useagendaflow/api-presencia/commit/cee275702bf24d619cbdbfc91ddf3b9de8327937))
-- templates fora do sandbox usam a Meta real em vez de 403 ([e4dee8f](https://github.com/useagendaflow/api-presencia/commit/e4dee8fb07b76bf5118cc0961bc49da227a1028c))
+- adiciona endpoints de start/regenerate QR Code evolution e branch de disconnect ([ceb55c9](https://github.com/usepresencia/api-presencia/commit/ceb55c938593a1e839275aa937edf5b97d3674b3))
+- adiciona evolutionInstanceName e findByEvolutionInstanceName ao repositório de conexões ([5b5674e](https://github.com/usepresencia/api-presencia/commit/5b5674e83fab37cd3464af4c34d3695258399f99))
+- adiciona EvolutionWhatsAppClient ([c63ecf9](https://github.com/usepresencia/api-presencia/commit/c63ecf993dbd8a4afebc651729c639a7785cb3f0))
+- adiciona provider evolution e evolutionInstanceName ao WhatsAppConnection ([3cabd3b](https://github.com/usepresencia/api-presencia/commit/3cabd3b8c021f5e8649c136b86c841d26d9caa74))
+- adiciona webhook de connection.update da Evolution API ([e4ab7a0](https://github.com/usepresencia/api-presencia/commit/e4ab7a0d1c20c4212c0bb6c940d1fc3e9d2ebd8d))
+- adiciona WhatsAppEvolutionActivationService ([cb79e19](https://github.com/usepresencia/api-presencia/commit/cb79e19e2d09fa07cc934a29e4168ce2299c8d23))
+- registra EvolutionWhatsAppClient e webhook no módulo ([eab406a](https://github.com/usepresencia/api-presencia/commit/eab406ae7983901ec2ae5207882d20d9989e6ffc))
 
 ### Bug Fixes
 
-- seed do dev cria conexão WhatsApp mock e remove modelos obsoletos ([f2a72fe](https://github.com/useagendaflow/api-presencia/commit/f2a72fe032082c01de4892d2e66f3528bc947dec))
-- unifica resposta dos endpoints de conexão e adiciona GET dashboard-stats ([c5c2c47](https://github.com/useagendaflow/api-presencia/commit/c5c2c47062fea51de3cd6a0a3b853c93be39dab6))
+- corrige achados de code review no fluxo de conexão evolution ([7e62dfa](https://github.com/usepresencia/api-presencia/commit/7e62dfa590caae62e783b3358f32bd941c0dbe3f))
 
-### [0.0.26](https://github.com/useagendaflow/api-presencia/compare/v0.0.25...v0.0.26) (2026-08-29)
+### [0.0.27](https://github.com/usepresencia/api-presencia/compare/v0.0.26...v0.0.27) (2026-08-29)
 
 ### Features
 
-- add Firebase Auth Emulator to local docker-compose dev setup ([1e4e795](https://github.com/useagendaflow/api-presencia/commit/1e4e795872ddf1474ebffb28e0c376d2198614fc))
-
-### [0.0.25](https://github.com/useagendaflow/api-presencia/compare/v0.0.24...v0.0.25) (2026-08-26)
+- adiciona colunas de header/footer/botoes ao WhatsAppTemplate sandbox ([5cbb078](https://github.com/usepresencia/api-presencia/commit/5cbb078e76981c4924cddebf2526e2027291dba0))
+- adiciona model WhatsAppHealthSnapshot para histórico de tendências ([24543cd](https://github.com/usepresencia/api-presencia/commit/24543cd88d4f62afab7decd5f0632bb101d8102a))
+- adiciona service de stats de dashboard do WhatsApp com cache de 60s ([ea583f6](https://github.com/usepresencia/api-presencia/commit/ea583f688c2cdc1fb504213965fe6eaea7af95ab))
+- adiciona tipos de header/footer/botoes e achatamento de components de template ([dfc4f19](https://github.com/usepresencia/api-presencia/commit/dfc4f1943302359b38896d7fb3b28e892cf9f45c))
+- adiciona upload de midia e monta header/footer/botoes na criacao de templates ([1d4fc94](https://github.com/usepresencia/api-presencia/commit/1d4fc94685347b369d8a5cc270afeaf73f772a7b))
+- calcula tempo médio de resposta da Presencia no MetricsService ([055d1f9](https://github.com/usepresencia/api-presencia/commit/055d1f9bf00030a3266686057282e88d0ab51d88))
+- cliente Meta ganha leitura e escrita de templates reais ([1148540](https://github.com/usepresencia/api-presencia/commit/11485408444cf521eb47ac53d741e7e08b2bf723))
+- consultar quality rating, verificação de negócio e limite de mensagens da Meta ([b360a38](https://github.com/usepresencia/api-presencia/commit/b360a38e566059288853b2778b1142b92086ba96))
+- cron diário de snapshot de saúde do WhatsApp ([6c7cc41](https://github.com/usepresencia/api-presencia/commit/6c7cc4121dc091451b98c397bbbde386ecd7c750))
+- endpoint de upload de midia e criacao completa de templates com header/footer/botoes ([ec3f01f](https://github.com/usepresencia/api-presencia/commit/ec3f01fc188613008a477660f6bdcd4eb939ef1d))
+- expoe updatedAt real do template sandbox na listagem e criacao ([f98cc75](https://github.com/usepresencia/api-presencia/commit/f98cc756c3ac0d6c89c0dde692af39d6f737672f))
+- expor connectedAt, planCode e botActive na listagem de conexões WhatsApp ([6534965](https://github.com/usepresencia/api-presencia/commit/653496577fa086c627f1d1d35388e6974e096aa8))
+- expor tendência de quality rating e uso de mensagens na listagem ([bcb635d](https://github.com/usepresencia/api-presencia/commit/bcb635d1414ea160cc79783c3aad146d8de0e308))
+- findAllConnected no repositório de conexões WhatsApp ([a75e002](https://github.com/usepresencia/api-presencia/commit/a75e002a21a6cc0ee542004220972fd6389cc49b))
+- funções puras de tendência de quality rating e uso de mensagens ([9b07e4b](https://github.com/usepresencia/api-presencia/commit/9b07e4b027d7a751f18cfa6ea712834b394bd39d))
+- rastreia quando o status real do template mudou pra alimentar atualizado ha X ([9413e0c](https://github.com/usepresencia/api-presencia/commit/9413e0ca01847b2a970dc4661cbfdb37227e5dc0))
+- seed grava snapshot de ontem para exercitar tendência do WhatsApp ([cee2757](https://github.com/usepresencia/api-presencia/commit/cee275702bf24d619cbdbfc91ddf3b9de8327937))
+- templates fora do sandbox usam a Meta real em vez de 403 ([e4dee8f](https://github.com/usepresencia/api-presencia/commit/e4dee8fb07b76bf5118cc0961bc49da227a1028c))
 
 ### Bug Fixes
 
-- stay silent when ouvidoria-municipal reports a deliberately ignored duplicate ([eb706bf](https://github.com/useagendaflow/api-presencia/commit/eb706bf27e4cf46e90097f9072ccc9880627f4e7))
+- seed do dev cria conexão WhatsApp mock e remove modelos obsoletos ([f2a72fe](https://github.com/usepresencia/api-presencia/commit/f2a72fe032082c01de4892d2e66f3528bc947dec))
+- unifica resposta dos endpoints de conexão e adiciona GET dashboard-stats ([c5c2c47](https://github.com/usepresencia/api-presencia/commit/c5c2c47062fea51de3cd6a0a3b853c93be39dab6))
 
-### [0.0.24](https://github.com/useagendaflow/api-presencia/compare/v0.0.23...v0.0.24) (2026-08-25)
+### [0.0.26](https://github.com/usepresencia/api-presencia/compare/v0.0.25...v0.0.26) (2026-08-29)
 
 ### Features
 
-- route ouvidoria tenants to the complaint-intake pipeline ([25f00a1](https://github.com/useagendaflow/api-presencia/commit/25f00a1048d0a84a492ae26e292cf531c77c3a1d))
-- transcribe and describe images/audio for ouvidoria via WhatsApp ([68022bc](https://github.com/useagendaflow/api-presencia/commit/68022bc451a950b8220c29d2b7ba7b9f436032be))
+- add Firebase Auth Emulator to local docker-compose dev setup ([1e4e795](https://github.com/usepresencia/api-presencia/commit/1e4e795872ddf1474ebffb28e0c376d2198614fc))
+
+### [0.0.25](https://github.com/usepresencia/api-presencia/compare/v0.0.24...v0.0.25) (2026-08-26)
 
 ### Bug Fixes
 
-- harden the ouvidoria WhatsApp bridge per e2e review findings ([540aebb](https://github.com/useagendaflow/api-presencia/commit/540aebba023833a7ad188d543af015bba73c695a))
+- stay silent when ouvidoria-municipal reports a deliberately ignored duplicate ([eb706bf](https://github.com/usepresencia/api-presencia/commit/eb706bf27e4cf46e90097f9072ccc9880627f4e7))
 
-### [0.0.23](https://github.com/useagendaflow/api-presencia/compare/v0.0.22...v0.0.23) (2026-08-25)
-
-### Bug Fixes
-
-- resolveMembershipRole falha seguro para RECEPTION em valor invalido ([fe0fa9c](https://github.com/useagendaflow/api-presencia/commit/fe0fa9c94ad5f867bb68532a09e26ce521024b72))
-
-### [0.0.22](https://github.com/useagendaflow/api-presencia/compare/v0.0.21...v0.0.22) (2026-08-25)
+### [0.0.24](https://github.com/usepresencia/api-presencia/compare/v0.0.23...v0.0.24) (2026-08-25)
 
 ### Features
 
-- add ouvidoria plan code ([33d057d](https://github.com/useagendaflow/api-presencia/commit/33d057d69ce3b44e122828940888eaaf56110230))
-- **auth:** add ouvidoriaAccess to SessionUser ([d23f42b](https://github.com/useagendaflow/api-presencia/commit/d23f42bff740c8e883510e4d3694804f125ffc73))
-- **auth:** forward ouvidoriaAccess in the session response ([080af2f](https://github.com/useagendaflow/api-presencia/commit/080af2f4a9362e5e916ef2326a777be7dcc10211))
-- **auth:** read ouvidoriaAccess claim in both session-resolution paths ([92c2ac5](https://github.com/useagendaflow/api-presencia/commit/92c2ac5fd6d03edfed0031900b7bb90dc976bc03))
-- include the tenant plan in createSession's response ([8bf22c1](https://github.com/useagendaflow/api-presencia/commit/8bf22c171656a651bdd108c7aa1cdb7396f41bef))
-- let setupFirstLogin join an existing tenant as a non-owner member ([c16b2f3](https://github.com/useagendaflow/api-presencia/commit/c16b2f3763ef4bb5c9f5e6c292dd011d875ee685))
-- recognize the ouvidoria plan in PLAN_TO_LEVEL and FirestoreWorkspace ([e66cb22](https://github.com/useagendaflow/api-presencia/commit/e66cb22c747729b94beba2a638d77e23950e859d))
+- route ouvidoria tenants to the complaint-intake pipeline ([25f00a1](https://github.com/usepresencia/api-presencia/commit/25f00a1048d0a84a492ae26e292cf531c77c3a1d))
+- transcribe and describe images/audio for ouvidoria via WhatsApp ([68022bc](https://github.com/usepresencia/api-presencia/commit/68022bc451a950b8220c29d2b7ba7b9f436032be))
 
 ### Bug Fixes
 
-- align GET /auth/tenants tenant shape with session's plan field ([3a3a42d](https://github.com/useagendaflow/api-presencia/commit/3a3a42d28988e85e091802fdccd29243f0d0a532))
-- derive tenant ownerUserId from firestore workspace owner ([606f51d](https://github.com/useagendaflow/api-presencia/commit/606f51d69a9b0146acfd93c6b12347a184a5fedb))
-- remove the ouvidoriaAccess claim, superseded by the ouvidoria plan ([4fb05b3](https://github.com/useagendaflow/api-presencia/commit/4fb05b3d2c8be7f2d2458d09beadd2d9f9b0a51e))
-- validate Firestore membershipRole before use in setupFirstLogin ([fbe8074](https://github.com/useagendaflow/api-presencia/commit/fbe80746ba3a2a6cf68c210a3ca42116b878c41c))
+- harden the ouvidoria WhatsApp bridge per e2e review findings ([540aebb](https://github.com/usepresencia/api-presencia/commit/540aebba023833a7ad188d543af015bba73c695a))
 
-### [0.0.21](https://github.com/useagendaflow/api-presencia/compare/v0.0.20...v0.0.21) (2026-08-20)
+### [0.0.23](https://github.com/usepresencia/api-presencia/compare/v0.0.22...v0.0.23) (2026-08-25)
 
 ### Bug Fixes
 
-- **presencia:** triggers forçados de escalação persistem EscalationLog real ([61fec63](https://github.com/useagendaflow/api-presencia/commit/61fec63d6b82cf54cba64ce80cee7a1c409a1338))
+- resolveMembershipRole falha seguro para RECEPTION em valor invalido ([fe0fa9c](https://github.com/usepresencia/api-presencia/commit/fe0fa9c94ad5f867bb68532a09e26ce521024b72))
 
-### [0.0.20](https://github.com/useagendaflow/api-presencia/compare/v0.0.19...v0.0.20) (2026-08-20)
-
-### Bug Fixes
-
-- **presencia:** torna resolveEscalation atômico ([39a2a90](https://github.com/useagendaflow/api-presencia/commit/39a2a907e3670cec5fd71465e1f73b1573cc0971))
-
-### [0.0.19](https://github.com/useagendaflow/api-presencia/compare/v0.0.18...v0.0.19) (2026-08-20)
-
-### Bug Fixes
-
-- **auth:** adiciona COPYWRITE ao enum PlatformRole ([44fc6dd](https://github.com/useagendaflow/api-presencia/commit/44fc6ddf1b070be040844b18ec40d9849439880d))
-
-### [0.0.18](https://github.com/useagendaflow/api-presencia/compare/v0.0.17...v0.0.18) (2026-08-13)
+### [0.0.22](https://github.com/usepresencia/api-presencia/compare/v0.0.21...v0.0.22) (2026-08-25)
 
 ### Features
 
-- **presencia:** detecta quando o supervisor já respondeu durante escalação ([2523a3a](https://github.com/useagendaflow/api-presencia/commit/2523a3af3ada32019c4f191b375e14db1151930d))
-- **presencia:** expõe activeEscalationId e escalationReplied ([c592ac6](https://github.com/useagendaflow/api-presencia/commit/c592ac6b8e66a0fc53041d03d262f2475a5f999d))
-- **presencia:** persiste e expõe a nota de resolução de escalação ([ba931a3](https://github.com/useagendaflow/api-presencia/commit/ba931a3e910d7158ee9d07eb7e47d98fa857f052))
+- add ouvidoria plan code ([33d057d](https://github.com/usepresencia/api-presencia/commit/33d057d69ce3b44e122828940888eaaf56110230))
+- **auth:** add ouvidoriaAccess to SessionUser ([d23f42b](https://github.com/usepresencia/api-presencia/commit/d23f42bff740c8e883510e4d3694804f125ffc73))
+- **auth:** forward ouvidoriaAccess in the session response ([080af2f](https://github.com/usepresencia/api-presencia/commit/080af2f4a9362e5e916ef2326a777be7dcc10211))
+- **auth:** read ouvidoriaAccess claim in both session-resolution paths ([92c2ac5](https://github.com/usepresencia/api-presencia/commit/92c2ac5fd6d03edfed0031900b7bb90dc976bc03))
+- include the tenant plan in createSession's response ([8bf22c1](https://github.com/usepresencia/api-presencia/commit/8bf22c171656a651bdd108c7aa1cdb7396f41bef))
+- let setupFirstLogin join an existing tenant as a non-owner member ([c16b2f3](https://github.com/usepresencia/api-presencia/commit/c16b2f3763ef4bb5c9f5e6c292dd011d875ee685))
+- recognize the ouvidoria plan in PLAN_TO_LEVEL and FirestoreWorkspace ([e66cb22](https://github.com/usepresencia/api-presencia/commit/e66cb22c747729b94beba2a638d77e23950e859d))
 
 ### Bug Fixes
 
-- **presencia:** corrige 4 achados da revisão final da branch de escalação ([870e8d2](https://github.com/useagendaflow/api-presencia/commit/870e8d27e638506c14003775c5a4b9f3e399157e))
-- **presencia:** move escrita de escalationReplied pra depois da persistência ([7921c2e](https://github.com/useagendaflow/api-presencia/commit/7921c2e25930923e031a39ba0bfc9813e1f0eb3d))
-- **presencia:** resolver escalação sempre reativa a Presencia ([8f605bf](https://github.com/useagendaflow/api-presencia/commit/8f605bfd824d1c348e634605b1ee852d0d0ba8c5))
+- align GET /auth/tenants tenant shape with session's plan field ([3a3a42d](https://github.com/usepresencia/api-presencia/commit/3a3a42d28988e85e091802fdccd29243f0d0a532))
+- derive tenant ownerUserId from firestore workspace owner ([606f51d](https://github.com/usepresencia/api-presencia/commit/606f51d69a9b0146acfd93c6b12347a184a5fedb))
+- remove the ouvidoriaAccess claim, superseded by the ouvidoria plan ([4fb05b3](https://github.com/usepresencia/api-presencia/commit/4fb05b3d2c8be7f2d2458d09beadd2d9f9b0a51e))
+- validate Firestore membershipRole before use in setupFirstLogin ([fbe8074](https://github.com/usepresencia/api-presencia/commit/fbe80746ba3a2a6cf68c210a3ca42116b878c41c))
 
-### [0.0.17](https://github.com/useagendaflow/api-presencia/compare/v0.0.16...v0.0.17) (2026-08-12)
+### [0.0.21](https://github.com/usepresencia/api-presencia/compare/v0.0.20...v0.0.21) (2026-08-20)
+
+### Bug Fixes
+
+- **presencia:** triggers forçados de escalação persistem EscalationLog real ([61fec63](https://github.com/usepresencia/api-presencia/commit/61fec63d6b82cf54cba64ce80cee7a1c409a1338))
+
+### [0.0.20](https://github.com/usepresencia/api-presencia/compare/v0.0.19...v0.0.20) (2026-08-20)
+
+### Bug Fixes
+
+- **presencia:** torna resolveEscalation atômico ([39a2a90](https://github.com/usepresencia/api-presencia/commit/39a2a907e3670cec5fd71465e1f73b1573cc0971))
+
+### [0.0.19](https://github.com/usepresencia/api-presencia/compare/v0.0.18...v0.0.19) (2026-08-20)
+
+### Bug Fixes
+
+- **auth:** adiciona COPYWRITE ao enum PlatformRole ([44fc6dd](https://github.com/usepresencia/api-presencia/commit/44fc6ddf1b070be040844b18ec40d9849439880d))
+
+### [0.0.18](https://github.com/usepresencia/api-presencia/compare/v0.0.17...v0.0.18) (2026-08-13)
 
 ### Features
 
-- **presencia:** adiciona EscalationLog.notificationWamid ([4ca2b16](https://github.com/useagendaflow/api-presencia/commit/4ca2b162932a7dec7e20d9a264db3ab1142c961f))
-- **presencia:** busca de mensagem por wamid no repositório ([5abd41d](https://github.com/useagendaflow/api-presencia/commit/5abd41d0987183b23a2d9fd32698a851868148bd))
-- **presencia:** citacao manual pelo profissional (backend) ([24eb69f](https://github.com/useagendaflow/api-presencia/commit/24eb69faefb17dcf22f9e2312c41b0240cbc498a))
-- **presencia:** computa janela de rajada e resolve citação do cliente ([34a1f2d](https://github.com/useagendaflow/api-presencia/commit/34a1f2d7a4556b93263d5cc8b3ad62beb5a5ee86))
-- **presencia:** conecta bolhas citadas nos 3 pontos de envio ([8a4eb15](https://github.com/useagendaflow/api-presencia/commit/8a4eb152cc572f72a1c14cb604dcaa4b6d816a40))
-- **presencia:** definição e schema da tool reply_to_message ([7402353](https://github.com/useagendaflow/api-presencia/commit/740235330d37d8414a371a22ba770662cfb50058))
-- **presencia:** expõe preview de citação resolvido na API ([6b8f5cf](https://github.com/useagendaflow/api-presencia/commit/6b8f5cfa64ee66912e056bb0b6b9a50721f55b3e))
-- **presencia:** intercepta reply_to_message no loop de tool-calling ([cd71573](https://github.com/useagendaflow/api-presencia/commit/cd71573218354f41ba696462697bc3f03532e747))
-- **presencia:** lógica pura de cooldown e variação do lembrete de escalação ([316a8fe](https://github.com/useagendaflow/api-presencia/commit/316a8fe9d4a41d8d9613c64bfb1128e8985531d7))
-- **presencia:** seções de prompt pra citação (burst window + quoted context) ([b113c03](https://github.com/useagendaflow/api-presencia/commit/b113c037979d500853c89e3e77a7c430a5968143))
-- **presencia:** sendMessage aceita variáveis de template e retorna o wamid ([e0f31f3](https://github.com/useagendaflow/api-presencia/commit/e0f31f372ceb38922a7279bafcaef1f2e82ce7b9))
-- **presencia:** serviço reutilizável de checagem da janela de 24h ([1840a0b](https://github.com/useagendaflow/api-presencia/commit/1840a0b80899ad903ed7858b0756b6ab5fcdd6ae))
-- **presencia:** splitIntoResponseBubbles reconhece marcador REPLY ([7b589bd](https://github.com/useagendaflow/api-presencia/commit/7b589bd1583cdfc9e05e81db8d7ca00c536b9dc4))
-- **presencia:** suporte a context (quoted replies) no provider WhatsApp ([a5d66b1](https://github.com/useagendaflow/api-presencia/commit/a5d66b1a310047528988d1e7b520d3093e39255c))
+- **presencia:** detecta quando o supervisor já respondeu durante escalação ([2523a3a](https://github.com/usepresencia/api-presencia/commit/2523a3af3ada32019c4f191b375e14db1151930d))
+- **presencia:** expõe activeEscalationId e escalationReplied ([c592ac6](https://github.com/usepresencia/api-presencia/commit/c592ac6b8e66a0fc53041d03d262f2475a5f999d))
+- **presencia:** persiste e expõe a nota de resolução de escalação ([ba931a3](https://github.com/usepresencia/api-presencia/commit/ba931a3e910d7158ee9d07eb7e47d98fa857f052))
 
 ### Bug Fixes
 
-- **ci:** corrige lint quebrado e warnings de tipo espúrios no PR ([e3a47dc](https://github.com/useagendaflow/api-presencia/commit/e3a47dc8751d9bafee740cf17c27dea4d5d3f3a8))
-- **presencia:** 4 achados Important + 2 Minor da revisão final do branch ([74135a5](https://github.com/useagendaflow/api-presencia/commit/74135a5483f6d9c78c56244acaa5493bb81e7451))
-- **presencia:** centraliza gate de auto-reply/presencia com lembrete e trava cross-tenant ([4b7a2ee](https://github.com/useagendaflow/api-presencia/commit/4b7a2ee98f605b6a8cecbd599bbace3e74ee9ccd))
-- **presencia:** cobre "é uma IA" e "robot/bot" no desafio de identidade ([b9b2e9f](https://github.com/useagendaflow/api-presencia/commit/b9b2e9f004fc81bb3c23e57c510477fa65b5ebcb))
-- **presencia:** deduplica partes consecutivas idênticas na resposta ([d02b4ce](https://github.com/useagendaflow/api-presencia/commit/d02b4ce2f5b043e04e0add40512d1b036d6843f5))
-- **presencia:** emite presencia_status ao reativar escalação ([e5458cc](https://github.com/useagendaflow/api-presencia/commit/e5458cccd7e6994dc05882646ea1f2cd438c2f38))
-- **presencia:** expõe presenciaEnabled nas rotas REST de conversa ([21adae4](https://github.com/useagendaflow/api-presencia/commit/21adae4470917daa95b5cf3015edfdbf7fbd0720))
-- **presencia:** expõe professionalProfileId e evita truncar lista de serviços ([b719f92](https://github.com/useagendaflow/api-presencia/commit/b719f92af84c5b5cd6aec27d97189ea6ed110cd4))
-- **presencia:** limpa pendingData na reativação e isola falhas por admin ([911deef](https://github.com/useagendaflow/api-presencia/commit/911deefc4a5bc403157047f86c95e05a018e0858))
-- **presencia:** loga conteúdo da bolha não entregue em falha de envio ([83caf5a](https://github.com/useagendaflow/api-presencia/commit/83caf5a1a6b30013eb356ec364e960f39e62fe63))
-- **presencia:** marcador ---NO_REPLY--- pra texto livre após respostas citadas ([f0f5c0f](https://github.com/useagendaflow/api-presencia/commit/f0f5c0f0c99f49447e95e3f830ab8bfb075cff53))
-- **presencia:** mock de sendMessage desatualizado + cap de bolhas truncando citação ([0788c56](https://github.com/useagendaflow/api-presencia/commit/0788c56d47ee9a21e325e9e643f3cfe49ead97b7))
-- **presencia:** não ignora sanitização do postLlmGuard em respostas citadas ([b58356d](https://github.com/useagendaflow/api-presencia/commit/b58356d85eb5f910c7d8408ce692ec53b3e93418))
-- **presencia:** nome não interrompe booking + tom leve na retomada de contexto ([ae6d715](https://github.com/useagendaflow/api-presencia/commit/ae6d715edd6870087b490624640abe8d9ab866b5))
-- **presencia:** notifyAdmin usa template + número global fora da janela de 24h ([03f513a](https://github.com/useagendaflow/api-presencia/commit/03f513a4e411120e9c84bcbd6d1e546b8931dcd2))
-- **presencia:** pergunta de identidade nunca cai no fallback técnico ([201f198](https://github.com/useagendaflow/api-presencia/commit/201f198dc3d03a4d42b15b79dfc58b98b4dc86f4))
-- **presencia:** permite informar preço real quando o cliente pergunta ([a70ffd2](https://github.com/useagendaflow/api-presencia/commit/a70ffd234469c3256c977bf61caa8cf78d9f146f))
-- **presencia:** preserva texto livre em rodada mista e corrige grounding pós-sanitização ([5edc140](https://github.com/useagendaflow/api-presencia/commit/5edc14079d6af179c6302d820b454e1c99529d68))
-- **presencia:** qualifica interesse antes de reapresentar o produto ([cb19a27](https://github.com/useagendaflow/api-presencia/commit/cb19a27e6b0566d5b58586362da11e0e603b339e))
-- **presencia:** regra de uma pergunta por vez fica branch-aware no CONTEXTO DO CLIENTE ([7b9cd6a](https://github.com/useagendaflow/api-presencia/commit/7b9cd6ad77811c1d4753b8eebf49e4521d9cd2c6))
-- **presencia:** remove JSON.parse desnecessário no detalhe de escalação ([c5f7de6](https://github.com/useagendaflow/api-presencia/commit/c5f7de6f4525736e5e48b22d909b9dcfe8dfc85d))
-- **presencia:** remove travessões do prompt e proíbe seu uso nas respostas ([5015913](https://github.com/useagendaflow/api-presencia/commit/5015913f6bf7ad0436571d8cfed83c56022da9c0))
-- **presencia:** skip de identity-challenge não suprime escalação legal/abusiva ([7b78e9e](https://github.com/useagendaflow/api-presencia/commit/7b78e9e714884ae817ab7b0c0d3ebea606d9313b))
-- **presencia:** tom de escalação segue método HEARD, sem frase fixa repetida ([7fc1094](https://github.com/useagendaflow/api-presencia/commit/7fc109411cd8111e653eb2b8cedc820c267be95f))
-- **presencia:** usa handleIncomingMessage nos 3 pontos de entrada + trava de criação ([3b3ff86](https://github.com/useagendaflow/api-presencia/commit/3b3ff86e44204c2220d2b425f9f146acd61a14c3))
+- **presencia:** corrige 4 achados da revisão final da branch de escalação ([870e8d2](https://github.com/usepresencia/api-presencia/commit/870e8d27e638506c14003775c5a4b9f3e399157e))
+- **presencia:** move escrita de escalationReplied pra depois da persistência ([7921c2e](https://github.com/usepresencia/api-presencia/commit/7921c2e25930923e031a39ba0bfc9813e1f0eb3d))
+- **presencia:** resolver escalação sempre reativa a Presencia ([8f605bf](https://github.com/usepresencia/api-presencia/commit/8f605bfd824d1c348e634605b1ee852d0d0ba8c5))
 
-### [0.0.16](https://github.com/useagendaflow/api-presencia/compare/v0.0.15...v0.0.16) (2026-08-10)
-
-### Bug Fixes
-
-- **whatsapp:** exclui webhook/whatsapp do prefixo /api/v1 ([8d07499](https://github.com/useagendaflow/api-presencia/commit/8d074999dbe32edb99320e3f4d85d3f5af93c8a2)), closes [#101](https://github.com/useagendaflow/api-presencia/issues/101)
-
-### [0.0.15](https://github.com/useagendaflow/api-presencia/compare/v0.0.14...v0.0.15) (2026-07-09)
+### [0.0.17](https://github.com/usepresencia/api-presencia/compare/v0.0.16...v0.0.17) (2026-08-12)
 
 ### Features
 
-- **platform:** adiciona FirestoreService.listWorkspaces ([57709d8](https://github.com/useagendaflow/api-presencia/commit/57709d8a56682176d564a2a4d6051246a39491d8))
-- **platform:** endpoint GET /platform/tenants agrega Postgres + Firestore pendente ([e7b7345](https://github.com/useagendaflow/api-presencia/commit/e7b7345fa697ef2028e40bca2088619400b74ca7))
-- **platform:** endpoint GET /platform/tenants/:id/members ([6c9e41a](https://github.com/useagendaflow/api-presencia/commit/6c9e41aeb0941a911497c61fc32343e6efe92757))
-- **platform:** endpoint PATCH /platform/tenants/:id/entitlement ([df4bd23](https://github.com/useagendaflow/api-presencia/commit/df4bd235d6229af1d49af01b797cd17c04b57375))
+- **presencia:** adiciona EscalationLog.notificationWamid ([4ca2b16](https://github.com/usepresencia/api-presencia/commit/4ca2b162932a7dec7e20d9a264db3ab1142c961f))
+- **presencia:** busca de mensagem por wamid no repositório ([5abd41d](https://github.com/usepresencia/api-presencia/commit/5abd41d0987183b23a2d9fd32698a851868148bd))
+- **presencia:** citacao manual pelo profissional (backend) ([24eb69f](https://github.com/usepresencia/api-presencia/commit/24eb69faefb17dcf22f9e2312c41b0240cbc498a))
+- **presencia:** computa janela de rajada e resolve citação do cliente ([34a1f2d](https://github.com/usepresencia/api-presencia/commit/34a1f2d7a4556b93263d5cc8b3ad62beb5a5ee86))
+- **presencia:** conecta bolhas citadas nos 3 pontos de envio ([8a4eb15](https://github.com/usepresencia/api-presencia/commit/8a4eb152cc572f72a1c14cb604dcaa4b6d816a40))
+- **presencia:** definição e schema da tool reply_to_message ([7402353](https://github.com/usepresencia/api-presencia/commit/740235330d37d8414a371a22ba770662cfb50058))
+- **presencia:** expõe preview de citação resolvido na API ([6b8f5cf](https://github.com/usepresencia/api-presencia/commit/6b8f5cfa64ee66912e056bb0b6b9a50721f55b3e))
+- **presencia:** intercepta reply_to_message no loop de tool-calling ([cd71573](https://github.com/usepresencia/api-presencia/commit/cd71573218354f41ba696462697bc3f03532e747))
+- **presencia:** lógica pura de cooldown e variação do lembrete de escalação ([316a8fe](https://github.com/usepresencia/api-presencia/commit/316a8fe9d4a41d8d9613c64bfb1128e8985531d7))
+- **presencia:** seções de prompt pra citação (burst window + quoted context) ([b113c03](https://github.com/usepresencia/api-presencia/commit/b113c037979d500853c89e3e77a7c430a5968143))
+- **presencia:** sendMessage aceita variáveis de template e retorna o wamid ([e0f31f3](https://github.com/usepresencia/api-presencia/commit/e0f31f372ceb38922a7279bafcaef1f2e82ce7b9))
+- **presencia:** serviço reutilizável de checagem da janela de 24h ([1840a0b](https://github.com/usepresencia/api-presencia/commit/1840a0b80899ad903ed7858b0756b6ab5fcdd6ae))
+- **presencia:** splitIntoResponseBubbles reconhece marcador REPLY ([7b589bd](https://github.com/usepresencia/api-presencia/commit/7b589bd1583cdfc9e05e81db8d7ca00c536b9dc4))
+- **presencia:** suporte a context (quoted replies) no provider WhatsApp ([a5d66b1](https://github.com/usepresencia/api-presencia/commit/a5d66b1a310047528988d1e7b520d3093e39255c))
 
 ### Bug Fixes
 
-- **platform:** guard against missing createdAt in pending workspaces ([936977b](https://github.com/useagendaflow/api-presencia/commit/936977b1cdb126cff5596601ea46428948125ae4))
-- **whatsapp-activation:** trata subcode 2388001 (número já registrado em outra conta) ([5aa3bff](https://github.com/useagendaflow/api-presencia/commit/5aa3bff986a92d6a02429c1c80670621bd544dc4)), closes [#73](https://github.com/useagendaflow/api-presencia/issues/73) [#73](https://github.com/useagendaflow/api-presencia/issues/73)
+- **ci:** corrige lint quebrado e warnings de tipo espúrios no PR ([e3a47dc](https://github.com/usepresencia/api-presencia/commit/e3a47dc8751d9bafee740cf17c27dea4d5d3f3a8))
+- **presencia:** 4 achados Important + 2 Minor da revisão final do branch ([74135a5](https://github.com/usepresencia/api-presencia/commit/74135a5483f6d9c78c56244acaa5493bb81e7451))
+- **presencia:** centraliza gate de auto-reply/presencia com lembrete e trava cross-tenant ([4b7a2ee](https://github.com/usepresencia/api-presencia/commit/4b7a2ee98f605b6a8cecbd599bbace3e74ee9ccd))
+- **presencia:** cobre "é uma IA" e "robot/bot" no desafio de identidade ([b9b2e9f](https://github.com/usepresencia/api-presencia/commit/b9b2e9f004fc81bb3c23e57c510477fa65b5ebcb))
+- **presencia:** deduplica partes consecutivas idênticas na resposta ([d02b4ce](https://github.com/usepresencia/api-presencia/commit/d02b4ce2f5b043e04e0add40512d1b036d6843f5))
+- **presencia:** emite presencia_status ao reativar escalação ([e5458cc](https://github.com/usepresencia/api-presencia/commit/e5458cccd7e6994dc05882646ea1f2cd438c2f38))
+- **presencia:** expõe presenciaEnabled nas rotas REST de conversa ([21adae4](https://github.com/usepresencia/api-presencia/commit/21adae4470917daa95b5cf3015edfdbf7fbd0720))
+- **presencia:** expõe professionalProfileId e evita truncar lista de serviços ([b719f92](https://github.com/usepresencia/api-presencia/commit/b719f92af84c5b5cd6aec27d97189ea6ed110cd4))
+- **presencia:** limpa pendingData na reativação e isola falhas por admin ([911deef](https://github.com/usepresencia/api-presencia/commit/911deefc4a5bc403157047f86c95e05a018e0858))
+- **presencia:** loga conteúdo da bolha não entregue em falha de envio ([83caf5a](https://github.com/usepresencia/api-presencia/commit/83caf5a1a6b30013eb356ec364e960f39e62fe63))
+- **presencia:** marcador ---NO_REPLY--- pra texto livre após respostas citadas ([f0f5c0f](https://github.com/usepresencia/api-presencia/commit/f0f5c0f0c99f49447e95e3f830ab8bfb075cff53))
+- **presencia:** mock de sendMessage desatualizado + cap de bolhas truncando citação ([0788c56](https://github.com/usepresencia/api-presencia/commit/0788c56d47ee9a21e325e9e643f3cfe49ead97b7))
+- **presencia:** não ignora sanitização do postLlmGuard em respostas citadas ([b58356d](https://github.com/usepresencia/api-presencia/commit/b58356d85eb5f910c7d8408ce692ec53b3e93418))
+- **presencia:** nome não interrompe booking + tom leve na retomada de contexto ([ae6d715](https://github.com/usepresencia/api-presencia/commit/ae6d715edd6870087b490624640abe8d9ab866b5))
+- **presencia:** notifyAdmin usa template + número global fora da janela de 24h ([03f513a](https://github.com/usepresencia/api-presencia/commit/03f513a4e411120e9c84bcbd6d1e546b8931dcd2))
+- **presencia:** pergunta de identidade nunca cai no fallback técnico ([201f198](https://github.com/usepresencia/api-presencia/commit/201f198dc3d03a4d42b15b79dfc58b98b4dc86f4))
+- **presencia:** permite informar preço real quando o cliente pergunta ([a70ffd2](https://github.com/usepresencia/api-presencia/commit/a70ffd234469c3256c977bf61caa8cf78d9f146f))
+- **presencia:** preserva texto livre em rodada mista e corrige grounding pós-sanitização ([5edc140](https://github.com/usepresencia/api-presencia/commit/5edc14079d6af179c6302d820b454e1c99529d68))
+- **presencia:** qualifica interesse antes de reapresentar o produto ([cb19a27](https://github.com/usepresencia/api-presencia/commit/cb19a27e6b0566d5b58586362da11e0e603b339e))
+- **presencia:** regra de uma pergunta por vez fica branch-aware no CONTEXTO DO CLIENTE ([7b9cd6a](https://github.com/usepresencia/api-presencia/commit/7b9cd6ad77811c1d4753b8eebf49e4521d9cd2c6))
+- **presencia:** remove JSON.parse desnecessário no detalhe de escalação ([c5f7de6](https://github.com/usepresencia/api-presencia/commit/c5f7de6f4525736e5e48b22d909b9dcfe8dfc85d))
+- **presencia:** remove travessões do prompt e proíbe seu uso nas respostas ([5015913](https://github.com/usepresencia/api-presencia/commit/5015913f6bf7ad0436571d8cfed83c56022da9c0))
+- **presencia:** skip de identity-challenge não suprime escalação legal/abusiva ([7b78e9e](https://github.com/usepresencia/api-presencia/commit/7b78e9e714884ae817ab7b0c0d3ebea606d9313b))
+- **presencia:** tom de escalação segue método HEARD, sem frase fixa repetida ([7fc1094](https://github.com/usepresencia/api-presencia/commit/7fc109411cd8111e653eb2b8cedc820c267be95f))
+- **presencia:** usa handleIncomingMessage nos 3 pontos de entrada + trava de criação ([3b3ff86](https://github.com/usepresencia/api-presencia/commit/3b3ff86e44204c2220d2b425f9f146acd61a14c3))
 
-### [0.0.14](https://github.com/useagendaflow/api-presencia/compare/v0.0.13...v0.0.14) (2026-07-08)
+### [0.0.16](https://github.com/usepresencia/api-presencia/compare/v0.0.15...v0.0.16) (2026-08-10)
 
 ### Bug Fixes
 
-- **presencia:** corrige erro ao salvar telefones de escalação ([7e829ea](https://github.com/useagendaflow/api-presencia/commit/7e829ea0778bb7a9979dc90a58403652f53eb566))
+- **whatsapp:** exclui webhook/whatsapp do prefixo /api/v1 ([8d07499](https://github.com/usepresencia/api-presencia/commit/8d074999dbe32edb99320e3f4d85d3f5af93c8a2)), closes [#101](https://github.com/usepresencia/api-presencia/issues/101)
 
-### [0.0.13](https://github.com/useagendaflow/api-presencia/compare/v0.0.12...v0.0.13) (2026-07-07)
+### [0.0.15](https://github.com/usepresencia/api-presencia/compare/v0.0.14...v0.0.15) (2026-07-09)
 
 ### Features
 
-- add EncryptionService (AES-256-GCM) and ENCRYPTION_KEY env ([#74](https://github.com/useagendaflow/api-presencia/issues/74)) ([367ced9](https://github.com/useagendaflow/api-presencia/commit/367ced9f1e2f59859023876e294c01339640376c))
-- add POST /whatsapp/connections/:id/refresh endpoint ([#81](https://github.com/useagendaflow/api-presencia/issues/81)) ([9742d90](https://github.com/useagendaflow/api-presencia/commit/9742d90011afc70d3c8ae4bcae67998b4ab03d56))
-- add WhatsAppActivationService orchestrating register and health ([#78](https://github.com/useagendaflow/api-presencia/issues/78)) ([5134a0f](https://github.com/useagendaflow/api-presencia/commit/5134a0fca0eedeb3d96449ceaed6971509f561f0))
-- add WhatsAppHealthMapper with real health_status fixtures ([#76](https://github.com/useagendaflow/api-presencia/issues/76)) ([8e9cc81](https://github.com/useagendaflow/api-presencia/commit/8e9cc814f4237b88bc28f5c08f8a580a6c1c4781))
-- refresh WhatsApp health on Meta account state webhooks ([#82](https://github.com/useagendaflow/api-presencia/issues/82)) ([fc99e3b](https://github.com/useagendaflow/api-presencia/commit/fc99e3b014f658ec26a1b4b961a25da7f3af46c9))
-- **whatsapp-activation:** adiciona MetaWhatsAppClient, wrapper da Graph API ([#77](https://github.com/useagendaflow/api-presencia/issues/77)) ([8675cc6](https://github.com/useagendaflow/api-presencia/commit/8675cc643d15b63d08189423da1573b5b0d3e23b))
-- **whatsapp-activation:** colunas de health, discriminador provider e métodos de repositório ([#75](https://github.com/useagendaflow/api-presencia/issues/75)) ([c3045e4](https://github.com/useagendaflow/api-presencia/commit/c3045e41b0628a625704dae6e2c80fb4c290239b))
-- wire activation service into WhatsApp connect flows ([#80](https://github.com/useagendaflow/api-presencia/issues/80)) ([d728e8f](https://github.com/useagendaflow/api-presencia/commit/d728e8fc2ecc08539de50d0e48ff45d1eb1ea4c5))
+- **platform:** adiciona FirestoreService.listWorkspaces ([57709d8](https://github.com/usepresencia/api-presencia/commit/57709d8a56682176d564a2a4d6051246a39491d8))
+- **platform:** endpoint GET /platform/tenants agrega Postgres + Firestore pendente ([e7b7345](https://github.com/usepresencia/api-presencia/commit/e7b7345fa697ef2028e40bca2088619400b74ca7))
+- **platform:** endpoint GET /platform/tenants/:id/members ([6c9e41a](https://github.com/usepresencia/api-presencia/commit/6c9e41aeb0941a911497c61fc32343e6efe92757))
+- **platform:** endpoint PATCH /platform/tenants/:id/entitlement ([df4bd23](https://github.com/usepresencia/api-presencia/commit/df4bd235d6229af1d49af01b797cd17c04b57375))
 
 ### Bug Fixes
 
-- **chat:** valida janela de 24h e aceita template no envio manual ([#88](https://github.com/useagendaflow/api-presencia/issues/88)) ([c55d25b](https://github.com/useagendaflow/api-presencia/commit/c55d25b069a2950d9df746a8d27a7640fd8e9447))
-- corrige caminho do import de whatsapp-health.types no MetaWhatsAppClient ([#79](https://github.com/useagendaflow/api-presencia/issues/79)) ([3ccc24e](https://github.com/useagendaflow/api-presencia/commit/3ccc24e44ca2f23b492faedb96f634ff644acb3f))
-- **whatsapp-activation:** correções da revisão final de branch ([#83](https://github.com/useagendaflow/api-presencia/issues/83)) ([8356981](https://github.com/useagendaflow/api-presencia/commit/83569819f9603afb6bb8946c4d330b85392309c6))
+- **platform:** guard against missing createdAt in pending workspaces ([936977b](https://github.com/usepresencia/api-presencia/commit/936977b1cdb126cff5596601ea46428948125ae4))
+- **whatsapp-activation:** trata subcode 2388001 (número já registrado em outra conta) ([5aa3bff](https://github.com/usepresencia/api-presencia/commit/5aa3bff986a92d6a02429c1c80670621bd544dc4)), closes [#73](https://github.com/usepresencia/api-presencia/issues/73) [#73](https://github.com/usepresencia/api-presencia/issues/73)
 
-### [0.0.12](https://github.com/useagendaflow/api-presencia/compare/v0.0.11...v0.0.12) (2026-07-06)
-
-### [0.0.11](https://github.com/useagendaflow/api-presencia/compare/v0.0.10...v0.0.11) (2026-07-03)
+### [0.0.14](https://github.com/usepresencia/api-presencia/compare/v0.0.13...v0.0.14) (2026-07-08)
 
 ### Bug Fixes
 
-- **auth:** create support profile for platform users in client tenants ([ed5d884](https://github.com/useagendaflow/api-presencia/commit/ed5d8848365c8cbf0609bbff5b65c1b50fe4c17a))
+- **presencia:** corrige erro ao salvar telefones de escalação ([7e829ea](https://github.com/usepresencia/api-presencia/commit/7e829ea0778bb7a9979dc90a58403652f53eb566))
 
-### [0.0.10](https://github.com/useagendaflow/api-presencia/compare/v0.0.9...v0.0.10) (2026-07-02)
-
-### Bug Fixes
-
-- **ci:** port working project-automation workflow from web-presencia ([e952eab](https://github.com/useagendaflow/api-presencia/commit/e952eabb4b46621b03f7a601189d0848d06ec918))
-- **whatsapp:** restore embedded_signup value in WhatsAppConnectionType enum ([202ead1](https://github.com/useagendaflow/api-presencia/commit/202ead115fb0803e37d087e5876bdedfa41ed53a))
-- **whatsapp:** validate webhook signature with META_APP_SECRET ([e5b3aff](https://github.com/useagendaflow/api-presencia/commit/e5b3aff35eed18ec90f9d0ee642bd22e588ca48f))
-
-### [0.0.9](https://github.com/useagendaflow/api-presencia/compare/v0.0.8...v0.0.9) (2026-06-30)
-
-### Bug Fixes
-
-- adiciona redirect_uri na troca de code por access_token (Meta OAuth) ([9511744](https://github.com/useagendaflow/api-presencia/commit/95117441228893ebf17bbae6163a03831b585fc0)), closes [#9](https://github.com/useagendaflow/api-presencia/issues/9)
-- **ci:** busca PROJECT_ID via GraphQL no project-automation ([00f5f87](https://github.com/useagendaflow/api-presencia/commit/00f5f87f2228fe16c41428ce2375d9efc9fe3ec4))
-
-### [0.0.8](https://github.com/useagendaflow/api-presencia/compare/v0.0.7...v0.0.8) (2026-06-17)
+### [0.0.13](https://github.com/usepresencia/api-presencia/compare/v0.0.12...v0.0.13) (2026-07-07)
 
 ### Features
 
-- **chat:** add POST /conversation/by-contact/:contactId endpoint ([70b5dbd](https://github.com/useagendaflow/api-presencia/commit/70b5dbd816a402082b47173f27f5220f2da2c4a6))
+- add EncryptionService (AES-256-GCM) and ENCRYPTION_KEY env ([#74](https://github.com/usepresencia/api-presencia/issues/74)) ([367ced9](https://github.com/usepresencia/api-presencia/commit/367ced9f1e2f59859023876e294c01339640376c))
+- add POST /whatsapp/connections/:id/refresh endpoint ([#81](https://github.com/usepresencia/api-presencia/issues/81)) ([9742d90](https://github.com/usepresencia/api-presencia/commit/9742d90011afc70d3c8ae4bcae67998b4ab03d56))
+- add WhatsAppActivationService orchestrating register and health ([#78](https://github.com/usepresencia/api-presencia/issues/78)) ([5134a0f](https://github.com/usepresencia/api-presencia/commit/5134a0fca0eedeb3d96449ceaed6971509f561f0))
+- add WhatsAppHealthMapper with real health_status fixtures ([#76](https://github.com/usepresencia/api-presencia/issues/76)) ([8e9cc81](https://github.com/usepresencia/api-presencia/commit/8e9cc814f4237b88bc28f5c08f8a580a6c1c4781))
+- refresh WhatsApp health on Meta account state webhooks ([#82](https://github.com/usepresencia/api-presencia/issues/82)) ([fc99e3b](https://github.com/usepresencia/api-presencia/commit/fc99e3b014f658ec26a1b4b961a25da7f3af46c9))
+- **whatsapp-activation:** adiciona MetaWhatsAppClient, wrapper da Graph API ([#77](https://github.com/usepresencia/api-presencia/issues/77)) ([8675cc6](https://github.com/usepresencia/api-presencia/commit/8675cc643d15b63d08189423da1573b5b0d3e23b))
+- **whatsapp-activation:** colunas de health, discriminador provider e métodos de repositório ([#75](https://github.com/usepresencia/api-presencia/issues/75)) ([c3045e4](https://github.com/usepresencia/api-presencia/commit/c3045e41b0628a625704dae6e2c80fb4c290239b))
+- wire activation service into WhatsApp connect flows ([#80](https://github.com/usepresencia/api-presencia/issues/80)) ([d728e8f](https://github.com/usepresencia/api-presencia/commit/d728e8fc2ecc08539de50d0e48ff45d1eb1ea4c5))
 
 ### Bug Fixes
 
-- **auth:** internal users now see all tenants in createSession ([e2b775f](https://github.com/useagendaflow/api-presencia/commit/e2b775f81bc228039025b3662f1363a8d37cba7b))
+- **chat:** valida janela de 24h e aceita template no envio manual ([#88](https://github.com/usepresencia/api-presencia/issues/88)) ([c55d25b](https://github.com/usepresencia/api-presencia/commit/c55d25b069a2950d9df746a8d27a7640fd8e9447))
+- corrige caminho do import de whatsapp-health.types no MetaWhatsAppClient ([#79](https://github.com/usepresencia/api-presencia/issues/79)) ([3ccc24e](https://github.com/usepresencia/api-presencia/commit/3ccc24e44ca2f23b492faedb96f634ff644acb3f))
+- **whatsapp-activation:** correções da revisão final de branch ([#83](https://github.com/usepresencia/api-presencia/issues/83)) ([8356981](https://github.com/usepresencia/api-presencia/commit/83569819f9603afb6bb8946c4d330b85392309c6))
 
-### [0.0.7](https://github.com/useagendaflow/api-presencia/compare/v0.0.6...v0.0.7) (2026-06-16)
+### [0.0.12](https://github.com/usepresencia/api-presencia/compare/v0.0.11...v0.0.12) (2026-07-06)
+
+### [0.0.11](https://github.com/usepresencia/api-presencia/compare/v0.0.10...v0.0.11) (2026-07-03)
 
 ### Bug Fixes
 
-- **cd:** healthcheck valida a própria API (API_DOMAIN + /api/v1/health) ([878251d](https://github.com/useagendaflow/api-presencia/commit/878251de0d8b6530da9e7e1a78a2160028d46398))
+- **auth:** create support profile for platform users in client tenants ([ed5d884](https://github.com/usepresencia/api-presencia/commit/ed5d8848365c8cbf0609bbff5b65c1b50fe4c17a))
+
+### [0.0.10](https://github.com/usepresencia/api-presencia/compare/v0.0.9...v0.0.10) (2026-07-02)
+
+### Bug Fixes
+
+- **ci:** port working project-automation workflow from web-presencia ([e952eab](https://github.com/usepresencia/api-presencia/commit/e952eabb4b46621b03f7a601189d0848d06ec918))
+- **whatsapp:** restore embedded_signup value in WhatsAppConnectionType enum ([202ead1](https://github.com/usepresencia/api-presencia/commit/202ead115fb0803e37d087e5876bdedfa41ed53a))
+- **whatsapp:** validate webhook signature with META_APP_SECRET ([e5b3aff](https://github.com/usepresencia/api-presencia/commit/e5b3aff35eed18ec90f9d0ee642bd22e588ca48f))
+
+### [0.0.9](https://github.com/usepresencia/api-presencia/compare/v0.0.8...v0.0.9) (2026-06-30)
+
+### Bug Fixes
+
+- adiciona redirect_uri na troca de code por access_token (Meta OAuth) ([9511744](https://github.com/usepresencia/api-presencia/commit/95117441228893ebf17bbae6163a03831b585fc0)), closes [#9](https://github.com/usepresencia/api-presencia/issues/9)
+- **ci:** busca PROJECT_ID via GraphQL no project-automation ([00f5f87](https://github.com/usepresencia/api-presencia/commit/00f5f87f2228fe16c41428ce2375d9efc9fe3ec4))
+
+### [0.0.8](https://github.com/usepresencia/api-presencia/compare/v0.0.7...v0.0.8) (2026-06-17)
+
+### Features
+
+- **chat:** add POST /conversation/by-contact/:contactId endpoint ([70b5dbd](https://github.com/usepresencia/api-presencia/commit/70b5dbd816a402082b47173f27f5220f2da2c4a6))
+
+### Bug Fixes
+
+- **auth:** internal users now see all tenants in createSession ([e2b775f](https://github.com/usepresencia/api-presencia/commit/e2b775f81bc228039025b3662f1363a8d37cba7b))
+
+### [0.0.7](https://github.com/usepresencia/api-presencia/compare/v0.0.6...v0.0.7) (2026-06-16)
+
+### Bug Fixes
+
+- **cd:** healthcheck valida a própria API (API_DOMAIN + /api/v1/health) ([878251d](https://github.com/usepresencia/api-presencia/commit/878251de0d8b6530da9e7e1a78a2160028d46398))
 
 ### 0.0.6 (2026-06-16)
 
 ### Features
 
-- **api:** módulos professional, client e platform ([af858fe](https://github.com/useagendaflow/api-agendaflow/commit/af858fec3ee762cddd604610fa7865a53a9c2027))
-- **auth:** adiciona POST /auth/setup-password para primeiro login do web ([bcbdd94](https://github.com/useagendaflow/api-agendaflow/commit/bcbdd94d9b280ff5e3f1daecfdc8ca725489156c))
-- **auth:** integrate firestore service to read remote onboarding data ([548f6b7](https://github.com/useagendaflow/api-agendaflow/commit/548f6b73d61dfa9ea01b6608f45e444f1a1adcc5))
-- **auth:** valida claim platformRole com zod e centraliza schema ([b1d5f42](https://github.com/useagendaflow/api-agendaflow/commit/b1d5f4267939b36b3e9ffdd9760522280ff03263))
-- **core:** add global HTTP exception filter ([e2eb6a1](https://github.com/useagendaflow/api-agendaflow/commit/e2eb6a1de979433a4180298f73951c66aa299014))
-- **database:** prisma seeds e scripts (backfill) ([402119b](https://github.com/useagendaflow/api-agendaflow/commit/402119b08a81e62a706f6cfb187769ec8d9f5059))
-- **db:** add disabled guard categories and WhatsApp token expiry schema ([442a933](https://github.com/useagendaflow/api-agendaflow/commit/442a9331ed1620b3ec99a197088c63fa191d7ba6))
-- **db:** enhance behavior snapshots and audit logs ([4ab4777](https://github.com/useagendaflow/api-agendaflow/commit/4ab4777d1a06027efe41b146feef3a9a7153ad17))
-- **diagram:** puml v2 ([247cabc](https://github.com/useagendaflow/api-agendaflow/commit/247cabc186f7d1c2f7733036132098b302adab26))
-- **escalation:** support multiple supervisors and broadcast notifications ([9513e83](https://github.com/useagendaflow/api-agendaflow/commit/9513e83c39b8dcc484c0d55290f7bf16f191784c))
-- **github:** add auto-label workflow to apply type label from PR title ([5ab3f3b](https://github.com/useagendaflow/api-agendaflow/commit/5ab3f3bf32bbb6b093e246de689dd7b4b8722fcd))
-- **github:** add issue templates (bug, feature, task) with required metadata fields ([ce1dd7b](https://github.com/useagendaflow/api-agendaflow/commit/ce1dd7bd816e535cef5a106a22ddbf10fc92efda))
-- **github:** add PR metadata check workflow (assignee, milestone, label required) ([55cd2f8](https://github.com/useagendaflow/api-agendaflow/commit/55cd2f8174affec922f8e1759a113970fc8a0318))
-- **github:** add project automation workflow to track PRs and issues in kanban ([fea9185](https://github.com/useagendaflow/api-agendaflow/commit/fea91854e8ff04ea64ed11e9b01e8278b51a057b))
-- **google:** oauth, webhook e sync do Calendar ([26cda2b](https://github.com/useagendaflow/api-agendaflow/commit/26cda2ba8eebcd809c99c391234f7756f7025247))
-- **guards:** implement factual grounding service and refine post-LLM security ([460a84b](https://github.com/useagendaflow/api-agendaflow/commit/460a84b139a980ffc6d4a8eb65ec12a490a12a75))
-- **meta:** add Facebook data deletion compliance webhook ([27232c6](https://github.com/useagendaflow/api-agendaflow/commit/27232c6898c4c1f1d7d995f4e3abec6e1f767ef6))
-- **platform:** adiciona GET /platform/users/:uid/tenants para o ui-admin ([5f4f337](https://github.com/useagendaflow/api-agendaflow/commit/5f4f3371ceb6e773b9a4052136b97d638112ee46))
-- **policy:** harden policy service with write-through cache and audit diffing ([562271e](https://github.com/useagendaflow/api-agendaflow/commit/562271ecccee192687165f95c0f8b6a96f563630))
-- **presencia:** add admin controllers, websocket gateway and module wiring ([f0b7b61](https://github.com/useagendaflow/api-agendaflow/commit/f0b7b611b518e54e434ab132c7bb8bc68830061d))
-- **presencia:** add content guards and input sanitization layer ([c77bdf7](https://github.com/useagendaflow/api-agendaflow/commit/c77bdf750c98b4cb0dc25584dc5d3d9b48ad64aa))
-- **presencia:** add escalation detector, orchestrator and admin notifications ([89d1100](https://github.com/useagendaflow/api-agendaflow/commit/89d11008722906db1a1b23b73346b727ff30f034))
-- **presencia:** define domain types for conversations, policies and events ([e61dc4d](https://github.com/useagendaflow/api-agendaflow/commit/e61dc4dd597394d7b11661915d93ed375398b48d))
-- **presencia:** engine, eventos, guards, tools e API/ws ([f5730ae](https://github.com/useagendaflow/api-agendaflow/commit/f5730ae9c723dcee2fb5a8d3fd94db71f948cfc1))
-- **presencia:** guard regex hardening and per-tenant category disabling ([b6f9549](https://github.com/useagendaflow/api-agendaflow/commit/b6f95497a3abbdcdf54ddf34f5cc36816a680eb1))
-- **presencia:** implement ai orchestration with prompt builder, tools executor and history ([b813b88](https://github.com/useagendaflow/api-agendaflow/commit/b813b88b86e4e75b676a5890ba774a420a6fd07c))
-- **presencia:** prompt injection hardening and sanitize-tenant-text util ([e639080](https://github.com/useagendaflow/api-agendaflow/commit/e6390803d79b02b2fd7fe560a6e4960c0b6dc975))
-- **presencia:** update prompt builder and tool schemas for policy hardening ([f78c7e0](https://github.com/useagendaflow/api-agendaflow/commit/f78c7e01180b55d73e522f8da5883d00437091d9))
-- **presencia:** WhatsApp token expiry tracking and renewal event listener ([10f7cd9](https://github.com/useagendaflow/api-agendaflow/commit/10f7cd9c900c152922b238217c27ba92517bfa31))
-- **prisma:** add presencia policies, escalation tracking and workspace migrations ([26576f4](https://github.com/useagendaflow/api-agendaflow/commit/26576f4fe7ea8f1470c55b81c9777e0fa1e683c4))
-- **provisioning:** configura a lógica de cadastro de usuário no primeiro login ([9d186ae](https://github.com/useagendaflow/api-agendaflow/commit/9d186aefc63028768b682766bacb82913e4accd9))
-- **shared:** core (auth, guards, persistência e utilitários) ([ec5eb03](https://github.com/useagendaflow/api-agendaflow/commit/ec5eb03906329a3a0e9a8ed4b6af37b7b4abcde6))
-- **shared:** core auth/guards, env schema e persistência ([3e1cb9e](https://github.com/useagendaflow/api-agendaflow/commit/3e1cb9e79d39b273fff099d63df9ec9dd8b84c45))
-- **whatsapp:** add channel provider, byoa connection flow and meta webhooks ([61271fb](https://github.com/useagendaflow/api-agendaflow/commit/61271fb71bd8d04fe6d7863721b989398d048c19))
-- **whatsapp:** refine connection management and webhook handling ([0708006](https://github.com/useagendaflow/api-agendaflow/commit/0708006ed7b2457c21ee134f77c701102abeb704))
+- **api:** módulos professional, client e platform ([af858fe](https://github.com/usepresencia/api-presencia/commit/af858fec3ee762cddd604610fa7865a53a9c2027))
+- **auth:** adiciona POST /auth/setup-password para primeiro login do web ([bcbdd94](https://github.com/usepresencia/api-presencia/commit/bcbdd94d9b280ff5e3f1daecfdc8ca725489156c))
+- **auth:** integrate firestore service to read remote onboarding data ([548f6b7](https://github.com/usepresencia/api-presencia/commit/548f6b73d61dfa9ea01b6608f45e444f1a1adcc5))
+- **auth:** valida claim platformRole com zod e centraliza schema ([b1d5f42](https://github.com/usepresencia/api-presencia/commit/b1d5f4267939b36b3e9ffdd9760522280ff03263))
+- **core:** add global HTTP exception filter ([e2eb6a1](https://github.com/usepresencia/api-presencia/commit/e2eb6a1de979433a4180298f73951c66aa299014))
+- **database:** prisma seeds e scripts (backfill) ([402119b](https://github.com/usepresencia/api-presencia/commit/402119b08a81e62a706f6cfb187769ec8d9f5059))
+- **db:** add disabled guard categories and WhatsApp token expiry schema ([442a933](https://github.com/usepresencia/api-presencia/commit/442a9331ed1620b3ec99a197088c63fa191d7ba6))
+- **db:** enhance behavior snapshots and audit logs ([4ab4777](https://github.com/usepresencia/api-presencia/commit/4ab4777d1a06027efe41b146feef3a9a7153ad17))
+- **diagram:** puml v2 ([247cabc](https://github.com/usepresencia/api-presencia/commit/247cabc186f7d1c2f7733036132098b302adab26))
+- **escalation:** support multiple supervisors and broadcast notifications ([9513e83](https://github.com/usepresencia/api-presencia/commit/9513e83c39b8dcc484c0d55290f7bf16f191784c))
+- **github:** add auto-label workflow to apply type label from PR title ([5ab3f3b](https://github.com/usepresencia/api-presencia/commit/5ab3f3bf32bbb6b093e246de689dd7b4b8722fcd))
+- **github:** add issue templates (bug, feature, task) with required metadata fields ([ce1dd7b](https://github.com/usepresencia/api-presencia/commit/ce1dd7bd816e535cef5a106a22ddbf10fc92efda))
+- **github:** add PR metadata check workflow (assignee, milestone, label required) ([55cd2f8](https://github.com/usepresencia/api-presencia/commit/55cd2f8174affec922f8e1759a113970fc8a0318))
+- **github:** add project automation workflow to track PRs and issues in kanban ([fea9185](https://github.com/usepresencia/api-presencia/commit/fea91854e8ff04ea64ed11e9b01e8278b51a057b))
+- **google:** oauth, webhook e sync do Calendar ([26cda2b](https://github.com/usepresencia/api-presencia/commit/26cda2ba8eebcd809c99c391234f7756f7025247))
+- **guards:** implement factual grounding service and refine post-LLM security ([460a84b](https://github.com/usepresencia/api-presencia/commit/460a84b139a980ffc6d4a8eb65ec12a490a12a75))
+- **meta:** add Facebook data deletion compliance webhook ([27232c6](https://github.com/usepresencia/api-presencia/commit/27232c6898c4c1f1d7d995f4e3abec6e1f767ef6))
+- **platform:** adiciona GET /platform/users/:uid/tenants para o ui-admin ([5f4f337](https://github.com/usepresencia/api-presencia/commit/5f4f3371ceb6e773b9a4052136b97d638112ee46))
+- **policy:** harden policy service with write-through cache and audit diffing ([562271e](https://github.com/usepresencia/api-presencia/commit/562271ecccee192687165f95c0f8b6a96f563630))
+- **presencia:** add admin controllers, websocket gateway and module wiring ([f0b7b61](https://github.com/usepresencia/api-presencia/commit/f0b7b611b518e54e434ab132c7bb8bc68830061d))
+- **presencia:** add content guards and input sanitization layer ([c77bdf7](https://github.com/usepresencia/api-presencia/commit/c77bdf750c98b4cb0dc25584dc5d3d9b48ad64aa))
+- **presencia:** add escalation detector, orchestrator and admin notifications ([89d1100](https://github.com/usepresencia/api-presencia/commit/89d11008722906db1a1b23b73346b727ff30f034))
+- **presencia:** define domain types for conversations, policies and events ([e61dc4d](https://github.com/usepresencia/api-presencia/commit/e61dc4dd597394d7b11661915d93ed375398b48d))
+- **presencia:** engine, eventos, guards, tools e API/ws ([f5730ae](https://github.com/usepresencia/api-presencia/commit/f5730ae9c723dcee2fb5a8d3fd94db71f948cfc1))
+- **presencia:** guard regex hardening and per-tenant category disabling ([b6f9549](https://github.com/usepresencia/api-presencia/commit/b6f95497a3abbdcdf54ddf34f5cc36816a680eb1))
+- **presencia:** implement ai orchestration with prompt builder, tools executor and history ([b813b88](https://github.com/usepresencia/api-presencia/commit/b813b88b86e4e75b676a5890ba774a420a6fd07c))
+- **presencia:** prompt injection hardening and sanitize-tenant-text util ([e639080](https://github.com/usepresencia/api-presencia/commit/e6390803d79b02b2fd7fe560a6e4960c0b6dc975))
+- **presencia:** update prompt builder and tool schemas for policy hardening ([f78c7e0](https://github.com/usepresencia/api-presencia/commit/f78c7e01180b55d73e522f8da5883d00437091d9))
+- **presencia:** WhatsApp token expiry tracking and renewal event listener ([10f7cd9](https://github.com/usepresencia/api-presencia/commit/10f7cd9c900c152922b238217c27ba92517bfa31))
+- **prisma:** add presencia policies, escalation tracking and workspace migrations ([26576f4](https://github.com/usepresencia/api-presencia/commit/26576f4fe7ea8f1470c55b81c9777e0fa1e683c4))
+- **provisioning:** configura a lógica de cadastro de usuário no primeiro login ([9d186ae](https://github.com/usepresencia/api-presencia/commit/9d186aefc63028768b682766bacb82913e4accd9))
+- **shared:** core (auth, guards, persistência e utilitários) ([ec5eb03](https://github.com/usepresencia/api-presencia/commit/ec5eb03906329a3a0e9a8ed4b6af37b7b4abcde6))
+- **shared:** core auth/guards, env schema e persistência ([3e1cb9e](https://github.com/usepresencia/api-presencia/commit/3e1cb9e79d39b273fff099d63df9ec9dd8b84c45))
+- **whatsapp:** add channel provider, byoa connection flow and meta webhooks ([61271fb](https://github.com/usepresencia/api-presencia/commit/61271fb71bd8d04fe6d7863721b989398d048c19))
+- **whatsapp:** refine connection management and webhook handling ([0708006](https://github.com/usepresencia/api-presencia/commit/0708006ed7b2457c21ee134f77c701102abeb704))
 
 ### Bug Fixes
 
-- **ai:** catch Anthropic API errors in ClaudeProvider to prevent SDK error leakage ([1894e55](https://github.com/useagendaflow/api-agendaflow/commit/1894e559c8b31157984dffc2ef2a4e4aea3ede29))
-- **auth:** autoriza rotas admin da presencia por role e barra INTERNAL_BILLING ([37d7b7e](https://github.com/useagendaflow/api-agendaflow/commit/37d7b7e26214f17d86af08ab9619d41cedb7845c))
-- **auth:** mapeia erros do Firebase em setup-password para 400/403 ([fb50dfe](https://github.com/useagendaflow/api-agendaflow/commit/fb50dfe5622004ff9fc71f333534eacf61c40ffe))
-- **auth:** restore platform user bypass in TenantIsolationGuard with SUPPORT fallback ([ac0ecec](https://github.com/useagendaflow/api-agendaflow/commit/ac0ecec10c172fecefe77268155e16c2ffa7af31))
-- **auth:** use create+catch for isNewRecord detection and narrow outer catch to Firebase errors only ([9b29761](https://github.com/useagendaflow/api-agendaflow/commit/9b29761dd39382c4005e70bab71968c5a7f6bb72))
-- **auth:** warn at startup when CLAIM_SESSION_SECRET unset in development ([c9755a1](https://github.com/useagendaflow/api-agendaflow/commit/c9755a1a7977200ca027bc9dd06030ca1a34c0de))
-- **build:** ajuste de configuração prisma ([fd6fd02](https://github.com/useagendaflow/api-agendaflow/commit/fd6fd02f7f3cc6cf2cdb046fb9ae9c5ddd722496))
-- **build:** ajuste de env ([13e804d](https://github.com/useagendaflow/api-agendaflow/commit/13e804d524e276c669b5e087215b7bf46a5452fa))
-- **build:** ajuste prisma para build em producao ([0e4bc76](https://github.com/useagendaflow/api-agendaflow/commit/0e4bc769f6307dbf46236b500f524eac305d5dbe))
-- **cache:** prevent subscribe listener leak and make incrWithTtl atomic via Lua script ([f2d6b77](https://github.com/useagendaflow/api-agendaflow/commit/f2d6b77cf8e65c4bef98b81270260cee9afa3601))
-- **cd:** healthcheck valida a própria API (API_DOMAIN + /api/v1/health) ([878251d](https://github.com/useagendaflow/api-agendaflow/commit/878251de0d8b6530da9e7e1a78a2160028d46398))
-- **ci:** ajuste de ci build ([78651f4](https://github.com/useagendaflow/api-agendaflow/commit/78651f4bec987a12d73fa141138570640f551322))
-- **ci:** ajuste lint ([3dd63ef](https://github.com/useagendaflow/api-agendaflow/commit/3dd63efa2917536cabd7c6f7f6d273ccbbe1fdad))
-- **core:** standardize error handling and structured logging ([3d66454](https://github.com/useagendaflow/api-agendaflow/commit/3d66454feeecd1eae56488dd86613b2bf51cc48c))
-- **db:** ajuste variaveis de ambientes do prisma config ([eee9f49](https://github.com/useagendaflow/api-agendaflow/commit/eee9f49a265b71df8d823b14283e6dda9abde51c))
-- **docker:** disable Redis AOF persistence for cache-only workload ([61ea54d](https://github.com/useagendaflow/api-agendaflow/commit/61ea54d7e67b339f5a9a6e1f9d553a44cc3bad1a))
-- **dockerfile:** ajuste dockerfile, buildando sem generate ([3b894da](https://github.com/useagendaflow/api-agendaflow/commit/3b894da36e6c8ed1fda8b9583e48726edc562c10))
-- **lint:** replace unsafe any casts with typed assertions and remove unused variable ([788c592](https://github.com/useagendaflow/api-agendaflow/commit/788c59223ff85ec3677db4ae0eb5a6c413ef85d6))
-- **permkey:** normalizacao de perma key que fica em linha unica na VPS ([b83e7d5](https://github.com/useagendaflow/api-agendaflow/commit/b83e7d51a2a9688c82c7feb1d50234a4933165a9))
-- **presencia:** adiciona FirebaseAuthGuard nas rotas admin de policies e escalations ([4338568](https://github.com/useagendaflow/api-agendaflow/commit/4338568f5fbe7d85492c08214edf192d010ed81d))
-- **presencia:** ajuste assistant_tone_value e assistanttone ([eac68ff](https://github.com/useagendaflow/api-agendaflow/commit/eac68ff8978aa2b5e75055c3891358990427167a))
-- **presencia:** provisiona política default no tenant.provisioned ([6587ab1](https://github.com/useagendaflow/api-agendaflow/commit/6587ab10d22ac1cef3c5eb4af4454cd8ee0c184c))
-- **presencia:** remove toggles de content policy e corrige rotas admin ([c9b0075](https://github.com/useagendaflow/api-agendaflow/commit/c9b0075d165d872fdcaf1b018242040db44d79b8))
-- **presencia:** usa eventos REQUEST\_\* no GuardLoggingInterceptor ([3ae9023](https://github.com/useagendaflow/api-agendaflow/commit/3ae9023b08eec9ccb367b5140cf034d41ba50a73))
-- **security:** restore bare 'ignore the above' detection in prompt injection filter ([f73ef1c](https://github.com/useagendaflow/api-agendaflow/commit/f73ef1cfa6813f160ccbd6238b3798e12d18a4d0))
-- **tsconfig:** add explicit rootDir to satisfy TypeScript 6 requirement ([334216a](https://github.com/useagendaflow/api-agendaflow/commit/334216a11694a450cb1f612725ab6aa4d46e1194))
-- **tsconfig:** move tsBuildInfoFile into dist to fix nest start --watch missing dist/main ([9243093](https://github.com/useagendaflow/api-agendaflow/commit/9243093a40d4f6a7e2a64394c2dba8e7c9613d74))
-- **tsconfig:** remove deprecated baseUrl, use explicit paths prefix ([bc7364d](https://github.com/useagendaflow/api-agendaflow/commit/bc7364d7b9c340979afef3fb04c68d080c007289))
-- **tsconfig:** remove deprecated moduleResolution and normalize module casing ([051d34a](https://github.com/useagendaflow/api-agendaflow/commit/051d34a0331f4da62b70145c75cad940eb41c5fc))
-- **typesafe:** correcao de lint, tipagem any e varaiveis não usadas no projeto ([22b3069](https://github.com/useagendaflow/api-agendaflow/commit/22b30693a31d49ac60872dd6f2f7281013caf4c8))
-- **utils:** improve phone normalization and security regexes ([5da161b](https://github.com/useagendaflow/api-agendaflow/commit/5da161bbe2dd73cc3a2c7e61409d5f7f8b95dcc7))
-- **webhook:** throw InternalServerErrorException in deauthorize when META_APP_SECRET unset ([6eec003](https://github.com/useagendaflow/api-agendaflow/commit/6eec00398791b2dc3a4132ee77b3d9d47afbeb4c))
+- **ai:** catch Anthropic API errors in ClaudeProvider to prevent SDK error leakage ([1894e55](https://github.com/usepresencia/api-presencia/commit/1894e559c8b31157984dffc2ef2a4e4aea3ede29))
+- **auth:** autoriza rotas admin da presencia por role e barra INTERNAL_BILLING ([37d7b7e](https://github.com/usepresencia/api-presencia/commit/37d7b7e26214f17d86af08ab9619d41cedb7845c))
+- **auth:** mapeia erros do Firebase em setup-password para 400/403 ([fb50dfe](https://github.com/usepresencia/api-presencia/commit/fb50dfe5622004ff9fc71f333534eacf61c40ffe))
+- **auth:** restore platform user bypass in TenantIsolationGuard with SUPPORT fallback ([ac0ecec](https://github.com/usepresencia/api-presencia/commit/ac0ecec10c172fecefe77268155e16c2ffa7af31))
+- **auth:** use create+catch for isNewRecord detection and narrow outer catch to Firebase errors only ([9b29761](https://github.com/usepresencia/api-presencia/commit/9b29761dd39382c4005e70bab71968c5a7f6bb72))
+- **auth:** warn at startup when CLAIM_SESSION_SECRET unset in development ([c9755a1](https://github.com/usepresencia/api-presencia/commit/c9755a1a7977200ca027bc9dd06030ca1a34c0de))
+- **build:** ajuste de configuração prisma ([fd6fd02](https://github.com/usepresencia/api-presencia/commit/fd6fd02f7f3cc6cf2cdb046fb9ae9c5ddd722496))
+- **build:** ajuste de env ([13e804d](https://github.com/usepresencia/api-presencia/commit/13e804d524e276c669b5e087215b7bf46a5452fa))
+- **build:** ajuste prisma para build em producao ([0e4bc76](https://github.com/usepresencia/api-presencia/commit/0e4bc769f6307dbf46236b500f524eac305d5dbe))
+- **cache:** prevent subscribe listener leak and make incrWithTtl atomic via Lua script ([f2d6b77](https://github.com/usepresencia/api-presencia/commit/f2d6b77cf8e65c4bef98b81270260cee9afa3601))
+- **cd:** healthcheck valida a própria API (API_DOMAIN + /api/v1/health) ([878251d](https://github.com/usepresencia/api-presencia/commit/878251de0d8b6530da9e7e1a78a2160028d46398))
+- **ci:** ajuste de ci build ([78651f4](https://github.com/usepresencia/api-presencia/commit/78651f4bec987a12d73fa141138570640f551322))
+- **ci:** ajuste lint ([3dd63ef](https://github.com/usepresencia/api-presencia/commit/3dd63efa2917536cabd7c6f7f6d273ccbbe1fdad))
+- **core:** standardize error handling and structured logging ([3d66454](https://github.com/usepresencia/api-presencia/commit/3d66454feeecd1eae56488dd86613b2bf51cc48c))
+- **db:** ajuste variaveis de ambientes do prisma config ([eee9f49](https://github.com/usepresencia/api-presencia/commit/eee9f49a265b71df8d823b14283e6dda9abde51c))
+- **docker:** disable Redis AOF persistence for cache-only workload ([61ea54d](https://github.com/usepresencia/api-presencia/commit/61ea54d7e67b339f5a9a6e1f9d553a44cc3bad1a))
+- **dockerfile:** ajuste dockerfile, buildando sem generate ([3b894da](https://github.com/usepresencia/api-presencia/commit/3b894da36e6c8ed1fda8b9583e48726edc562c10))
+- **lint:** replace unsafe any casts with typed assertions and remove unused variable ([788c592](https://github.com/usepresencia/api-presencia/commit/788c59223ff85ec3677db4ae0eb5a6c413ef85d6))
+- **permkey:** normalizacao de perma key que fica em linha unica na VPS ([b83e7d5](https://github.com/usepresencia/api-presencia/commit/b83e7d51a2a9688c82c7feb1d50234a4933165a9))
+- **presencia:** adiciona FirebaseAuthGuard nas rotas admin de policies e escalations ([4338568](https://github.com/usepresencia/api-presencia/commit/4338568f5fbe7d85492c08214edf192d010ed81d))
+- **presencia:** ajuste assistant_tone_value e assistanttone ([eac68ff](https://github.com/usepresencia/api-presencia/commit/eac68ff8978aa2b5e75055c3891358990427167a))
+- **presencia:** provisiona política default no tenant.provisioned ([6587ab1](https://github.com/usepresencia/api-presencia/commit/6587ab10d22ac1cef3c5eb4af4454cd8ee0c184c))
+- **presencia:** remove toggles de content policy e corrige rotas admin ([c9b0075](https://github.com/usepresencia/api-presencia/commit/c9b0075d165d872fdcaf1b018242040db44d79b8))
+- **presencia:** usa eventos REQUEST\_\* no GuardLoggingInterceptor ([3ae9023](https://github.com/usepresencia/api-presencia/commit/3ae9023b08eec9ccb367b5140cf034d41ba50a73))
+- **security:** restore bare 'ignore the above' detection in prompt injection filter ([f73ef1c](https://github.com/usepresencia/api-presencia/commit/f73ef1cfa6813f160ccbd6238b3798e12d18a4d0))
+- **tsconfig:** add explicit rootDir to satisfy TypeScript 6 requirement ([334216a](https://github.com/usepresencia/api-presencia/commit/334216a11694a450cb1f612725ab6aa4d46e1194))
+- **tsconfig:** move tsBuildInfoFile into dist to fix nest start --watch missing dist/main ([9243093](https://github.com/usepresencia/api-presencia/commit/9243093a40d4f6a7e2a64394c2dba8e7c9613d74))
+- **tsconfig:** remove deprecated baseUrl, use explicit paths prefix ([bc7364d](https://github.com/usepresencia/api-presencia/commit/bc7364d7b9c340979afef3fb04c68d080c007289))
+- **tsconfig:** remove deprecated moduleResolution and normalize module casing ([051d34a](https://github.com/usepresencia/api-presencia/commit/051d34a0331f4da62b70145c75cad940eb41c5fc))
+- **typesafe:** correcao de lint, tipagem any e varaiveis não usadas no projeto ([22b3069](https://github.com/usepresencia/api-presencia/commit/22b30693a31d49ac60872dd6f2f7281013caf4c8))
+- **utils:** improve phone normalization and security regexes ([5da161b](https://github.com/usepresencia/api-presencia/commit/5da161bbe2dd73cc3a2c7e61409d5f7f8b95dcc7))
+- **webhook:** throw InternalServerErrorException in deauthorize when META_APP_SECRET unset ([6eec003](https://github.com/usepresencia/api-presencia/commit/6eec00398791b2dc3a4132ee77b3d9d47afbeb4c))
 
 ### 0.0.6 (2026-06-16)
 
 ### Features
 
-- **api:** módulos professional, client e platform ([af858fe](https://github.com/useagendaflow/api-presencia/commit/af858fec3ee762cddd604610fa7865a53a9c2027))
-- **auth:** adiciona POST /auth/setup-password para primeiro login do web ([bcbdd94](https://github.com/useagendaflow/api-presencia/commit/bcbdd94d9b280ff5e3f1daecfdc8ca725489156c))
-- **auth:** integrate firestore service to read remote onboarding data ([548f6b7](https://github.com/useagendaflow/api-presencia/commit/548f6b73d61dfa9ea01b6608f45e444f1a1adcc5))
-- **auth:** valida claim platformRole com zod e centraliza schema ([b1d5f42](https://github.com/useagendaflow/api-presencia/commit/b1d5f4267939b36b3e9ffdd9760522280ff03263))
-- **core:** add global HTTP exception filter ([e2eb6a1](https://github.com/useagendaflow/api-presencia/commit/e2eb6a1de979433a4180298f73951c66aa299014))
-- **database:** prisma seeds e scripts (backfill) ([402119b](https://github.com/useagendaflow/api-presencia/commit/402119b08a81e62a706f6cfb187769ec8d9f5059))
-- **db:** add disabled guard categories and WhatsApp token expiry schema ([442a933](https://github.com/useagendaflow/api-presencia/commit/442a9331ed1620b3ec99a197088c63fa191d7ba6))
-- **db:** enhance behavior snapshots and audit logs ([4ab4777](https://github.com/useagendaflow/api-presencia/commit/4ab4777d1a06027efe41b146feef3a9a7153ad17))
-- **diagram:** puml v2 ([247cabc](https://github.com/useagendaflow/api-presencia/commit/247cabc186f7d1c2f7733036132098b302adab26))
-- **escalation:** support multiple supervisors and broadcast notifications ([9513e83](https://github.com/useagendaflow/api-presencia/commit/9513e83c39b8dcc484c0d55290f7bf16f191784c))
-- **github:** add auto-label workflow to apply type label from PR title ([5ab3f3b](https://github.com/useagendaflow/api-presencia/commit/5ab3f3bf32bbb6b093e246de689dd7b4b8722fcd))
-- **github:** add issue templates (bug, feature, task) with required metadata fields ([ce1dd7b](https://github.com/useagendaflow/api-presencia/commit/ce1dd7bd816e535cef5a106a22ddbf10fc92efda))
-- **github:** add PR metadata check workflow (assignee, milestone, label required) ([55cd2f8](https://github.com/useagendaflow/api-presencia/commit/55cd2f8174affec922f8e1759a113970fc8a0318))
-- **github:** add project automation workflow to track PRs and issues in kanban ([fea9185](https://github.com/useagendaflow/api-presencia/commit/fea91854e8ff04ea64ed11e9b01e8278b51a057b))
-- **google:** oauth, webhook e sync do Calendar ([26cda2b](https://github.com/useagendaflow/api-presencia/commit/26cda2ba8eebcd809c99c391234f7756f7025247))
-- **guards:** implement factual grounding service and refine post-LLM security ([460a84b](https://github.com/useagendaflow/api-presencia/commit/460a84b139a980ffc6d4a8eb65ec12a490a12a75))
-- **meta:** add Facebook data deletion compliance webhook ([27232c6](https://github.com/useagendaflow/api-presencia/commit/27232c6898c4c1f1d7d995f4e3abec6e1f767ef6))
-- **platform:** adiciona GET /platform/users/:uid/tenants para o ui-admin ([5f4f337](https://github.com/useagendaflow/api-presencia/commit/5f4f3371ceb6e773b9a4052136b97d638112ee46))
-- **policy:** harden policy service with write-through cache and audit diffing ([562271e](https://github.com/useagendaflow/api-presencia/commit/562271ecccee192687165f95c0f8b6a96f563630))
-- **presencia:** add admin controllers, websocket gateway and module wiring ([f0b7b61](https://github.com/useagendaflow/api-presencia/commit/f0b7b611b518e54e434ab132c7bb8bc68830061d))
-- **presencia:** add content guards and input sanitization layer ([c77bdf7](https://github.com/useagendaflow/api-presencia/commit/c77bdf750c98b4cb0dc25584dc5d3d9b48ad64aa))
-- **presencia:** add escalation detector, orchestrator and admin notifications ([89d1100](https://github.com/useagendaflow/api-presencia/commit/89d11008722906db1a1b23b73346b727ff30f034))
-- **presencia:** define domain types for conversations, policies and events ([e61dc4d](https://github.com/useagendaflow/api-presencia/commit/e61dc4dd597394d7b11661915d93ed375398b48d))
-- **presencia:** engine, eventos, guards, tools e API/ws ([f5730ae](https://github.com/useagendaflow/api-presencia/commit/f5730ae9c723dcee2fb5a8d3fd94db71f948cfc1))
-- **presencia:** guard regex hardening and per-tenant category disabling ([b6f9549](https://github.com/useagendaflow/api-presencia/commit/b6f95497a3abbdcdf54ddf34f5cc36816a680eb1))
-- **presencia:** implement ai orchestration with prompt builder, tools executor and history ([b813b88](https://github.com/useagendaflow/api-presencia/commit/b813b88b86e4e75b676a5890ba774a420a6fd07c))
-- **presencia:** prompt injection hardening and sanitize-tenant-text util ([e639080](https://github.com/useagendaflow/api-presencia/commit/e6390803d79b02b2fd7fe560a6e4960c0b6dc975))
-- **presencia:** update prompt builder and tool schemas for policy hardening ([f78c7e0](https://github.com/useagendaflow/api-presencia/commit/f78c7e01180b55d73e522f8da5883d00437091d9))
-- **presencia:** WhatsApp token expiry tracking and renewal event listener ([10f7cd9](https://github.com/useagendaflow/api-presencia/commit/10f7cd9c900c152922b238217c27ba92517bfa31))
-- **prisma:** add presencia policies, escalation tracking and workspace migrations ([26576f4](https://github.com/useagendaflow/api-presencia/commit/26576f4fe7ea8f1470c55b81c9777e0fa1e683c4))
-- **provisioning:** configura a lógica de cadastro de usuário no primeiro login ([9d186ae](https://github.com/useagendaflow/api-presencia/commit/9d186aefc63028768b682766bacb82913e4accd9))
-- **shared:** core (auth, guards, persistência e utilitários) ([ec5eb03](https://github.com/useagendaflow/api-presencia/commit/ec5eb03906329a3a0e9a8ed4b6af37b7b4abcde6))
-- **shared:** core auth/guards, env schema e persistência ([3e1cb9e](https://github.com/useagendaflow/api-presencia/commit/3e1cb9e79d39b273fff099d63df9ec9dd8b84c45))
-- **whatsapp:** add channel provider, byoa connection flow and meta webhooks ([61271fb](https://github.com/useagendaflow/api-presencia/commit/61271fb71bd8d04fe6d7863721b989398d048c19))
-- **whatsapp:** refine connection management and webhook handling ([0708006](https://github.com/useagendaflow/api-presencia/commit/0708006ed7b2457c21ee134f77c701102abeb704))
+- **api:** módulos professional, client e platform ([af858fe](https://github.com/usepresencia/api-presencia/commit/af858fec3ee762cddd604610fa7865a53a9c2027))
+- **auth:** adiciona POST /auth/setup-password para primeiro login do web ([bcbdd94](https://github.com/usepresencia/api-presencia/commit/bcbdd94d9b280ff5e3f1daecfdc8ca725489156c))
+- **auth:** integrate firestore service to read remote onboarding data ([548f6b7](https://github.com/usepresencia/api-presencia/commit/548f6b73d61dfa9ea01b6608f45e444f1a1adcc5))
+- **auth:** valida claim platformRole com zod e centraliza schema ([b1d5f42](https://github.com/usepresencia/api-presencia/commit/b1d5f4267939b36b3e9ffdd9760522280ff03263))
+- **core:** add global HTTP exception filter ([e2eb6a1](https://github.com/usepresencia/api-presencia/commit/e2eb6a1de979433a4180298f73951c66aa299014))
+- **database:** prisma seeds e scripts (backfill) ([402119b](https://github.com/usepresencia/api-presencia/commit/402119b08a81e62a706f6cfb187769ec8d9f5059))
+- **db:** add disabled guard categories and WhatsApp token expiry schema ([442a933](https://github.com/usepresencia/api-presencia/commit/442a9331ed1620b3ec99a197088c63fa191d7ba6))
+- **db:** enhance behavior snapshots and audit logs ([4ab4777](https://github.com/usepresencia/api-presencia/commit/4ab4777d1a06027efe41b146feef3a9a7153ad17))
+- **diagram:** puml v2 ([247cabc](https://github.com/usepresencia/api-presencia/commit/247cabc186f7d1c2f7733036132098b302adab26))
+- **escalation:** support multiple supervisors and broadcast notifications ([9513e83](https://github.com/usepresencia/api-presencia/commit/9513e83c39b8dcc484c0d55290f7bf16f191784c))
+- **github:** add auto-label workflow to apply type label from PR title ([5ab3f3b](https://github.com/usepresencia/api-presencia/commit/5ab3f3bf32bbb6b093e246de689dd7b4b8722fcd))
+- **github:** add issue templates (bug, feature, task) with required metadata fields ([ce1dd7b](https://github.com/usepresencia/api-presencia/commit/ce1dd7bd816e535cef5a106a22ddbf10fc92efda))
+- **github:** add PR metadata check workflow (assignee, milestone, label required) ([55cd2f8](https://github.com/usepresencia/api-presencia/commit/55cd2f8174affec922f8e1759a113970fc8a0318))
+- **github:** add project automation workflow to track PRs and issues in kanban ([fea9185](https://github.com/usepresencia/api-presencia/commit/fea91854e8ff04ea64ed11e9b01e8278b51a057b))
+- **google:** oauth, webhook e sync do Calendar ([26cda2b](https://github.com/usepresencia/api-presencia/commit/26cda2ba8eebcd809c99c391234f7756f7025247))
+- **guards:** implement factual grounding service and refine post-LLM security ([460a84b](https://github.com/usepresencia/api-presencia/commit/460a84b139a980ffc6d4a8eb65ec12a490a12a75))
+- **meta:** add Facebook data deletion compliance webhook ([27232c6](https://github.com/usepresencia/api-presencia/commit/27232c6898c4c1f1d7d995f4e3abec6e1f767ef6))
+- **platform:** adiciona GET /platform/users/:uid/tenants para o ui-admin ([5f4f337](https://github.com/usepresencia/api-presencia/commit/5f4f3371ceb6e773b9a4052136b97d638112ee46))
+- **policy:** harden policy service with write-through cache and audit diffing ([562271e](https://github.com/usepresencia/api-presencia/commit/562271ecccee192687165f95c0f8b6a96f563630))
+- **presencia:** add admin controllers, websocket gateway and module wiring ([f0b7b61](https://github.com/usepresencia/api-presencia/commit/f0b7b611b518e54e434ab132c7bb8bc68830061d))
+- **presencia:** add content guards and input sanitization layer ([c77bdf7](https://github.com/usepresencia/api-presencia/commit/c77bdf750c98b4cb0dc25584dc5d3d9b48ad64aa))
+- **presencia:** add escalation detector, orchestrator and admin notifications ([89d1100](https://github.com/usepresencia/api-presencia/commit/89d11008722906db1a1b23b73346b727ff30f034))
+- **presencia:** define domain types for conversations, policies and events ([e61dc4d](https://github.com/usepresencia/api-presencia/commit/e61dc4dd597394d7b11661915d93ed375398b48d))
+- **presencia:** engine, eventos, guards, tools e API/ws ([f5730ae](https://github.com/usepresencia/api-presencia/commit/f5730ae9c723dcee2fb5a8d3fd94db71f948cfc1))
+- **presencia:** guard regex hardening and per-tenant category disabling ([b6f9549](https://github.com/usepresencia/api-presencia/commit/b6f95497a3abbdcdf54ddf34f5cc36816a680eb1))
+- **presencia:** implement ai orchestration with prompt builder, tools executor and history ([b813b88](https://github.com/usepresencia/api-presencia/commit/b813b88b86e4e75b676a5890ba774a420a6fd07c))
+- **presencia:** prompt injection hardening and sanitize-tenant-text util ([e639080](https://github.com/usepresencia/api-presencia/commit/e6390803d79b02b2fd7fe560a6e4960c0b6dc975))
+- **presencia:** update prompt builder and tool schemas for policy hardening ([f78c7e0](https://github.com/usepresencia/api-presencia/commit/f78c7e01180b55d73e522f8da5883d00437091d9))
+- **presencia:** WhatsApp token expiry tracking and renewal event listener ([10f7cd9](https://github.com/usepresencia/api-presencia/commit/10f7cd9c900c152922b238217c27ba92517bfa31))
+- **prisma:** add presencia policies, escalation tracking and workspace migrations ([26576f4](https://github.com/usepresencia/api-presencia/commit/26576f4fe7ea8f1470c55b81c9777e0fa1e683c4))
+- **provisioning:** configura a lógica de cadastro de usuário no primeiro login ([9d186ae](https://github.com/usepresencia/api-presencia/commit/9d186aefc63028768b682766bacb82913e4accd9))
+- **shared:** core (auth, guards, persistência e utilitários) ([ec5eb03](https://github.com/usepresencia/api-presencia/commit/ec5eb03906329a3a0e9a8ed4b6af37b7b4abcde6))
+- **shared:** core auth/guards, env schema e persistência ([3e1cb9e](https://github.com/usepresencia/api-presencia/commit/3e1cb9e79d39b273fff099d63df9ec9dd8b84c45))
+- **whatsapp:** add channel provider, byoa connection flow and meta webhooks ([61271fb](https://github.com/usepresencia/api-presencia/commit/61271fb71bd8d04fe6d7863721b989398d048c19))
+- **whatsapp:** refine connection management and webhook handling ([0708006](https://github.com/usepresencia/api-presencia/commit/0708006ed7b2457c21ee134f77c701102abeb704))
 
 ### Bug Fixes
 
-- **ai:** catch Anthropic API errors in ClaudeProvider to prevent SDK error leakage ([1894e55](https://github.com/useagendaflow/api-presencia/commit/1894e559c8b31157984dffc2ef2a4e4aea3ede29))
-- **auth:** autoriza rotas admin da presencia por role e barra INTERNAL_BILLING ([37d7b7e](https://github.com/useagendaflow/api-presencia/commit/37d7b7e26214f17d86af08ab9619d41cedb7845c))
-- **auth:** mapeia erros do Firebase em setup-password para 400/403 ([fb50dfe](https://github.com/useagendaflow/api-presencia/commit/fb50dfe5622004ff9fc71f333534eacf61c40ffe))
-- **auth:** restore platform user bypass in TenantIsolationGuard with SUPPORT fallback ([ac0ecec](https://github.com/useagendaflow/api-presencia/commit/ac0ecec10c172fecefe77268155e16c2ffa7af31))
-- **auth:** use create+catch for isNewRecord detection and narrow outer catch to Firebase errors only ([9b29761](https://github.com/useagendaflow/api-presencia/commit/9b29761dd39382c4005e70bab71968c5a7f6bb72))
-- **auth:** warn at startup when CLAIM_SESSION_SECRET unset in development ([c9755a1](https://github.com/useagendaflow/api-presencia/commit/c9755a1a7977200ca027bc9dd06030ca1a34c0de))
-- **build:** ajuste de configuração prisma ([fd6fd02](https://github.com/useagendaflow/api-presencia/commit/fd6fd02f7f3cc6cf2cdb046fb9ae9c5ddd722496))
-- **build:** ajuste de env ([13e804d](https://github.com/useagendaflow/api-presencia/commit/13e804d524e276c669b5e087215b7bf46a5452fa))
-- **build:** ajuste prisma para build em producao ([0e4bc76](https://github.com/useagendaflow/api-presencia/commit/0e4bc769f6307dbf46236b500f524eac305d5dbe))
-- **cache:** prevent subscribe listener leak and make incrWithTtl atomic via Lua script ([f2d6b77](https://github.com/useagendaflow/api-presencia/commit/f2d6b77cf8e65c4bef98b81270260cee9afa3601))
-- **ci:** ajuste de ci build ([78651f4](https://github.com/useagendaflow/api-presencia/commit/78651f4bec987a12d73fa141138570640f551322))
-- **ci:** ajuste lint ([3dd63ef](https://github.com/useagendaflow/api-presencia/commit/3dd63efa2917536cabd7c6f7f6d273ccbbe1fdad))
-- **core:** standardize error handling and structured logging ([3d66454](https://github.com/useagendaflow/api-presencia/commit/3d66454feeecd1eae56488dd86613b2bf51cc48c))
-- **db:** ajuste variaveis de ambientes do prisma config ([eee9f49](https://github.com/useagendaflow/api-presencia/commit/eee9f49a265b71df8d823b14283e6dda9abde51c))
-- **docker:** disable Redis AOF persistence for cache-only workload ([61ea54d](https://github.com/useagendaflow/api-presencia/commit/61ea54d7e67b339f5a9a6e1f9d553a44cc3bad1a))
-- **dockerfile:** ajuste dockerfile, buildando sem generate ([3b894da](https://github.com/useagendaflow/api-presencia/commit/3b894da36e6c8ed1fda8b9583e48726edc562c10))
-- **lint:** replace unsafe any casts with typed assertions and remove unused variable ([788c592](https://github.com/useagendaflow/api-presencia/commit/788c59223ff85ec3677db4ae0eb5a6c413ef85d6))
-- **permkey:** normalizacao de perma key que fica em linha unica na VPS ([b83e7d5](https://github.com/useagendaflow/api-presencia/commit/b83e7d51a2a9688c82c7feb1d50234a4933165a9))
-- **presencia:** adiciona FirebaseAuthGuard nas rotas admin de policies e escalations ([4338568](https://github.com/useagendaflow/api-presencia/commit/4338568f5fbe7d85492c08214edf192d010ed81d))
-- **presencia:** ajuste assistant_tone_value e assistanttone ([eac68ff](https://github.com/useagendaflow/api-presencia/commit/eac68ff8978aa2b5e75055c3891358990427167a))
-- **presencia:** provisiona política default no tenant.provisioned ([6587ab1](https://github.com/useagendaflow/api-presencia/commit/6587ab10d22ac1cef3c5eb4af4454cd8ee0c184c))
-- **presencia:** remove toggles de content policy e corrige rotas admin ([c9b0075](https://github.com/useagendaflow/api-presencia/commit/c9b0075d165d872fdcaf1b018242040db44d79b8))
-- **presencia:** usa eventos REQUEST\_\* no GuardLoggingInterceptor ([3ae9023](https://github.com/useagendaflow/api-presencia/commit/3ae9023b08eec9ccb367b5140cf034d41ba50a73))
-- **security:** restore bare 'ignore the above' detection in prompt injection filter ([f73ef1c](https://github.com/useagendaflow/api-presencia/commit/f73ef1cfa6813f160ccbd6238b3798e12d18a4d0))
-- **tsconfig:** add explicit rootDir to satisfy TypeScript 6 requirement ([334216a](https://github.com/useagendaflow/api-presencia/commit/334216a11694a450cb1f612725ab6aa4d46e1194))
-- **tsconfig:** move tsBuildInfoFile into dist to fix nest start --watch missing dist/main ([9243093](https://github.com/useagendaflow/api-presencia/commit/9243093a40d4f6a7e2a64394c2dba8e7c9613d74))
-- **tsconfig:** remove deprecated baseUrl, use explicit paths prefix ([bc7364d](https://github.com/useagendaflow/api-presencia/commit/bc7364d7b9c340979afef3fb04c68d080c007289))
-- **tsconfig:** remove deprecated moduleResolution and normalize module casing ([051d34a](https://github.com/useagendaflow/api-presencia/commit/051d34a0331f4da62b70145c75cad940eb41c5fc))
-- **typesafe:** correcao de lint, tipagem any e varaiveis não usadas no projeto ([22b3069](https://github.com/useagendaflow/api-presencia/commit/22b30693a31d49ac60872dd6f2f7281013caf4c8))
-- **utils:** improve phone normalization and security regexes ([5da161b](https://github.com/useagendaflow/api-presencia/commit/5da161bbe2dd73cc3a2c7e61409d5f7f8b95dcc7))
-- **webhook:** throw InternalServerErrorException in deauthorize when META_APP_SECRET unset ([6eec003](https://github.com/useagendaflow/api-presencia/commit/6eec00398791b2dc3a4132ee77b3d9d47afbeb4c))
+- **ai:** catch Anthropic API errors in ClaudeProvider to prevent SDK error leakage ([1894e55](https://github.com/usepresencia/api-presencia/commit/1894e559c8b31157984dffc2ef2a4e4aea3ede29))
+- **auth:** autoriza rotas admin da presencia por role e barra INTERNAL_BILLING ([37d7b7e](https://github.com/usepresencia/api-presencia/commit/37d7b7e26214f17d86af08ab9619d41cedb7845c))
+- **auth:** mapeia erros do Firebase em setup-password para 400/403 ([fb50dfe](https://github.com/usepresencia/api-presencia/commit/fb50dfe5622004ff9fc71f333534eacf61c40ffe))
+- **auth:** restore platform user bypass in TenantIsolationGuard with SUPPORT fallback ([ac0ecec](https://github.com/usepresencia/api-presencia/commit/ac0ecec10c172fecefe77268155e16c2ffa7af31))
+- **auth:** use create+catch for isNewRecord detection and narrow outer catch to Firebase errors only ([9b29761](https://github.com/usepresencia/api-presencia/commit/9b29761dd39382c4005e70bab71968c5a7f6bb72))
+- **auth:** warn at startup when CLAIM_SESSION_SECRET unset in development ([c9755a1](https://github.com/usepresencia/api-presencia/commit/c9755a1a7977200ca027bc9dd06030ca1a34c0de))
+- **build:** ajuste de configuração prisma ([fd6fd02](https://github.com/usepresencia/api-presencia/commit/fd6fd02f7f3cc6cf2cdb046fb9ae9c5ddd722496))
+- **build:** ajuste de env ([13e804d](https://github.com/usepresencia/api-presencia/commit/13e804d524e276c669b5e087215b7bf46a5452fa))
+- **build:** ajuste prisma para build em producao ([0e4bc76](https://github.com/usepresencia/api-presencia/commit/0e4bc769f6307dbf46236b500f524eac305d5dbe))
+- **cache:** prevent subscribe listener leak and make incrWithTtl atomic via Lua script ([f2d6b77](https://github.com/usepresencia/api-presencia/commit/f2d6b77cf8e65c4bef98b81270260cee9afa3601))
+- **ci:** ajuste de ci build ([78651f4](https://github.com/usepresencia/api-presencia/commit/78651f4bec987a12d73fa141138570640f551322))
+- **ci:** ajuste lint ([3dd63ef](https://github.com/usepresencia/api-presencia/commit/3dd63efa2917536cabd7c6f7f6d273ccbbe1fdad))
+- **core:** standardize error handling and structured logging ([3d66454](https://github.com/usepresencia/api-presencia/commit/3d66454feeecd1eae56488dd86613b2bf51cc48c))
+- **db:** ajuste variaveis de ambientes do prisma config ([eee9f49](https://github.com/usepresencia/api-presencia/commit/eee9f49a265b71df8d823b14283e6dda9abde51c))
+- **docker:** disable Redis AOF persistence for cache-only workload ([61ea54d](https://github.com/usepresencia/api-presencia/commit/61ea54d7e67b339f5a9a6e1f9d553a44cc3bad1a))
+- **dockerfile:** ajuste dockerfile, buildando sem generate ([3b894da](https://github.com/usepresencia/api-presencia/commit/3b894da36e6c8ed1fda8b9583e48726edc562c10))
+- **lint:** replace unsafe any casts with typed assertions and remove unused variable ([788c592](https://github.com/usepresencia/api-presencia/commit/788c59223ff85ec3677db4ae0eb5a6c413ef85d6))
+- **permkey:** normalizacao de perma key que fica em linha unica na VPS ([b83e7d5](https://github.com/usepresencia/api-presencia/commit/b83e7d51a2a9688c82c7feb1d50234a4933165a9))
+- **presencia:** adiciona FirebaseAuthGuard nas rotas admin de policies e escalations ([4338568](https://github.com/usepresencia/api-presencia/commit/4338568f5fbe7d85492c08214edf192d010ed81d))
+- **presencia:** ajuste assistant_tone_value e assistanttone ([eac68ff](https://github.com/usepresencia/api-presencia/commit/eac68ff8978aa2b5e75055c3891358990427167a))
+- **presencia:** provisiona política default no tenant.provisioned ([6587ab1](https://github.com/usepresencia/api-presencia/commit/6587ab10d22ac1cef3c5eb4af4454cd8ee0c184c))
+- **presencia:** remove toggles de content policy e corrige rotas admin ([c9b0075](https://github.com/usepresencia/api-presencia/commit/c9b0075d165d872fdcaf1b018242040db44d79b8))
+- **presencia:** usa eventos REQUEST\_\* no GuardLoggingInterceptor ([3ae9023](https://github.com/usepresencia/api-presencia/commit/3ae9023b08eec9ccb367b5140cf034d41ba50a73))
+- **security:** restore bare 'ignore the above' detection in prompt injection filter ([f73ef1c](https://github.com/usepresencia/api-presencia/commit/f73ef1cfa6813f160ccbd6238b3798e12d18a4d0))
+- **tsconfig:** add explicit rootDir to satisfy TypeScript 6 requirement ([334216a](https://github.com/usepresencia/api-presencia/commit/334216a11694a450cb1f612725ab6aa4d46e1194))
+- **tsconfig:** move tsBuildInfoFile into dist to fix nest start --watch missing dist/main ([9243093](https://github.com/usepresencia/api-presencia/commit/9243093a40d4f6a7e2a64394c2dba8e7c9613d74))
+- **tsconfig:** remove deprecated baseUrl, use explicit paths prefix ([bc7364d](https://github.com/usepresencia/api-presencia/commit/bc7364d7b9c340979afef3fb04c68d080c007289))
+- **tsconfig:** remove deprecated moduleResolution and normalize module casing ([051d34a](https://github.com/usepresencia/api-presencia/commit/051d34a0331f4da62b70145c75cad940eb41c5fc))
+- **typesafe:** correcao de lint, tipagem any e varaiveis não usadas no projeto ([22b3069](https://github.com/usepresencia/api-presencia/commit/22b30693a31d49ac60872dd6f2f7281013caf4c8))
+- **utils:** improve phone normalization and security regexes ([5da161b](https://github.com/usepresencia/api-presencia/commit/5da161bbe2dd73cc3a2c7e61409d5f7f8b95dcc7))
+- **webhook:** throw InternalServerErrorException in deauthorize when META_APP_SECRET unset ([6eec003](https://github.com/usepresencia/api-presencia/commit/6eec00398791b2dc3a4132ee77b3d9d47afbeb4c))
