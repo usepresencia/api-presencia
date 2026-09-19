@@ -455,10 +455,15 @@ export class PresenciaToolsExecutorService {
             // FASE 2: TRATAMENTO DE ERRO - VERIFICAR SE DEVE FAZER RETRY
             // ============================================================================
 
-            // Se atingiu o máximo de tentativas, não há mais o que tentar
-            if (attempt >= this.maxAttempts) {
+            // Erros determinísticos (validação, FK, "not found") nunca mudam de
+            // resultado numa segunda tentativa com os mesmos args — só timeout,
+            // conexão recusada e afins (isTransient) valem retry. Sem essa checagem,
+            // um erro de validação gastava as 4 tentativas (~7s de backoff) só pra
+            // chegar no mesmo resultado, atrasando a escalação à toa.
+            const isTransient = this.errorConverter.isTransient(error);
+            if (attempt >= this.maxAttempts || !isTransient) {
                 this.logger.error(
-                    `[TOOL_EXECUTION_ERROR]: Tool ${toolCall.name} failed: ${String(error)}`,
+                    `[TOOL_EXECUTION_ERROR]: Tool ${toolCall.name} failed (transient=${isTransient}, attempt=${attempt}/${this.maxAttempts}): ${String(error)}`,
                 );
 
                 // ============================================================================
