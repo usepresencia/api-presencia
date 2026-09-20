@@ -78,3 +78,65 @@ describe('BasicsToolsProvider.createAppointment', () => {
         expect(appointmentRepo.save).not.toHaveBeenCalled();
     });
 });
+
+describe('BasicsToolsProvider.listServices', () => {
+    let serviceRepo: { findManyByTenantId: ReturnType<typeof vi.fn> };
+    let provider: BasicsToolsProvider;
+
+    beforeEach(() => {
+        serviceRepo = { findManyByTenantId: vi.fn() };
+
+        provider = new BasicsToolsProvider(
+            {} as never, // appointmentRepo
+            serviceRepo as never,
+            {} as never, // reviewRepo
+            {} as never, // professionalRepo
+            {} as never, // availabilitySlotsService
+            {} as never, // listAppointmentsPort
+            {} as never, // prisma
+            {} as never, // appointmentNotifications
+            {} as never, // domainEventEmitter
+        );
+    });
+
+    /**
+     * Regressão: a IA respondia "R$ 50" (sem casas decimais) porque o tool
+     * result serializava `price` como número puro (JSON.stringify(50) ===
+     * "50", sem ",00") — a IA só reproduzia o que via no JSON. Formatando o
+     * preço como string BRL já no tool result, a IA não precisa "adivinhar"
+     * a formatação, só repetir o que já vem pronto.
+     */
+    it('formata price como string BRL com 2 casas decimais, mesmo para valor redondo', async () => {
+        serviceRepo.findManyByTenantId.mockResolvedValue([
+            {
+                id: 'svc_1',
+                name: 'Corte de cabelo',
+                description: null,
+                durationMinutes: 30,
+                professionalProfileId: 'prof_1',
+                getPriceValue: () => 50,
+            },
+        ]);
+
+        const result = await provider.listServices('tenant_1');
+
+        expect(JSON.parse(result)).toEqual([expect.objectContaining({ price: 'R$ 50,00' })]);
+    });
+
+    it('formata price quebrado corretamente', async () => {
+        serviceRepo.findManyByTenantId.mockResolvedValue([
+            {
+                id: 'svc_1',
+                name: 'Pacote',
+                description: null,
+                durationMinutes: 60,
+                professionalProfileId: 'prof_1',
+                getPriceValue: () => 1234.5,
+            },
+        ]);
+
+        const result = await provider.listServices('tenant_1');
+
+        expect(JSON.parse(result)).toEqual([expect.objectContaining({ price: 'R$ 1.234,50' })]);
+    });
+});
