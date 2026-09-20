@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.53](https://github.com/usepresencia/api-presencia/compare/v0.0.52...v0.0.53) (2026-09-20)
+
+### Bug Fixes
+
+- agendamento só é confirmado se a tool rodou; remove parênteses e 2ª bolha redundante do prompt ([6478f94](https://github.com/usepresencia/api-presencia/commit/6478f949d2f49cbdd0633dbb4e10890aa1142f17))
+
 ### [0.0.52](https://github.com/usepresencia/api-presencia/compare/v0.0.51...v0.0.52) (2026-09-20)
 
 ### Bug Fixes
