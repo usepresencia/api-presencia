@@ -56,6 +56,36 @@ describe('ToolsRegistryService — precedência de contactId', () => {
         expect(basicsTools.listAppointments).toHaveBeenCalledWith('tenant_1', 'contact_da_ia');
     });
 
+    /**
+     * Reprodução do incidente real: cliente pede para verificar agendamento e
+     * a IA escala em vez de responder. A IA (corretamente, já que não deve
+     * inventar um ID interno que nunca recebeu) chama `list_appointments` sem
+     * `contactId` nos args — só com `tenantId`. O schema Zod exigia
+     * `contactId` como argumento da própria IA e rejeitava a chamada com
+     * "contactId Required" antes mesmo do fallback pro `context.contactId`
+     * rodar. Esse teste falha até o fix em `execute()` mesclar
+     * `context.contactId` no objeto validado, igual já era feito com `tenantId`.
+     */
+    it('list_appointments: não falha quando a IA omite contactId e o context tem contactId', async () => {
+        const result = await registry.execute(
+            { id: 't1', name: 'list_appointments', arguments: {} },
+            { tenantId: 'tenant_1', contactId: 'contact_real' },
+        );
+
+        expect(result.isError).toBeFalsy();
+        expect(basicsTools.listAppointments).toHaveBeenCalledWith('tenant_1', 'contact_real');
+    });
+
+    it('get_next_appointment: não falha quando a IA omite contactId e o context tem contactId', async () => {
+        const result = await registry.execute(
+            { id: 't1', name: 'get_next_appointment', arguments: {} },
+            { tenantId: 'tenant_1', contactId: 'contact_real' },
+        );
+
+        expect(result.isError).toBeFalsy();
+        expect(basicsTools.getNextAppointment).toHaveBeenCalledWith('contact_real');
+    });
+
     it('get_next_appointment: usa context.contactId em vez de args.contactId', async () => {
         await registry.execute(
             { id: 't1', name: 'get_next_appointment', arguments: { contactId: 'contact_da_ia' } },
