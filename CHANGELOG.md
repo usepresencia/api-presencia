@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.51](https://github.com/usepresencia/api-presencia/compare/v0.0.50...v0.0.51) (2026-09-20)
+
+### Bug Fixes
+
+- corrige lint (unknown em template literal) no log de erro do status update ([9f911cb](https://github.com/usepresencia/api-presencia/commit/9f911cb1bd559970022a37321755feacbf4f0d1b))
+- para de descartar em silêncio erros HTTP de status update (typing/read) da Meta ([ddf8297](https://github.com/usepresencia/api-presencia/commit/ddf8297b6311b722c244c838b936de5755494b74))
+
 ### [0.0.50](https://github.com/usepresencia/api-presencia/compare/v0.0.49...v0.0.50) (2026-09-20)
 
 ### Bug Fixes
