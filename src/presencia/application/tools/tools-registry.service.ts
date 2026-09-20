@@ -36,7 +36,18 @@ export class ToolsRegistryService {
             const schema = TOOL_ARG_SCHEMAS[name];
             let args = (rawArgs ?? {}) as Record<string, unknown>;
             if (schema) {
-                const parsed = schema.safeParse({ tenantId: context.tenantId, ...args });
+                // context.contactId é o contato real da conversa (autenticado pelo
+                // canal) — igual já fazemos com tenantId, ele tem que entrar na
+                // validação do Zod antes do switch, senão uma tool que exige
+                // contactId (list_appointments, create_appointment, ...) rejeita a
+                // chamada com "contactId Required" sempre que a IA (corretamente)
+                // omite um ID interno que nunca recebeu, e o fallback pro context
+                // no switch abaixo nunca chega a rodar.
+                const parsed = schema.safeParse({
+                    tenantId: context.tenantId,
+                    ...args,
+                    ...(context.contactId ? { contactId: context.contactId } : {}),
+                });
                 if (!parsed.success) {
                     return {
                         toolCallId: toolCall.id,
