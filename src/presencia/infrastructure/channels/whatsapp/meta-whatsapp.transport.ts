@@ -253,6 +253,7 @@ export class MetaWhatsAppTransport implements IWhatsAppTransport {
                 typing_indicator: { type: 'text' },
             },
             'TYPING_INDICATOR_ERROR',
+            params.messageId,
         );
     }
 
@@ -269,6 +270,7 @@ export class MetaWhatsAppTransport implements IWhatsAppTransport {
             connection,
             { messaging_product: 'whatsapp', status: 'read', message_id: params.messageId },
             'MARK_AS_READ_ERROR',
+            params.messageId,
         );
     }
 
@@ -282,6 +284,7 @@ export class MetaWhatsAppTransport implements IWhatsAppTransport {
         connection: WhatsAppConnectionEntity,
         body: Record<string, unknown>,
         errorTag: string,
+        messageId: string,
     ): Promise<void> {
         const token = this.getEffectiveToken(connection);
         const appSecret = this.config.get<string>('META_APP_SECRET');
@@ -291,7 +294,7 @@ export class MetaWhatsAppTransport implements IWhatsAppTransport {
         const url = proof ? `${baseUrl}?appsecret_proof=${proof}` : baseUrl;
 
         try {
-            await fetch(url, {
+            const res = await fetch(url, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -299,6 +302,17 @@ export class MetaWhatsAppTransport implements IWhatsAppTransport {
                 },
                 body: JSON.stringify(body),
             });
+            // fetch só rejeita em falha de rede — uma resposta 4xx/5xx da Meta
+            // (ex.: message_id já marcado como lido numa chamada anterior) resolve
+            // normalmente e passava batido aqui, sem log nenhum. Sem isso, um
+            // status update que a Meta rejeita silenciosamente é indistinguível
+            // de um que funcionou.
+            if (!res.ok) {
+                const responseBody = await res.text().catch(() => '');
+                this.logger.warn(
+                    `[${errorTag}]: Meta respondeu ${res.status} para message_id=${messageId}: ${responseBody}`,
+                );
+            }
         } catch (error) {
             // Logar mas não bloquear — best-effort
             this.logger.warn(
