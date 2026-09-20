@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.50](https://github.com/usepresencia/api-presencia/compare/v0.0.49...v0.0.50) (2026-09-20)
+
+### Bug Fixes
+
+- grounding aceita respaldo de resposta anterior da IA; adiciona util de formatação de moeda ([00f8fab](https://github.com/usepresencia/api-presencia/commit/00f8faba31fce468cf80c2d2faac3b6e10c81f10))
+
 ### [0.0.49](https://github.com/usepresencia/api-presencia/compare/v0.0.48...v0.0.49) (2026-09-19)
 
 ### Bug Fixes
