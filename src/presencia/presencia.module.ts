@@ -29,6 +29,7 @@ import { ChannelProviderRegistry } from './application/channel-provider.registry
 import { DomainEventEmitterService } from './application/events/domain-event-emitter.service';
 import { DomainEventPersistenceListener } from './application/events/domain-event-persistence.listener';
 import { ContactLifecycleListener } from './application/events/contact-lifecycle.listener';
+import { AutomationActivityListener } from './application/events/automation-activity.listener';
 import { ScoreCalculatorService } from './application/behavioral/score-calculator.service';
 import { BehaviorSnapshotListener } from './application/behavioral/snapshot-updater.service';
 import { TriggerEvaluationListener } from './application/proactive/trigger-evaluator.service';
@@ -245,6 +246,7 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         AppointmentNotificationService,
         DomainEventPersistenceListener,
         ContactLifecycleListener,
+        AutomationActivityListener,
         ScoreCalculatorService,
         BehaviorSnapshotListener,
         TriggerEvaluationListener,
