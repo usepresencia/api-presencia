@@ -26,11 +26,6 @@ describe('FactualGroundingService', () => {
             expect(claims.some(c => c.includes('r$') || c.includes('150'))).toBe(true);
         });
 
-        it('extrai status de agendamento', () => {
-            const claims = service.extractClaims('Agendamento confirmado para amanhã.');
-            expect(claims.length).toBeGreaterThan(0);
-        });
-
         it('retorna array vazio para string vazia', () => {
             expect(service.extractClaims('')).toHaveLength(0);
         });
@@ -194,6 +189,67 @@ describe('FactualGroundingService', () => {
 
             const result = service.groundResponse(claims, [previousAssistantReply]);
             expect(result.grounded).toBe(true);
+        });
+    });
+
+    describe('extractActionClaims', () => {
+        it('extrai verbo de ação formal ("confirmado")', () => {
+            const claims = service.extractActionClaims('Agendamento confirmado para amanhã.');
+            expect(claims).toContain('confirmado');
+        });
+
+        it('extrai verbo de ação informal em 1ª pessoa ("agendei")', () => {
+            const claims = service.extractActionClaims(
+                'Perfeito! Agendei pra amanhã, segunda-feira, às 9h.',
+            );
+            expect(claims).toContain('agendei');
+        });
+
+        it('extrai "cancelei" e "remarquei"', () => {
+            expect(service.extractActionClaims('Cancelei seu agendamento.')).toContain('cancelei');
+            expect(service.extractActionClaims('Já remarquei pra sexta.')).toContain('remarquei');
+        });
+
+        it('retorna array vazio quando não há afirmação de ação concluída', () => {
+            expect(
+                service.extractActionClaims('Tenho 9h, 14h ou 16h amanhã, qual prefere?'),
+            ).toHaveLength(0);
+        });
+    });
+
+    describe('groundActionClaims', () => {
+        it('retorna grounded=true quando não há claims de ação', () => {
+            const result = service.groundActionClaims([], false);
+            expect(result.grounded).toBe(true);
+        });
+
+        it('retorna grounded=true quando a tool de ação rodou com sucesso no turno', () => {
+            const result = service.groundActionClaims(['agendei'], true);
+            expect(result.grounded).toBe(true);
+        });
+
+        it('retorna grounded=false quando afirma ação concluída sem a tool ter rodado — reprodução do incidente real', () => {
+            // Cliente: "Perfeito, pode ser as 9". IA respondeu "Perfeito! Agendei pra
+            // amanhã, segunda-feira, às 9h..." mas os logs mostram
+            // "AI returned final response (no tool calls needed)" nesse turno —
+            // create_appointment nunca rodou. O agendamento nunca apareceu no painel
+            // porque, de fato, nunca foi criado; a IA só afirmou que tinha sido.
+            const claims = service.extractActionClaims(
+                'Perfeito! Agendei pra amanhã, segunda-feira, às 9h para buscar seu edredom Queen.',
+            );
+            const result = service.groundActionClaims(claims, false);
+            expect(result.grounded).toBe(false);
+            expect(result.ungroundedClaims).toContain('agendei');
+        });
+
+        it('não aceita respaldo de resposta anterior da IA — só tool bem-sucedida NESTE turno', () => {
+            // Diferente de groundResponse (preço/prazo), aqui repetir algo que a IA já
+            // disse antes não prova que a ação foi executada agora — por isso
+            // groundActionClaims nem recebe texto de turnos anteriores como parâmetro,
+            // só o booleano "a tool rodou com sucesso neste turno".
+            const claims = service.extractActionClaims('Agendei às 9h.');
+            const result = service.groundActionClaims(claims, false);
+            expect(result.grounded).toBe(false);
         });
     });
 });

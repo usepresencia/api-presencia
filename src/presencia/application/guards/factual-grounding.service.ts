@@ -57,9 +57,6 @@ export class FactualGroundingService {
         /(?:amanhã|hoje|depois de amanhã)\s+(?:às?\s+)?\d{1,2}/gi,
         /(?:segunda|terça|quarta|quinta|sexta|sábado|domingo)(?:-feira)?\s+(?:às?\s+)?\d{1,2}/gi,
 
-        // Status de agendamento com afirmação concreta
-        /(?:agendado|confirmado|marcado|cancelado)\s+(?:para|com sucesso)/gi,
-
         // Preços: "R$ 150", "150 reais", "R$150"
         /R\$\s*\d+(?:[.,]\d{2})?/gi,
         /\d+\s*reais/gi,
@@ -77,6 +74,21 @@ export class FactualGroundingService {
     ];
 
     /**
+     * Padrões que identificam uma afirmação de AÇÃO CONCLUÍDA (agendei, confirmei,
+     * cancelei, remarquei — formal ou 1ª pessoa informal). Separado de `claimPatterns`
+     * de propósito: ao contrário de preço/prazo/horário sugerido, essa categoria não
+     * pode ser respaldada por texto de um turno anterior — "já disse algo parecido
+     * antes" não prova que a ação aconteceu agora. Ver `groundActionClaims`.
+     */
+    private readonly actionClaimPatterns: RegExp[] = [
+        /\b(?:agendei|agendado)\b/gi,
+        /\b(?:marquei|marcado)\b/gi,
+        /\b(?:confirmei|confirmado)\b/gi,
+        /\b(?:cancelei|cancelado)\b/gi,
+        /\b(?:remarquei|remarcado)\b/gi,
+    ];
+
+    /**
      * Extrai claims factuais concretas de uma resposta do LLM.
      *
      * Retorna array de strings únicas que representam afirmações
@@ -86,10 +98,26 @@ export class FactualGroundingService {
      * @returns Array de snippets de claims detectados
      */
     extractClaims(response: string): string[] {
+        return this.extractWithPatterns(response, this.claimPatterns);
+    }
+
+    /**
+     * Extrai claims de AÇÃO CONCLUÍDA (agendei, confirmei, cancelei, remarquei).
+     * Devem ser verificadas com `groundActionClaims`, não com `groundResponse` —
+     * ver comentário em `actionClaimPatterns`.
+     *
+     * @param response - Texto da resposta do LLM
+     * @returns Array de verbos de ação detectados
+     */
+    extractActionClaims(response: string): string[] {
+        return this.extractWithPatterns(response, this.actionClaimPatterns);
+    }
+
+    private extractWithPatterns(response: string, patterns: RegExp[]): string[] {
         if (!response || response.trim().length === 0) return [];
 
         const claims = new Set<string>();
-        for (const pattern of this.claimPatterns) {
+        for (const pattern of patterns) {
             // Resetar lastIndex para cada uso com flag /g
             pattern.lastIndex = 0;
             let match: RegExpExecArray | null;
@@ -210,6 +238,35 @@ export class FactualGroundingService {
                 `[FACTUAL_GROUNDING]: ${ungroundedClaims.length}/${claims.length} claim(s) não encontrada(s) nos tool results: ${ungroundedClaims.join(', ')}`,
             );
             return { grounded: false, ungroundedClaims };
+        }
+
+        return { grounded: true, ungroundedClaims: [] };
+    }
+
+    /**
+     * Verifica claims de AÇÃO CONCLUÍDA (extraídas por `extractActionClaims`).
+     *
+     * Diferente de `groundResponse`, aqui não é feita busca textual — uma claim
+     * como "agendei" nunca vai aparecer literalmente no JSON de `create_appointment`
+     * (`{"id":"...","success":true}`), e texto de um turno anterior (ex.: a IA
+     * sugeriu um horário) nunca prova que a ação foi executada agora. O único
+     * respaldo válido é a tool de ação correspondente ter rodado com sucesso
+     * NESTE turno.
+     *
+     * @param actionClaims - Claims extraídas por extractActionClaims()
+     * @param actionToolSucceeded - true se create_appointment/confirm_appointment/
+     *   cancel_appointment/reschedule_appointment rodou com sucesso neste turno
+     */
+    groundActionClaims(actionClaims: string[], actionToolSucceeded: boolean): GroundingResult {
+        if (actionClaims.length === 0) {
+            return { grounded: true, ungroundedClaims: [] };
+        }
+
+        if (!actionToolSucceeded) {
+            this.logger.warn(
+                `[FACTUAL_GROUNDING]: claim(s) de ação concluída sem nenhuma tool de ação bem-sucedida no turno: ${actionClaims.join(', ')}`,
+            );
+            return { grounded: false, ungroundedClaims: actionClaims };
         }
 
         return { grounded: true, ungroundedClaims: [] };

@@ -682,6 +682,10 @@ export class PresenciaService {
             // Sprint 3 anti-hallucination: acumula conteúdo de tool results bem-sucedidos do turno.
             // Usado pelo PostLLMGuard e FactualGroundingService para grounding factual.
             const turnToolResults: string[] = [];
+            // Nomes das tools que tiveram sucesso neste turno — usado só pra claims de
+            // "ação concluída" (agendei/confirmei/cancelei), que precisam de uma tool de
+            // ação real rodando AGORA, não de correspondência textual (ver grounding abaixo).
+            const successfulToolNames = new Set<string>();
             // Task 7: respostas estruturadas via reply_to_message, acumuladas fora do
             // fluxo normal de tool results — codificadas no retorno final com marcador
             // ---REPLY:<wamid>--- quando presentes.
@@ -770,6 +774,7 @@ export class PresenciaService {
                                     content: 'ok',
                                     name: tc.name,
                                 });
+                                successfulToolNames.add(tc.name);
                             } else {
                                 toolResults.push({
                                     toolCallId: tc.id,
@@ -817,6 +822,7 @@ export class PresenciaService {
                             } else {
                                 // Sprint 3: acumular resultado para grounding factual pós-resposta
                                 turnToolResults.push(content);
+                                successfulToolNames.add(tc.name);
                                 if (
                                     toolResult.status === 'fallback' &&
                                     (toolResult.data as any)?.status === 'fallback_data_not_found'
@@ -1079,9 +1085,33 @@ export class PresenciaService {
                     ...turnToolResults,
                     ...priorAssistantTexts,
                 ]);
-                if (!groundingResult.grounded) {
+                // Claims de ação concluída (agendei/confirmei/cancelei/remarquei) são
+                // checadas à parte, e de propósito NUNCA aceitam respaldo de turno
+                // anterior: "a IA já falou 9h antes" não prova que um agendamento foi
+                // criado agora. Só a tool de ação correspondente ter rodado com sucesso
+                // NESTE turno conta. Sem essa checagem separada, o respaldo cross-turno
+                // acima (pensado pra preço/prazo/horário sugerido) deixava a IA afirmar
+                // "Agendei às 9h" sem nunca ter chamado create_appointment, só porque
+                // "9h" já tinha aparecido numa sugestão anterior dela mesma.
+                const actionClaims = this.factualGrounding.extractActionClaims(groundingContent);
+                const actionToolSucceeded = [
+                    'create_appointment',
+                    'confirm_appointment',
+                    'cancel_appointment',
+                    'reschedule_appointment',
+                ].some(name => successfulToolNames.has(name));
+                const actionGroundingResult = this.factualGrounding.groundActionClaims(
+                    actionClaims,
+                    actionToolSucceeded,
+                );
+                const isGrounded = groundingResult.grounded && actionGroundingResult.grounded;
+                const allUngroundedClaims = [
+                    ...groundingResult.ungroundedClaims,
+                    ...actionGroundingResult.ungroundedClaims,
+                ];
+                if (!isGrounded) {
                     this.logger.warn(
-                        `[HALLUCINATION_GROUNDING]: Claims sem respaldo (${groundingResult.ungroundedClaims.join(', ')})`,
+                        `[HALLUCINATION_GROUNDING]: Claims sem respaldo (${allUngroundedClaims.join(', ')})`,
                     );
                     this.llmMetrics.recordHallucinationBlocked(tenantId, 'factual_grounding');
                     const groundingOutcome = await this.escalationOrchestrator.execute({
