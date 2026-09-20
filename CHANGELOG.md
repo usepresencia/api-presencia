@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.55](https://github.com/usepresencia/api-presencia/compare/v0.0.54...v0.0.55) (2026-09-20)
+
+### Features
+
+- registra atividade de agendamento da IA para o card Minha recepção ([486183c](https://github.com/usepresencia/api-presencia/commit/486183c9d0499eabfc7cbb81b723d7b931d57b76))
+
 ### [0.0.54](https://github.com/usepresencia/api-presencia/compare/v0.0.53...v0.0.54) (2026-09-20)
 
 ### Bug Fixes
