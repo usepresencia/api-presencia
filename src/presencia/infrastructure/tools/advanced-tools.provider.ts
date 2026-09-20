@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
+import { formatCurrencyBRL } from '@/shared/utils/currency.util';
 
 /**
  * Advanced Tools Provider
@@ -65,7 +66,9 @@ export class AdvancedToolsProvider {
                     clientName: appointment.contact?.name || 'Cliente',
                     serviceName: appointment.service?.name || 'Serviço',
                     serviceDuration: appointment.service?.durationMinutes || 0,
-                    servicePrice: appointment.service?.price?.toString() || 'N/A',
+                    servicePrice: appointment.service?.price
+                        ? formatCurrencyBRL(appointment.service.price.toNumber())
+                        : 'N/A',
                     professionalName:
                         appointment.professionalProfile?.displayName || 'Profissional',
                     notes: appointment.notes || '',
@@ -336,7 +339,7 @@ export class AdvancedToolsProvider {
                     name: service.name,
                     description: service.description || '',
                     durationMinutes: service.durationMinutes,
-                    price: service.price.toString(),
+                    price: formatCurrencyBRL(service.price.toNumber()),
                     professionalName: service.professionalProfile?.displayName || 'Profissional',
                     isActive: service.isActive,
                 },

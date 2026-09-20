@@ -21,6 +21,7 @@ import { AppointmentNotificationService } from '@/shared/application/notificatio
 import { DomainEventEmitterService } from '../../application/events/domain-event-emitter.service';
 import type { IListAppointmentsForTenantPort } from '../../domain/list-appointments.port';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
+import { formatCurrencyBRL } from '@/shared/utils/currency.util';
 
 export interface ToolsContext {
     tenantId: string;
@@ -84,7 +85,11 @@ export class BasicsToolsProvider {
                     name: s.name,
                     description: s.description,
                     durationMinutes: s.durationMinutes,
-                    price: s.getPriceValue(),
+                    // Já formatado em BRL (ex.: "R$ 50,00") — o JSON de um number
+                    // puro (JSON.stringify(50) === "50") não carrega a noção de
+                    // "2 casas decimais", e a IA reproduzia isso ao cliente sem
+                    // os centavos. Formatando aqui, a IA só repete o que já vem pronto.
+                    price: formatCurrencyBRL(s.getPriceValue()),
                     professionalProfileId: s.professionalProfileId,
                 })),
             );
