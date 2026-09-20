@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.52](https://github.com/usepresencia/api-presencia/compare/v0.0.51...v0.0.52) (2026-09-20)
+
+### Bug Fixes
+
+- remove pergunta de período (manhã/tarde/noite) e faz IA sugerir horários concretos ([0b6b2ea](https://github.com/usepresencia/api-presencia/commit/0b6b2ea258011f9b211ae07feca540ea7fb2480a))
+
 ### [0.0.51](https://github.com/usepresencia/api-presencia/compare/v0.0.50...v0.0.51) (2026-09-20)
 
 ### Bug Fixes
