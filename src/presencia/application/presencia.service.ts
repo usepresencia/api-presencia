@@ -1065,10 +1065,20 @@ export class PresenciaService {
 
                 // Sprint 3: FactualGroundingService — verifica se claims na resposta têm respaldo de tools
                 const claims = this.factualGrounding.extractClaims(groundingContent);
-                const groundingResult = this.factualGrounding.groundResponse(
-                    claims,
-                    turnToolResults,
-                );
+                // Uma claim também está ancorada se a própria IA já disse a mesma
+                // coisa antes nesta conversa (ex.: listou preços, cliente escolhe um
+                // tamanho, IA só confirma o valor — sem precisar rechamar a tool).
+                // Isso não abre brecha pra hallucination "grudar": um turno com
+                // grounding falho nunca persiste o texto original em Message (vira
+                // ESCALATION_REPLY antes de salvar, ver bloco logo abaixo), então só
+                // entra em chatMessages o que já foi validado quando dito a primeira vez.
+                const priorAssistantTexts = chatMessages
+                    .filter(m => m.role === 'assistant')
+                    .map(m => m.content);
+                const groundingResult = this.factualGrounding.groundResponse(claims, [
+                    ...turnToolResults,
+                    ...priorAssistantTexts,
+                ]);
                 if (!groundingResult.grounded) {
                     this.logger.warn(
                         `[HALLUCINATION_GROUNDING]: Claims sem respaldo (${groundingResult.ungroundedClaims.join(', ')})`,

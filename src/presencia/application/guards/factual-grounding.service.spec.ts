@@ -181,5 +181,19 @@ describe('FactualGroundingService', () => {
             const result = service.groundResponse(claims, toolResults);
             expect(result.grounded).toBe(false);
         });
+
+        it('retorna grounded=true quando a claim já apareceu numa resposta anterior da própria IA (sem tool neste turno)', () => {
+            // Cenário real: a IA listou os preços numa mensagem, o cliente escolheu
+            // um tamanho na mensagem seguinte, e a IA só confirma o preço que já
+            // tinha mostrado — sem chamar list_services de novo. O chamador
+            // (PresenciaService) passa o texto de respostas anteriores da IA como
+            // parte de `toolResults`; aqui simulamos exatamente esse texto.
+            const claims = ['r$ 50'];
+            const previousAssistantReply =
+                'Perfeito! A gente oferece lavagem de edredom em vários tamanhos: Edredom Solteiro: R$ 30, Edredom Casal: R$ 40, Edredom Queen: R$ 50';
+
+            const result = service.groundResponse(claims, [previousAssistantReply]);
+            expect(result.grounded).toBe(true);
+        });
     });
 });

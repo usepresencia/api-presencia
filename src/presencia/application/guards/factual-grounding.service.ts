@@ -27,6 +27,12 @@ export interface GroundingResult {
  * domínios onde os dados chegam em JSON, isso cobre horários ISO, preços
  * numéricos e nomes de profissionais retornados pelas tools.
  *
+ * **`toolResults` não precisa ser só JSON de tool:** o chamador (PresenciaService)
+ * também inclui aí o texto de respostas anteriores da própria IA na mesma
+ * conversa — uma claim que a IA já disse antes (e que passou grounding
+ * naquele momento) continua válida quando repetida depois, sem precisar
+ * rechamar a tool a cada turno (ex.: listar preços, cliente escolhe, IA confirma).
+ *
  * @example
  * ```typescript
  * const claims = service.extractClaims('Seu agendamento é amanhã às 14h.');
@@ -173,7 +179,8 @@ export class FactualGroundingService {
      * cada claim é verificada contra o conteúdo serializado dos resultados.
      *
      * @param claims - Claims extraídas pelo extractClaims()
-     * @param toolResults - Conteúdo dos tool results do turno (strings serializadas)
+     * @param toolResults - Conteúdo dos tool results do turno, mais (a critério do
+     *   chamador) texto de respostas anteriores da própria IA na mesma conversa
      * @returns GroundingResult indicando se está ancorado e quais claims falharam
      */
     groundResponse(claims: string[], toolResults: string[]): GroundingResult {
