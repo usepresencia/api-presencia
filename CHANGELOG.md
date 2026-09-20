@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.56](https://github.com/usepresencia/api-presencia/compare/v0.0.55...v0.0.56) (2026-09-20)
+
+### Bug Fixes
+
+- formata preço em BRL nos tool results consumidos pela IA ([40b12b0](https://github.com/usepresencia/api-presencia/commit/40b12b004005db5b2da47504ab62e5d6c8ddabfd))
+
 ### [0.0.55](https://github.com/usepresencia/api-presencia/compare/v0.0.54...v0.0.55) (2026-09-20)
 
 ### Features
