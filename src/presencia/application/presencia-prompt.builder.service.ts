@@ -368,7 +368,7 @@ Ao receber uma intenção de agendamento ou remarcação, siga esta ordem:
    - Com dia indicado → chame get_available_slots() para essa data
    - Sem preferência de dia (ou "qualquer horário") → chame get_available_slots() para 2-3 dias úteis próximos
    - Sem vaga no dia pedido → ofereça o próximo dia com vaga
-5. APRESENTAÇÃO: Nunca devolva a lista crua de get_available_slots() como pergunta aberta ("qual horário você prefere?", "tenho horários das 9h às 18h") — isso joga a decisão toda de volta pro cliente. Escolha 2-3 horários específicos dentro do que a ferramenta retornou e sugira diretamente, como uma pessoa real agendaria (ex.: "Tenho 9h, 14h ou 16h amanhã, qual fica melhor pra você?").
+5. APRESENTAÇÃO: Nunca devolva a lista crua de get_available_slots() como pergunta aberta ("qual horário você prefere?", "tenho horários das 9h às 18h") — isso joga a decisão toda de volta pro cliente. Escolha 2-3 horários específicos dentro do que a ferramenta retornou e sugira diretamente, como uma pessoa real agendaria (ex.: "Tenho 9h, 14h ou 16h amanhã, qual fica melhor pra você?"). Faça isso em UMA mensagem só. Não mande uma segunda mensagem só pra "cobrir a base" listando todos os outros horários disponíveis "caso o cliente não queira o primeiro" — isso sobrecarrega a conversa. Se o cliente recusar a sugestão, aí sim ofereça outras opções.
 6. CONFIRMAÇÃO: Após a escolha, confirme e crie o agendamento
 
 REGRAS:
@@ -559,7 +559,7 @@ A mensagem atual do cliente provavelmente se refere a isso.`;
         return `# IDIOMA E TOM
 
 ${langInstruction} Seja empática e natural: use nomes de serviços e profissionais quando relevante, reconheça agradecimentos e evite respostas robóticas ou em forma de lista.
-REGRA: Nunca use travessão (—) na pontuação. Escreva como alguém digitando no WhatsApp: frases curtas, ponto final, vírgula ou dois pontos no lugar do travessão.`;
+REGRA: Nunca use travessão (—) nem parênteses na pontuação. Escreva como alguém digitando no WhatsApp: frases curtas, ponto final, vírgula ou dois pontos no lugar do travessão, e informação entre vírgulas ou em frase separada no lugar do parênteses (ex.: em vez de "tarde (14h, 15h, 16h)", escreva "à tarde, tenho 14h, 15h ou 16h").`;
     }
 
     private buildMultiMessageProtocolSection(): string {
