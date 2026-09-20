@@ -291,7 +291,7 @@ export class MetaWhatsAppTransport implements IWhatsAppTransport {
         const url = proof ? `${baseUrl}?appsecret_proof=${proof}` : baseUrl;
 
         try {
-            await fetch(url, {
+            const res = await fetch(url, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -299,6 +299,17 @@ export class MetaWhatsAppTransport implements IWhatsAppTransport {
                 },
                 body: JSON.stringify(body),
             });
+            // fetch só rejeita em falha de rede — uma resposta 4xx/5xx da Meta
+            // (ex.: message_id já marcado como lido numa chamada anterior) resolve
+            // normalmente e passava batido aqui, sem log nenhum. Sem isso, um
+            // status update que a Meta rejeita silenciosamente é indistinguível
+            // de um que funcionou.
+            if (!res.ok) {
+                const responseBody = await res.text().catch(() => '');
+                this.logger.warn(
+                    `[${errorTag}]: Meta respondeu ${res.status} para message_id=${body.message_id}: ${responseBody}`,
+                );
+            }
         } catch (error) {
             // Logar mas não bloquear — best-effort
             this.logger.warn(

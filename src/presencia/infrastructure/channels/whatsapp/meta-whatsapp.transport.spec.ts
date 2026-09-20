@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ConfigService } from '@nestjs/config';
-import { InternalServerErrorException } from '@nestjs/common';
+import { InternalServerErrorException, Logger } from '@nestjs/common';
 import { WhatsAppConnectionType } from '@prisma/client';
 import { MetaWhatsAppTransport } from './meta-whatsapp.transport';
 import { DomainEventEmitterService } from '../../../application/events/domain-event-emitter.service';
@@ -331,6 +331,36 @@ describe('MetaWhatsAppTransport', () => {
                     delayMs: 0,
                 }),
             ).resolves.toBeUndefined();
+        });
+
+        it('loga a resposta de erro da Meta em vez de descartar silenciosamente', async () => {
+            // Regressão: fetch() só rejeita em falha de rede — uma resposta 4xx da
+            // Meta resolve normalmente e passava batido sem log nenhum. Investigando
+            // por que o "digitando..." só aparece na primeira bolha de uma resposta
+            // dividida (todas reusam o messageId da mensagem original do cliente),
+            // essa lacuna de observabilidade impedia ver se a Meta estava de fato
+            // rejeitando as chamadas repetidas ou apenas ignorando-as em silêncio.
+            // O corpo do erro abaixo é ilustrativo (não é uma resposta real
+            // confirmada da Meta) — o que este teste garante é que, seja qual for
+            // o erro, ele para de ser descartado.
+            const warnSpy = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+            fetchMock.mockResolvedValueOnce(
+                jsonResponse(400, { error: { message: 'algum erro retornado pela Meta' } }),
+            );
+
+            await expect(
+                transport.sendTypingIndicator(buildConnection(), {
+                    clientIdentifier: '+5511999999999',
+                    messageId: 'wamid_1',
+                    delayMs: 0,
+                }),
+            ).resolves.toBeUndefined();
+
+            expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('TYPING_INDICATOR_ERROR'));
+            expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('wamid_1'));
+            expect(warnSpy).toHaveBeenCalledWith(
+                expect.stringContaining('algum erro retornado pela Meta'),
+            );
         });
     });
 
