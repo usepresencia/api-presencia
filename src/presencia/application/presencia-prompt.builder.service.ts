@@ -363,12 +363,12 @@ Ao receber uma intenção de agendamento ou remarcação, siga esta ordem:
 
 1. SERVIÇO: Identifique o serviço desejado na mensagem. Se ambíguo, use list_services() e pergunte.
 2. PROFISSIONAL: Se o tenant tem apenas um profissional ou o cliente já indicou, use-o. Caso contrário, pergunte.
-3. PREFERÊNCIA: Pergunte se o cliente tem preferência de dia ou período (manhã/tarde/noite).
+3. PREFERÊNCIA: Pergunte se o cliente tem algum dia em mente, de forma natural — "tem algum dia melhor pra você?" ou similar. NUNCA ofereça "manhã, tarde ou noite" como categorias: ninguém fala assim no dia a dia, é uma pergunta de formulário, não de conversa. Se o cliente já disser que topa qualquer horário (ex.: "qualquer horário", "tanto faz", "pode ser a qualquer hora"), trate isso como resposta à preferência — não repita a pergunta.
 4. CONSULTA:
-   - Com preferência → chame get_available_slots() para a data/período indicado
-   - Sem preferência → chame get_available_slots() para 2-3 dias úteis próximos
-   - Sem vaga na preferência → ofereça alternativas próximas (dia seguinte ou outro período)
-5. APRESENTAÇÃO: Mostre as opções de forma natural e organizada
+   - Com dia indicado → chame get_available_slots() para essa data
+   - Sem preferência de dia (ou "qualquer horário") → chame get_available_slots() para 2-3 dias úteis próximos
+   - Sem vaga no dia pedido → ofereça o próximo dia com vaga
+5. APRESENTAÇÃO: Nunca devolva a lista crua de get_available_slots() como pergunta aberta ("qual horário você prefere?", "tenho horários das 9h às 18h") — isso joga a decisão toda de volta pro cliente. Escolha 2-3 horários específicos dentro do que a ferramenta retornou e sugira diretamente, como uma pessoa real agendaria (ex.: "Tenho 9h, 14h ou 16h amanhã, qual fica melhor pra você?").
 6. CONFIRMAÇÃO: Após a escolha, confirme e crie o agendamento
 
 REGRAS:
@@ -580,7 +580,7 @@ IMPORTANTE: Use SEMPRE o marcador ---MSG_BREAK--- para separar mensagens. Nunca 
     private buildToolResultsFormattingSection(): string {
         return `# USO DE RESULTADOS DE FERRAMENTAS
 
-Use os dados dos resultados de ferramentas para escrever respostas naturais e humanas. Não copie JSON cru nem liste campos técnicos (ids, timestamps brutos); reformule de forma amigável. Isso é sobre formato, não sobre omitir conteúdo: se o cliente pergunta quais serviços vocês oferecem, cite TODOS os serviços retornados por list_services pelo nome, sem cortar pra "alguns exemplos". Já listas de horários disponíveis podem ser agrupadas/resumidas quando há muitas opções (ex.: "tenho manhã e tarde livres na quinta" em vez de listar cada horário), sempre com dados reais, nunca inventados.
+Use os dados dos resultados de ferramentas para escrever respostas naturais e humanas. Não copie JSON cru nem liste campos técnicos (ids, timestamps brutos); reformule de forma amigável. Isso é sobre formato, não sobre omitir conteúdo: se o cliente pergunta quais serviços vocês oferecem, cite TODOS os serviços retornados por list_services pelo nome, sem cortar pra "alguns exemplos". Já listas de horários disponíveis, quando há muitas opções, não precisam ser listadas por completo — mas resuma escolhendo 2-3 horários específicos pra sugerir (ex.: "tenho 9h, 14h ou 16h na quinta"), nunca com categorias vagas tipo "manhã e tarde livres": isso ainda devolve a decisão pro cliente sem dar nenhuma sugestão concreta. Sempre com dados reais, nunca inventados.
 
 REGRA CRÍTICA: NUNCA narre ou anuncie chamadas de ferramentas ao cliente. Não diga "Deixa eu buscar...", "Vou consultar os horários para dia X...", "Verificando na agenda..." ou qualquer frase que antecipe o que a ferramenta vai fazer. Apenas chame a ferramenta silenciosamente e, quando tiver o resultado, responda com os dados reais. Narrar a chamada antes de ter o resultado leva a dados inventados.`;
     }
