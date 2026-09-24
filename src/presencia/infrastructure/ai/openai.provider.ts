@@ -72,6 +72,9 @@ export class OpenAIProvider implements IConversationalAiProvider {
 
         if (options.tools?.length) {
             body.tools = this.toOpenAITools(options.tools);
+            if (options.toolChoice === 'any') {
+                body.tool_choice = 'required';
+            }
         }
 
         const completion = await this.getClient().chat.completions.create(body);

@@ -45,6 +45,11 @@ export interface ChatOptions {
     systemPrompt?: string | SystemSegment[];
     temperature?: number;
     maxTokens?: number;
+    /**
+     * `any` obriga o modelo a chamar pelo menos uma tool nesta chamada.
+     * Ausente ou `auto`: o modelo decide (comportamento padrão).
+     */
+    toolChoice?: 'auto' | 'any';
 }
 
 export interface ChatResponse {
