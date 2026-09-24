@@ -209,6 +209,28 @@ describe('PresenciaService.processMessage (caracterização)', () => {
         );
     });
 
+    it('reply_to_message gera respostas citadas e anexa o texto livre final', async () => {
+        const { service, deps } = makeService({
+            intent: 'greeting',
+            chat: [
+                {
+                    content: '',
+                    toolCalls: [
+                        toolCall('reply_to_message', { messageIndex: 1, content: 'Oi, tudo bem?' }),
+                    ],
+                },
+            ],
+        });
+        deps.messageRepo.findManyByConversationId.mockResolvedValue([
+            { sender: 'client', contentText: 'Oi', metadata: { externalId: 'wamid-1' } },
+            { sender: 'client', contentText: 'Quanto custa?', metadata: { externalId: 'wamid-2' } },
+        ]);
+        await expect(service.processMessage(baseParams)).resolves.toBe(
+            '---REPLY:wamid-1---\nOi, tudo bem?',
+        );
+        expect(deps.escalationOrchestrator.execute).not.toHaveBeenCalled();
+    });
+
     it('estourar MAX_TOOL_ITERATIONS escala com tool_loop_exhausted', async () => {
         const loop = { content: '', toolCalls: [toolCall('list_services')] };
         const { service, deps } = makeService({ chat: [loop, loop, loop, loop, loop, loop] });
