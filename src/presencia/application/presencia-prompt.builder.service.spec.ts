@@ -477,3 +477,42 @@ describe('PresenciaPromptBuilderService — quoted context section', () => {
         expect(dynamic).not.toContain('CITAÇÃO DO CLIENTE');
     });
 });
+
+describe('PresenciaPromptBuilderService.buildGroundingReference', () => {
+    it('devolve o contexto de negócio e as restrições operacionais do tenant', () => {
+        const svc = new PresenciaPromptBuilderService();
+        const ref = svc.buildGroundingReference(MOCK_POLICY).join('\n');
+        expect(ref).toContain('Clínica odontológica moderna no centro de São Paulo.');
+        expect(ref).toContain('RESTRIÇÕES OPERACIONAIS');
+    });
+
+    it('não inclui exemplos do prompt', () => {
+        const svc = new PresenciaPromptBuilderService();
+        const ref = svc.buildGroundingReference(MOCK_POLICY).join('\n');
+        expect(ref).not.toContain('MSG_BREAK');
+        expect(ref).not.toContain('get_available_slots');
+    });
+
+    it('sem dados do tenant, lista vazia', () => {
+        const svc = new PresenciaPromptBuilderService();
+        const policy = { ...MOCK_POLICY, businessContext: null, operational: null } as never;
+        expect(svc.buildGroundingReference(policy)).toEqual([]);
+    });
+});
+
+describe('PresenciaPromptBuilderService: exemplos sem valores concretos', () => {
+    it('fora dos dados do tenant, o prompt não tem horários concretos', () => {
+        const policy = { ...MOCK_POLICY, businessContext: null, operational: null } as never;
+        const prompt = buildPrompt({ policy }).replace(
+            /<tenant_config[\s\S]*?<\/tenant_config>/,
+            '',
+        );
+        expect(prompt.match(/\b\d{1,2}h\d{0,2}\b/g)).toBeNull();
+    });
+
+    it('explica que valores entre colchetes vêm das ferramentas', () => {
+        expect(buildPrompt()).toContain(
+            'valores entre colchetes (como [horário 1] ou [dia]) são sempre preenchidos com dados retornados pelas ferramentas',
+        );
+    });
+});

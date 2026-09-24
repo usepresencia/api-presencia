@@ -253,3 +253,33 @@ describe('FactualGroundingService', () => {
         });
     });
 });
+
+describe('FactualGroundingService.groundResponse com referência do tenant', () => {
+    const svc = new FactualGroundingService();
+    const reference = [
+        '# CONTEXTO DE NEGÓCIO\n\nLavagem simples: R$ 50,00. Funcionamos das 9h às 18h. Cancelamento até 24h antes.',
+    ];
+
+    it('preço presente na referência passa mesmo sem tool no turno', () => {
+        expect(svc.groundResponse(['r$ 50,00'], [], reference)).toEqual({
+            grounded: true,
+            ungroundedClaims: [],
+        });
+    });
+
+    it('horário que só existe na referência não passa', () => {
+        expect(svc.groundResponse(['9h'], [], reference)).toEqual({
+            grounded: false,
+            ungroundedClaims: ['9h'],
+        });
+    });
+
+    it('horário contido num prazo da referência não passa ("4h" dentro de "24h")', () => {
+        expect(svc.groundResponse(['4h'], ['{"ok":true}'], reference).grounded).toBe(false);
+    });
+
+    it('sem referência, comportamento anterior', () => {
+        expect(svc.groundResponse(['r$ 50,00'], []).grounded).toBe(false);
+        expect(svc.groundResponse(['9h'], ['{"slots":["09:00"]}']).grounded).toBe(true);
+    });
+});

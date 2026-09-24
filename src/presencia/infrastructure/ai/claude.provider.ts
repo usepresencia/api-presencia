@@ -62,6 +62,9 @@ export class ClaudeProvider implements IConversationalAiProvider {
 
         if (options.tools?.length) {
             body.tools = this.toClaudeTools(options.tools);
+            if (options.toolChoice === 'any') {
+                body.tool_choice = { type: 'any' };
+            }
         }
 
         let response: Anthropic.Message;
