@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.57](https://github.com/usepresencia/api-presencia/compare/v0.0.56...v0.0.57) (2026-09-24)
+
+### Features
+
+- **grounding:** aceita contexto de negocio e restricoes operacionais como respaldo ([64d4d99](https://github.com/usepresencia/api-presencia/commit/64d4d99a6eaafb90aa4966e8771cc7b0b411005f))
+- **ia:** permite forcar chamada de ferramenta via toolChoice ([40a7fd7](https://github.com/usepresencia/api-presencia/commit/40a7fd7675a4b80fe6d8ba1727616708ee3ba2bd))
+- **observabilidade:** adiciona metrica de nova tentativa por grounding ([452f9a6](https://github.com/usepresencia/api-presencia/commit/452f9a60fc25e7b088641045d89ea82ff2d5e961))
+- **presencia:** forca consulta a ferramenta na primeira chamada de intencoes de dados ([8d6b596](https://github.com/usepresencia/api-presencia/commit/8d6b5960db1729e70b399f0b5766d8489750ee3d))
+- **presencia:** tenta de novo com ferramenta obrigatoria antes de escalar por grounding ([cb2043d](https://github.com/usepresencia/api-presencia/commit/cb2043d8570bcc409f42f914b26c25f7bf3db7d0))
+
+### Bug Fixes
+
+- **grounding:** texto do tenant so ancora preco e prazo e escrita tentada bloqueia nova tentativa ([5734005](https://github.com/usepresencia/api-presencia/commit/5734005ca9d1a80a643913f555a4dbbd679dc4d8))
+- **prompt:** troca horarios fixos dos exemplos por marcadores ([616a6c5](https://github.com/usepresencia/api-presencia/commit/616a6c54f52345705d68e64daab14aad83c56d49))
+
 ### [0.0.56](https://github.com/usepresencia/api-presencia/compare/v0.0.55...v0.0.56) (2026-09-20)
 
 ### Bug Fixes
