@@ -67,6 +67,9 @@ const OUVIDORIA_RATE_LIMIT_PER_MINUTE = 10;
 /** Intenções que dependem de dados das tools: a primeira chamada do turno é obrigada a consultar. */
 const DATA_INTENTS: Intent[] = ['booking', 'reschedule', 'cancel', 'confirmation', 'inquiry'];
 
+/** Tempo mínimo restante no deadline do turno para tentar de novo após grounding reprovado. */
+const GROUNDING_RETRY_MIN_REMAINING_MS = 10_000;
+
 /** Tools que gravam dados: se alguma teve sucesso, o turno não pode ser refeito. */
 const WRITE_TOOLS = [
     'create_appointment',
@@ -109,6 +112,10 @@ function escapeReplyMarkerLines(text: string): string {
             return line;
         })
         .join('\n');
+}
+
+function buildGroundingRetryNote(claims: string[]): string {
+    return `Sua resposta anterior citou ${claims.join(', ')} sem consultar as ferramentas. Consulte as ferramentas adequadas e use apenas os dados que elas retornarem.`;
 }
 
 /** Dados do turno compartilhados pelas tentativas de geração (ver runGenerationAttempt). */
@@ -754,7 +761,30 @@ export class PresenciaService {
             if (first.kind !== 'ungrounded') {
                 return first.message;
             }
-            return this.escalateUngrounded(ctx, first.fallbackContent);
+
+            // Autocorreção: o modelo citou dado sem respaldo. Uma nova tentativa com
+            // tool obrigatória, a partir do histórico original, antes de escalar.
+            const remainingMs = deadline - Date.now();
+            if (first.wroteData || remainingMs < GROUNDING_RETRY_MIN_REMAINING_MS) {
+                this.logGroundingRetry(ctx, 'skipped', first.ungroundedClaims);
+                return this.escalateUngrounded(ctx, first.fallbackContent);
+            }
+
+            const second = await this.runGenerationAttempt(ctx, {
+                attempt: 2,
+                firstToolChoice: 'any',
+                deadline,
+                extraSystemNote: buildGroundingRetryNote(first.ungroundedClaims),
+            });
+            if (second.kind === 'reply') {
+                this.logGroundingRetry(ctx, 'recovered', first.ungroundedClaims);
+                return second.message;
+            }
+            this.logGroundingRetry(ctx, 'failed', first.ungroundedClaims);
+            if (second.kind === 'exit') {
+                return second.message;
+            }
+            return this.escalateUngrounded(ctx, second.fallbackContent);
         } catch (error) {
             this.logger.error(
                 `[MESSAGE_PROCESSING_ERROR]: Failed to process message`,
@@ -1349,6 +1379,17 @@ export class PresenciaService {
                 postGuardResult.category as NonNullable<typeof postGuardResult.category>,
             ),
         };
+    }
+
+    private logGroundingRetry(
+        ctx: GenerationContext,
+        outcome: 'recovered' | 'failed' | 'skipped',
+        claims: string[],
+    ): void {
+        this.logger.warn(
+            `[GROUNDING_RETRY]: outcome=${outcome} claims=${claims.join(', ')} conversation=${ctx.conversationId}`,
+        );
+        this.llmMetrics.recordGroundingRetry(ctx.tenantId, outcome);
     }
 
     /** Escalação por grounding reprovado. Sem escalação, devolve o conteúdo da tentativa (comportamento anterior). */

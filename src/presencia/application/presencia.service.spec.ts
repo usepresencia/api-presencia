@@ -264,3 +264,125 @@ describe('trava de ferramenta por intenção', () => {
         expect(deps.aiProvider.chat.mock.calls[0][0].toolChoice).toBe('auto');
     });
 });
+
+describe('autocorreção por nova tentativa', () => {
+    it('recupera: tentativa 2 consulta a tool e o cliente recebe a resposta, sem escalar', async () => {
+        const { service, deps } = makeService({
+            intent: 'confirmation',
+            chat: [
+                { content: 'A lavagem sai por R$ 50,00.' },
+                { content: '', toolCalls: [toolCall('list_services')] },
+                { content: 'A lavagem sai por R$ 50,00.' },
+            ],
+        });
+        await expect(service.processMessage(baseParams)).resolves.toBe(
+            'A lavagem sai por R$ 50,00.',
+        );
+        expect(deps.escalationOrchestrator.execute).not.toHaveBeenCalled();
+        expect(deps.llmMetrics.recordGroundingRetry).toHaveBeenCalledWith('tenant-1', 'recovered');
+        const retryCall = deps.aiProvider.chat.mock.calls[1][0];
+        expect(retryCall.toolChoice).toBe('any');
+    });
+
+    it('regressão 2026-09-24: horários sem tool recuperados com get_available_slots', async () => {
+        const { service, deps } = makeService({
+            intent: 'confirmation',
+            chat: [
+                { content: 'Tenho 14h, 15h ou 16h amanhã.' },
+                { content: '', toolCalls: [toolCall('get_available_slots')] },
+                { content: 'Tenho 9h ou 10h amanhã.' },
+            ],
+        });
+        deps.toolsExecutor.executeWithRetry.mockResolvedValue({
+            status: 'success',
+            data: '{"slots":["09:00","10:00"]}',
+        });
+        await expect(service.processMessage(baseParams)).resolves.toBe('Tenho 9h ou 10h amanhã.');
+        expect(deps.escalationOrchestrator.execute).not.toHaveBeenCalled();
+    });
+
+    it('falha de novo: escala e registra failed', async () => {
+        const { service, deps } = makeService({
+            intent: 'confirmation',
+            chat: [{ content: 'Sai por R$ 50,00.' }, { content: 'Sai por R$ 50,00.' }],
+        });
+        await expect(service.processMessage(baseParams)).resolves.toBe('ESCALATION_REPLY');
+        expect(deps.llmMetrics.recordGroundingRetry).toHaveBeenCalledWith('tenant-1', 'failed');
+        expect(deps.escalationOrchestrator.execute).toHaveBeenCalledTimes(1);
+    });
+
+    it('tentativa 2 que sai por outro motivo não conta como recuperada', async () => {
+        const loop = { content: '', toolCalls: [toolCall('list_services')] };
+        const { service, deps } = makeService({
+            intent: 'confirmation',
+            chat: [{ content: 'Sai por R$ 50,00.' }, loop, loop, loop, loop, loop],
+        });
+        await expect(service.processMessage(baseParams)).resolves.toBe('ESCALATION_REPLY');
+        expect(deps.escalationOrchestrator.execute).toHaveBeenCalledWith(
+            expect.objectContaining({ trigger: 'tool_loop_exhausted' }),
+        );
+        expect(deps.llmMetrics.recordGroundingRetry).toHaveBeenCalledWith('tenant-1', 'failed');
+    });
+
+    it('não tenta de novo depois de uma tool de escrita', async () => {
+        const { service, deps } = makeService({
+            intent: 'booking',
+            chat: [
+                { content: '', toolCalls: [toolCall('create_appointment')] },
+                { content: 'Agendado! Fica R$ 99,00.' },
+                { content: 'não deveria ser usado' },
+            ],
+        });
+        await expect(service.processMessage(baseParams)).resolves.toBe('ESCALATION_REPLY');
+        expect(deps.aiProvider.chat).toHaveBeenCalledTimes(2);
+        expect(deps.llmMetrics.recordGroundingRetry).toHaveBeenCalledWith('tenant-1', 'skipped');
+    });
+
+    it('não tenta de novo com menos de 10s restantes', async () => {
+        const { service, deps } = makeService({ intent: 'confirmation' });
+        let now = Date.now();
+        vi.spyOn(Date, 'now').mockImplementation(() => now);
+        // A primeira chamada ao modelo "demora" 25s: sobram 5s do deadline de 30s.
+        deps.aiProvider.chat.mockImplementationOnce(async () => {
+            now += 25_000;
+            return { content: 'Sai por R$ 50,00.' };
+        });
+        try {
+            await expect(service.processMessage(baseParams)).resolves.toBe('ESCALATION_REPLY');
+        } finally {
+            vi.restoreAllMocks();
+        }
+        expect(deps.aiProvider.chat).toHaveBeenCalledTimes(1);
+        expect(deps.llmMetrics.recordGroundingRetry).toHaveBeenCalledWith('tenant-1', 'skipped');
+    });
+
+    it('a tentativa 2 parte do histórico original e leva o aviso num segmento volátil', async () => {
+        const { service, deps } = makeService({
+            intent: 'confirmation',
+            chat: [
+                { content: 'Sai por R$ 50,00.' },
+                { content: '', toolCalls: [toolCall('list_services')] },
+                { content: 'Sai por R$ 50,00.' },
+            ],
+        });
+        await service.processMessage(baseParams);
+        const first = deps.aiProvider.chat.mock.calls[0][0];
+        const retry = deps.aiProvider.chat.mock.calls[1][0];
+        expect(retry.messages).toEqual(first.messages);
+        const lastSegment = retry.systemPrompt[retry.systemPrompt.length - 1];
+        expect(lastSegment.cacheable).toBeUndefined();
+        expect(lastSegment.text).toBe(
+            'Sua resposta anterior citou r$ 50,00 sem consultar as ferramentas. Consulte as ferramentas adequadas e use apenas os dados que elas retornarem.',
+        );
+        expect(first.systemPrompt).toHaveLength(2);
+    });
+
+    it('orquestrador que não escala devolve o conteúdo da tentativa 2', async () => {
+        const { service, deps } = makeService({
+            intent: 'confirmation',
+            chat: [{ content: 'Sai por R$ 50,00.' }, { content: 'Custa R$ 60,00.' }],
+        });
+        deps.escalationOrchestrator.execute.mockResolvedValue({ escalated: false });
+        await expect(service.processMessage(baseParams)).resolves.toBe('Custa R$ 60,00.');
+    });
+});
