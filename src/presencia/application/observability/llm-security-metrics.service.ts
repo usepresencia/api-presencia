@@ -4,6 +4,8 @@ import type { GuardCategory } from '../../domain/guard-policy.types';
 /** Tipos de alucinação detectáveis pelo pipeline pós-LLM. */
 export type HallucinationType = 'ai_reveal' | 'factual_grounding' | 'forbidden_topic';
 
+export type GroundingRetryOutcome = 'recovered' | 'failed' | 'skipped';
+
 export interface GuardBlockBreakdown {
     total: number;
     byCategory: Partial<Record<GuardCategory, number>>;
@@ -91,6 +93,12 @@ export class LlmSecurityMetricsService {
     recordHallucinationBlocked(tenantId: string, type: HallucinationType): void {
         this.recordCustomCounter(`hallucination_${type}`, 1);
         this.logger.warn(`[HALLUCINATION_BLOCKED]: type=${type}, tenant=${tenantId}`);
+    }
+
+    /** Nova tentativa do turno após grounding reprovado (ver PresenciaService). */
+    recordGroundingRetry(tenantId: string, outcome: GroundingRetryOutcome): void {
+        this.recordCustomCounter(`grounding_retry_${outcome}`, 1);
+        this.logger.warn(`[GROUNDING_RETRY_METRIC]: outcome=${outcome}, tenant=${tenantId}`);
     }
 
     /**

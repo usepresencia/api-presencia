@@ -32,4 +32,16 @@ describe('LlmSecurityMetricsService', () => {
         expect(snapshot.guardBlockedResponses.total).toBe(1);
         expect(snapshot.guardBlockedResponses.byCategory.INTERNAL).toBe(1);
     });
+
+    it('records grounding retries by outcome', () => {
+        const svc = new LlmSecurityMetricsService();
+        svc.recordGroundingRetry('t1', 'recovered');
+        svc.recordGroundingRetry('t1', 'recovered');
+        svc.recordGroundingRetry('t1', 'skipped');
+
+        const counters = svc.snapshotCustomCounters();
+        expect(counters.grounding_retry_recovered).toBe(2);
+        expect(counters.grounding_retry_skipped).toBe(1);
+        expect(counters.grounding_retry_failed).toBeUndefined();
+    });
 });
