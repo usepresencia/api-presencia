@@ -240,3 +240,27 @@ describe('PresenciaService.processMessage (caracterização)', () => {
         );
     });
 });
+
+describe('trava de ferramenta por intenção', () => {
+    it.each(['booking', 'reschedule', 'cancel', 'confirmation', 'inquiry'])(
+        '%s força tool na primeira chamada e libera nas seguintes',
+        async intent => {
+            const { service, deps } = makeService({
+                intent,
+                chat: [
+                    { content: '', toolCalls: [toolCall('list_services')] },
+                    { content: 'A lavagem sai por R$ 50,00.' },
+                ],
+            });
+            await service.processMessage(baseParams);
+            expect(deps.aiProvider.chat.mock.calls[0][0].toolChoice).toBe('any');
+            expect(deps.aiProvider.chat.mock.calls[1][0].toolChoice).toBe('auto');
+        },
+    );
+
+    it.each(['greeting', 'farewell', 'other'])('%s nunca força tool', async intent => {
+        const { service, deps } = makeService({ intent, chat: [{ content: 'Oi!' }] });
+        await service.processMessage(baseParams);
+        expect(deps.aiProvider.chat.mock.calls[0][0].toolChoice).toBe('auto');
+    });
+});

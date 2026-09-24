@@ -64,6 +64,9 @@ const UNKNOWN_STREAK_THRESHOLD = 3;
 const TURN_TIMEOUT_MS = 30_000;
 const OUVIDORIA_RATE_LIMIT_PER_MINUTE = 10;
 
+/** Intenções que dependem de dados das tools: a primeira chamada do turno é obrigada a consultar. */
+const DATA_INTENTS: Intent[] = ['booking', 'reschedule', 'cancel', 'confirmation', 'inquiry'];
+
 /** Tools que gravam dados: se alguma teve sucesso, o turno não pode ser refeito. */
 const WRITE_TOOLS = [
     'create_appointment',
@@ -745,7 +748,7 @@ export class PresenciaService {
 
             const first = await this.runGenerationAttempt(ctx, {
                 attempt: 1,
-                firstToolChoice: 'auto',
+                firstToolChoice: DATA_INTENTS.includes(intent) ? 'any' : 'auto',
                 deadline,
             });
             if (first.kind !== 'ungrounded') {
@@ -855,6 +858,11 @@ export class PresenciaService {
             while (iterations < MAX_TOOL_ITERATIONS) {
                 iterations++;
                 const toolChoice = iterations === 1 ? opts.firstToolChoice : 'auto';
+                if (toolChoice === 'any') {
+                    this.logger.debug(
+                        `[TOOL_CHOICE_FORCED]: intent=${intent} attempt=${opts.attempt}`,
+                    );
+                }
                 const response = await this.aiProvider.chat({
                     messages: currentMessages,
                     tools: PRESENCIA_TOOL_DEFINITIONS,
