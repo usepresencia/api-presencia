@@ -120,6 +120,18 @@ export class PresenciaPromptBuilderService {
     }
 
     /**
+     * Dados do tenant que já vão no prompt e contam como respaldo no grounding factual
+     * (FactualGroundingService). Só as seções de negócio: o prompt inteiro tem exemplos
+     * e ancoraria valores que nunca foram consultados.
+     */
+    buildGroundingReference(policy: TenantPolicyWithRelations): string[] {
+        return [
+            this.buildBusinessContextSection(policy.businessContext),
+            this.buildOperationalConstraintsSection(policy.operational),
+        ].filter(section => section.length > 0);
+    }
+
+    /**
      * Versão concatenada (compat). Junta os segmentos numa única string, mantendo a
      * ordem estável→volátil.
      */

@@ -386,3 +386,30 @@ describe('autocorreção por nova tentativa', () => {
         await expect(service.processMessage(baseParams)).resolves.toBe('Custa R$ 60,00.');
     });
 });
+
+describe('grounding com dados do tenant', () => {
+    it('preço presente no contexto de negócio passa sem nova tentativa', async () => {
+        const { service, deps } = makeService({
+            intent: 'greeting',
+            chat: [{ content: 'Sai por R$ 50,00.' }],
+        });
+        deps.promptBuilder.buildGroundingReference.mockReturnValue([
+            '# CONTEXTO DE NEGÓCIO\n\nLavagem simples: R$ 50,00.',
+        ]);
+        await expect(service.processMessage(baseParams)).resolves.toBe('Sai por R$ 50,00.');
+        expect(deps.aiProvider.chat).toHaveBeenCalledTimes(1);
+        expect(deps.escalationOrchestrator.execute).not.toHaveBeenCalled();
+    });
+
+    it('horário que só existe em exemplos do prompt não passa', async () => {
+        const { service, deps } = makeService({
+            intent: 'greeting',
+            chat: [{ content: 'Tenho 14h amanhã.' }, { content: 'Tenho 14h amanhã.' }],
+        });
+        deps.promptBuilder.buildSystemSegments.mockReturnValue([
+            { text: 'Exemplo: Tenho 9h, 14h ou 16h amanhã', cacheable: true },
+            { text: 'volátil' },
+        ]);
+        await expect(service.processMessage(baseParams)).resolves.toBe('ESCALATION_REPLY');
+    });
+});

@@ -749,7 +749,7 @@ export class PresenciaService {
                 chatMessages,
                 toolsContext,
                 burstWindow,
-                groundingReference: [],
+                groundingReference: this.promptBuilder.buildGroundingReference(policy),
             };
             const deadline = Date.now() + TURN_TIMEOUT_MS;
 
