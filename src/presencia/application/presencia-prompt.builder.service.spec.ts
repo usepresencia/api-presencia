@@ -499,3 +499,20 @@ describe('PresenciaPromptBuilderService.buildGroundingReference', () => {
         expect(svc.buildGroundingReference(policy)).toEqual([]);
     });
 });
+
+describe('PresenciaPromptBuilderService: exemplos sem valores concretos', () => {
+    it('fora dos dados do tenant, o prompt não tem horários concretos', () => {
+        const policy = { ...MOCK_POLICY, businessContext: null, operational: null } as never;
+        const prompt = buildPrompt({ policy }).replace(
+            /<tenant_config[\s\S]*?<\/tenant_config>/,
+            '',
+        );
+        expect(prompt.match(/\b\d{1,2}h\d{0,2}\b/g)).toBeNull();
+    });
+
+    it('explica que valores entre colchetes vêm das ferramentas', () => {
+        expect(buildPrompt()).toContain(
+            'valores entre colchetes (como [horário 1] ou [dia]) são sempre preenchidos com dados retornados pelas ferramentas',
+        );
+    });
+});
