@@ -852,6 +852,9 @@ export class PresenciaService {
         // "ação concluída" (agendei/confirmei/cancelei), que precisam de uma tool de
         // ação real rodando AGORA, não de correspondência textual (ver grounding abaixo).
         const successfulToolNames = new Set<string>();
+        // Tools chamadas nesta tentativa, com ou sem sucesso: uma tool de escrita que
+        // lançou exceção pode ter gravado antes de falhar, então também bloqueia refazer o turno.
+        const attemptedToolNames = new Set<string>();
         // Task 7: respostas estruturadas via reply_to_message, acumuladas fora do
         // fluxo normal de tool results — codificadas no retorno final com marcador
         // ---REPLY:<wamid>--- quando presentes.
@@ -963,6 +966,7 @@ export class PresenciaService {
                         continue;
                     }
 
+                    attemptedToolNames.add(tc.name);
                     try {
                         // Execute with automatic retry and fallback strategies
                         const toolResult = await this.toolsExecutor.executeWithRetry(
@@ -1272,11 +1276,11 @@ export class PresenciaService {
             const priorAssistantTexts = chatMessages
                 .filter(m => m.role === 'assistant')
                 .map(m => m.content);
-            const groundingResult = this.factualGrounding.groundResponse(claims, [
-                ...turnToolResults,
-                ...priorAssistantTexts,
-                ...ctx.groundingReference,
-            ]);
+            const groundingResult = this.factualGrounding.groundResponse(
+                claims,
+                [...turnToolResults, ...priorAssistantTexts],
+                ctx.groundingReference,
+            );
             // Claims de ação concluída (agendei/confirmei/cancelei/remarquei) são
             // checadas à parte, e de propósito NUNCA aceitam respaldo de turno
             // anterior: "a IA já falou 9h antes" não prova que um agendamento foi
@@ -1310,7 +1314,7 @@ export class PresenciaService {
                     kind: 'ungrounded',
                     ungroundedClaims: allUngroundedClaims,
                     fallbackContent: buildFinalContent(),
-                    wroteData: WRITE_TOOLS.some(name => successfulToolNames.has(name)),
+                    wroteData: WRITE_TOOLS.some(name => attemptedToolNames.has(name)),
                 };
             }
 

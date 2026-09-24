@@ -413,3 +413,41 @@ describe('grounding com dados do tenant', () => {
         await expect(service.processMessage(baseParams)).resolves.toBe('ESCALATION_REPLY');
     });
 });
+
+describe('achados da revisão final', () => {
+    it('horário que só existe no contexto de negócio não passa (nova tentativa e escala)', async () => {
+        const { service, deps } = makeService({
+            intent: 'greeting',
+            chat: [{ content: 'Tenho 9h amanhã.' }, { content: 'Tenho 9h amanhã.' }],
+        });
+        deps.promptBuilder.buildGroundingReference.mockReturnValue([
+            '# CONTEXTO DE NEGÓCIO\n\nFuncionamos das 9h às 18h.',
+        ]);
+        await expect(service.processMessage(baseParams)).resolves.toBe('ESCALATION_REPLY');
+        expect(deps.llmMetrics.recordGroundingRetry).toHaveBeenCalledWith('tenant-1', 'failed');
+    });
+
+    it('tool de escrita que lançou exceção também bloqueia a nova tentativa', async () => {
+        const { service, deps } = makeService({
+            intent: 'booking',
+            chat: [
+                { content: '', toolCalls: [toolCall('create_appointment')] },
+                { content: 'Fica R$ 99,00.' },
+                { content: 'não deveria ser usado' },
+            ],
+        });
+        deps.toolsExecutor.executeWithRetry.mockRejectedValueOnce(
+            new Error('timeout depois do insert'),
+        );
+        // Um erro de tool isolado não atinge o limite de escalação por tool_error (padrão 4).
+        deps.escalationOrchestrator.execute.mockImplementation(
+            async ({ trigger }: { trigger: string }) =>
+                trigger === 'tool_error'
+                    ? { escalated: false }
+                    : { escalated: true, message: 'ESCALATION_REPLY' },
+        );
+        await expect(service.processMessage(baseParams)).resolves.toBe('ESCALATION_REPLY');
+        expect(deps.aiProvider.chat).toHaveBeenCalledTimes(2);
+        expect(deps.llmMetrics.recordGroundingRetry).toHaveBeenCalledWith('tenant-1', 'skipped');
+    });
+});

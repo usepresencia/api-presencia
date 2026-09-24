@@ -199,6 +199,11 @@ export class FactualGroundingService {
         return Number.isNaN(value) ? null : value;
     }
 
+    /** Claims que um texto do tenant pode ancorar: preço e prazo, nunca horário, data ou ID. */
+    private isReferenceableClaim(claim: string): boolean {
+        return /^r\$|reais$|\bdias?\b|úteis$|horas?$/.test(claim);
+    }
+
     /**
      * Verifica se as claims extraídas estão ancoradas nos tool results do turno.
      *
@@ -209,12 +214,33 @@ export class FactualGroundingService {
      * @param claims - Claims extraídas pelo extractClaims()
      * @param toolResults - Conteúdo dos tool results do turno, mais (a critério do
      *   chamador) texto de respostas anteriores da própria IA na mesma conversa
+     * @param referenceTexts - Dados do próprio tenant já presentes no prompt (contexto de
+     *   negócio, restrições operacionais). Ancoram só claims de preço e prazo: um horário
+     *   ou data escrito ali ("funcionamos das 9h às 18h") não prova disponibilidade.
      * @returns GroundingResult indicando se está ancorado e quais claims falharam
      */
-    groundResponse(claims: string[], toolResults: string[]): GroundingResult {
+    groundResponse(
+        claims: string[],
+        toolResults: string[],
+        referenceTexts: string[] = [],
+    ): GroundingResult {
         if (claims.length === 0) {
             // Sem claims detectadas → resposta genérica, nada para verificar
             return { grounded: true, ungroundedClaims: [] };
+        }
+
+        if (referenceTexts.length > 0) {
+            const referenceText = referenceTexts.join(' ').toLowerCase();
+            claims = claims.filter(
+                claim =>
+                    !(
+                        this.isReferenceableClaim(claim) &&
+                        this.normalizeClaimVariants(claim).some(v => referenceText.includes(v))
+                    ),
+            );
+            if (claims.length === 0) {
+                return { grounded: true, ungroundedClaims: [] };
+            }
         }
 
         if (toolResults.length === 0) {
