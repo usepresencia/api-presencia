@@ -20,7 +20,12 @@ function getExpiryToleranceMinutes(type: string): number {
         : EXPIRY_TOLERANCE_MINUTES_OTHER;
 }
 
-type SkipReason = 'already_confirmed' | 'already_responded' | 'already_attended' | 'flow_evolved';
+type SkipReason =
+    | 'already_confirmed'
+    | 'already_responded'
+    | 'already_attended'
+    | 'already_cancelled'
+    | 'flow_evolved';
 
 type TriggerTaskRow = {
     id: string;
@@ -212,6 +217,7 @@ export class TriggerExecutorService {
         if (!appointment) return null;
         if (appointment.status === 'confirmed') return 'already_confirmed';
         if (appointment.status === 'finalized') return 'already_attended';
+        if (appointment.status === 'cancelled') return 'already_cancelled';
         return null;
     }
 }
