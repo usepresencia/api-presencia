@@ -59,6 +59,7 @@ import {
     shouldSendEscalationReminder,
     pickEscalationReminderMessage,
 } from './helpers/escalation-reminder.util';
+import { agendaNow } from '@/shared/utils/agenda-clock';
 
 const MAX_TOOL_ITERATIONS = 5;
 const UNKNOWN_STREAK_THRESHOLD = 3;
@@ -1474,7 +1475,7 @@ export class PresenciaService {
                   where: {
                       contactId,
                       status: { in: ['pending', 'confirmed'] },
-                      dateTime: { gt: new Date() },
+                      dateTime: { gt: agendaNow() },
                   },
               })
             : 0;

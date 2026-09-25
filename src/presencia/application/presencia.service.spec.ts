@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { PresenciaService } from './presencia.service';
 import { FactualGroundingService } from './guards/factual-grounding.service';
+import { agendaNow } from '@/shared/utils/agenda-clock';
 
 type ChatResponse = {
     content: string;
@@ -599,5 +600,23 @@ describe('intenção dentro de um agendamento novo', () => {
         expect(deps.promptBuilder.buildSystemSegments).toHaveBeenCalledWith(
             expect.objectContaining({ intent: 'reschedule' }),
         );
+    });
+
+    it('busca agendamento futuro comparando com o relógio de Brasília, não com o instante real', async () => {
+        // 18h UTC = 15h em Brasília: o instante real fica 3h à frente do relógio da agenda.
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-09-25T18:00:00.000Z'));
+        try {
+            const { service, deps } = setup(0);
+            await service.processMessage({
+                ...baseParams,
+                contentText: 'Na verdade preciso que seja a tarde...',
+            });
+            const where = (deps.prisma as { appointment: { count: ReturnType<typeof vi.fn> } })
+                .appointment.count.mock.calls[0][0].where;
+            expect(where.dateTime.gt).toEqual(agendaNow());
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

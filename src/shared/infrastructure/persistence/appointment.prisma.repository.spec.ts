@@ -1,5 +1,6 @@
 import { AppointmentPrismaRepository } from './appointment.prisma.repository';
 import { AppointmentEntity } from '@/shared/model/entities/appointment.entity';
+import { agendaNow } from '@/shared/utils/agenda-clock';
 
 describe('AppointmentPrismaRepository.save', () => {
     const dateTime = new Date(Date.now() + 86_400_000);
@@ -69,5 +70,37 @@ describe('AppointmentPrismaRepository.save', () => {
             }),
         );
         expect(create.mock.calls[0][0].data).not.toHaveProperty('items');
+    });
+});
+
+describe('AppointmentPrismaRepository: consultas de agendamento futuro usam o relógio de Brasília', () => {
+    beforeEach(() => {
+        // 18h UTC = 15h em Brasília: o instante real fica 3h à frente do relógio da agenda.
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-09-25T18:00:00.000Z'));
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('findNextByContactId filtra por agendaNow, não pelo instante real', async () => {
+        const findFirst = vi.fn().mockResolvedValue(null);
+        const repo = new AppointmentPrismaRepository({ appointment: { findFirst } } as never);
+
+        await repo.findNextByContactId('c1');
+
+        const where = findFirst.mock.calls[0][0].where;
+        expect(where.dateTime.gte).toEqual(agendaNow());
+    });
+
+    it('findNextByProfessionalProfileId filtra por agendaNow, não pelo instante real', async () => {
+        const findFirst = vi.fn().mockResolvedValue(null);
+        const repo = new AppointmentPrismaRepository({ appointment: { findFirst } } as never);
+
+        await repo.findNextByProfessionalProfileId('t1', 'p1');
+
+        const where = findFirst.mock.calls[0][0].where;
+        expect(where.dateTime.gte).toEqual(agendaNow());
     });
 });

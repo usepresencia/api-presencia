@@ -10,6 +10,7 @@ import {
 import { AvailabilitySlotsService } from '@/shared/application/availability/availability-slots.service';
 import { AppointmentEntity } from '@/shared/model/entities/appointment.entity';
 import { formatCurrencyBRL } from '@/shared/utils/currency.util';
+import { agendaNow } from '@/shared/utils/agenda-clock';
 import { ConversationStateManagerService } from '../../application/conversation-state-manager.service';
 import { DomainEventEmitterService } from '../../application/events/domain-event-emitter.service';
 import {
@@ -133,7 +134,7 @@ export class OrderToolsProvider {
                     error: 'dateTime inválido; use o horário exatamente como veio de get_available_slots',
                 });
             }
-            if (parsed < new Date()) {
+            if (parsed < agendaNow()) {
                 return JSON.stringify({ success: false, error: 'Horário no passado' });
             }
             dateTime = parsed.toISOString();
@@ -197,7 +198,7 @@ export class OrderToolsProvider {
         // Sem mudanças relevantes, grava a partir da ordem já atualizada pelo catálogo.
         const professionalProfileId = refreshed.professionalProfileId as string;
         const dateTime = new Date(refreshed.dateTime as string);
-        if (dateTime < new Date()) {
+        if (dateTime < agendaNow()) {
             return JSON.stringify({ success: false, error: 'Horário no passado; escolha outro' });
         }
         const slotDuration = slotDurationFor(refreshed);

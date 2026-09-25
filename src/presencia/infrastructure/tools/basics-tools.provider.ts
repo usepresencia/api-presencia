@@ -22,6 +22,7 @@ import { DomainEventEmitterService } from '../../application/events/domain-event
 import type { IListAppointmentsForTenantPort } from '../../domain/list-appointments.port';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { formatCurrencyBRL } from '@/shared/utils/currency.util';
+import { agendaNow } from '@/shared/utils/agenda-clock';
 
 export interface ToolsContext {
     tenantId: string;
@@ -346,7 +347,7 @@ export class BasicsToolsProvider {
             if (isNaN(dateTime.getTime())) {
                 return JSON.stringify({ error: 'Invalid dateTime. Use ISO format.' });
             }
-            if (dateTime < new Date()) {
+            if (dateTime < agendaNow()) {
                 return JSON.stringify({ error: 'Agendamento não pode ser no passado' });
             }
 
@@ -592,7 +593,7 @@ export class BasicsToolsProvider {
             if (isNaN(dateTime.getTime())) {
                 return JSON.stringify({ error: 'Invalid dateTime. Use ISO format.' });
             }
-            if (dateTime < new Date()) {
+            if (dateTime < agendaNow()) {
                 return JSON.stringify({ error: 'New date and time must be in the future' });
             }
 

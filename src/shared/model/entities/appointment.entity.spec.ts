@@ -33,3 +33,40 @@ describe('AppointmentEntity.items', () => {
         expect(AppointmentEntity.create(base).items).toEqual([]);
     });
 });
+
+describe('AppointmentEntity - comparação com o relógio de Brasília', () => {
+    const baseWithoutDateTime = {
+        id: '',
+        tenantId: 't1',
+        contactId: 'c1',
+        professionalProfileId: 'p1',
+        serviceId: 's1',
+    };
+
+    beforeEach(() => {
+        // 18h UTC = 15h em Brasília.
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-09-25T18:00:00.000Z'));
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('aceita horário do mesmo dia ainda não passado em Brasília, mesmo já tendo passado em UTC', () => {
+        const entity = AppointmentEntity.create({
+            ...baseWithoutDateTime,
+            dateTime: new Date('2026-09-25T17:00:00.000Z'),
+        });
+        expect(entity.isPast()).toBe(false);
+    });
+
+    it('recusa horário já passado em Brasília', () => {
+        expect(() =>
+            AppointmentEntity.create({
+                ...baseWithoutDateTime,
+                dateTime: new Date('2026-09-25T14:00:00.000Z'),
+            }),
+        ).toThrow('Agendamento não pode ser no passado');
+    });
+});
