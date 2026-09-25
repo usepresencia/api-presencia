@@ -62,6 +62,51 @@ export const PRESENCIA_TOOL_DEFINITIONS: ToolDefinition[] = [
         },
     },
     {
+        name: 'add_order_item',
+        description:
+            'Adiciona um serviço à ordem de serviço desta conversa. Use uma chamada por serviço que o cliente pedir; pedir o mesmo serviço de novo soma a quantidade. Devolve a ordem completa.',
+        parameters: {
+            type: 'object',
+            properties: {
+                serviceId: { type: 'string', description: 'serviceId do CATÁLOGO DE SERVIÇOS' },
+                quantity: { type: 'number', description: 'Quantidade, padrão 1' },
+            },
+            required: ['serviceId'],
+        },
+    },
+    {
+        name: 'remove_order_item',
+        description:
+            'Remove um serviço da ordem de serviço desta conversa. Devolve a ordem completa.',
+        parameters: {
+            type: 'object',
+            properties: {
+                serviceId: { type: 'string', description: 'serviceId do item a remover' },
+            },
+            required: ['serviceId'],
+        },
+    },
+    {
+        name: 'set_order_details',
+        description:
+            'Define horário, endereço, observações ou profissional da ordem de serviço. Envie só os campos que mudaram. Devolve a ordem completa.',
+        parameters: {
+            type: 'object',
+            properties: {
+                dateTime: {
+                    type: 'string',
+                    description: 'Horário escolhido, ISO, vindo de get_available_slots',
+                },
+                address: {
+                    type: 'string',
+                    description: 'Endereço, quando o serviço precisar (ex.: coleta)',
+                },
+                notes: { type: 'string' },
+                professionalProfileId: { type: 'string' },
+            },
+        },
+    },
+    {
         name: 'create_appointment',
         description: 'Create a new appointment. Returns the created appointment id.',
         parameters: {

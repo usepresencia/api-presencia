@@ -30,6 +30,7 @@ describe('ToolsRegistryService — precedência de contactId', () => {
             llmSecurityMetrics as never,
             errorConverter as never,
             { getOrder: vi.fn().mockResolvedValue(null) } as never,
+            {} as never,
         );
     });
 
@@ -122,6 +123,7 @@ describe('ToolsRegistryService: get_available_slots com ordem', () => {
             { recordToolCall: vi.fn() } as never,
             {} as never,
             stateManager as never,
+            {} as never,
         );
         return { registry, basicsTools };
     }

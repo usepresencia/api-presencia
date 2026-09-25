@@ -6,6 +6,7 @@ import { ToolExecutionErrorConverterService } from '../helpers/tool-execution-er
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { BasicsToolsProvider } from '../../infrastructure/tools/basics-tools.provider';
 import { AdvancedToolsProvider } from '../../infrastructure/tools/advanced-tools.provider';
+import { OrderToolsProvider } from '../../infrastructure/tools/order-tools.provider';
 import { ConversationStateManagerService } from '../conversation-state-manager.service';
 import { slotDurationFor } from '../../domain/session-order';
 
@@ -25,6 +26,7 @@ export class ToolsRegistryService {
         private readonly llmSecurityMetrics: LlmSecurityMetricsService,
         private readonly errorConverter: ToolExecutionErrorConverterService,
         private readonly stateManager: ConversationStateManagerService,
+        private readonly orderTools: OrderToolsProvider,
     ) {}
 
     /**
@@ -140,6 +142,29 @@ export class ToolsRegistryService {
                     content = await this.basicsTools.updateContactName(
                         context.contactId ?? '',
                         args?.name as string,
+                    );
+                    break;
+                case 'add_order_item':
+                    content = await this.orderTools.addOrderItem(
+                        args as { serviceId: string; quantity?: number },
+                        context,
+                    );
+                    break;
+                case 'remove_order_item':
+                    content = await this.orderTools.removeOrderItem(
+                        args as { serviceId: string },
+                        context,
+                    );
+                    break;
+                case 'set_order_details':
+                    content = await this.orderTools.setOrderDetails(
+                        args as {
+                            dateTime?: string;
+                            address?: string;
+                            notes?: string;
+                            professionalProfileId?: string;
+                        },
+                        context,
                     );
                     break;
                 // Advanced Tools

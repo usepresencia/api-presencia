@@ -64,6 +64,22 @@ export const replyToMessageArgsSchema = z.object({
     content: z.string().min(1),
 });
 
+export const addOrderItemArgsSchema = z.object({
+    serviceId: z.string().min(1),
+    quantity: z.number().int().min(1).optional(),
+});
+
+export const removeOrderItemArgsSchema = z.object({
+    serviceId: z.string().min(1),
+});
+
+export const setOrderDetailsArgsSchema = z.object({
+    dateTime: z.string().min(1).optional(),
+    address: z.string().min(1).optional(),
+    notes: z.string().optional(),
+    professionalProfileId: z.string().min(1).optional(),
+});
+
 export const TOOL_ARG_SCHEMAS: Record<string, ReturnType<typeof z.object>> = {
     list_services: listServicesArgsSchema,
     get_available_slots: getAvailableSlotsArgsSchema,
@@ -76,4 +92,7 @@ export const TOOL_ARG_SCHEMAS: Record<string, ReturnType<typeof z.object>> = {
     get_next_appointment: getNextAppointmentArgsSchema,
     submit_review: submitReviewArgsSchema,
     update_contact_name: updateContactNameArgsSchema,
+    add_order_item: addOrderItemArgsSchema,
+    remove_order_item: removeOrderItemArgsSchema,
+    set_order_details: setOrderDetailsArgsSchema,
 };
