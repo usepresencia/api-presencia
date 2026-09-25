@@ -15,7 +15,13 @@ describe('BasicsToolsProvider.createAppointment', () => {
             appointmentRepo as never,
             serviceRepo as never,
             {} as never, // reviewRepo
-            {} as never, // professionalRepo
+            {
+                findMany: vi
+                    .fn()
+                    .mockResolvedValue([
+                        { id: 'prof_1', tenantId: 'tenant_1', displayName: 'Prof' },
+                    ]),
+            } as never, // professionalRepo
             {} as never, // availabilitySlotsService
             {} as never, // listAppointmentsPort
             {} as never, // prisma
@@ -138,5 +144,122 @@ describe('BasicsToolsProvider.listServices', () => {
         const result = await provider.listServices('tenant_1');
 
         expect(JSON.parse(result)).toEqual([expect.objectContaining({ price: 'R$ 1.234,50' })]);
+    });
+});
+
+describe('BasicsToolsProvider: validação do professionalProfileId', () => {
+    const PROF = {
+        id: 'cmu5htgso000h01pop9h0ga54',
+        tenantId: 'tenant_1',
+        displayName: 'Coleta',
+        isHomeService: true,
+        isInPerson: false,
+    };
+    const PROF_2 = {
+        id: 'prof_2',
+        tenantId: 'tenant_1',
+        displayName: 'Entrega',
+        isHomeService: true,
+        isInPerson: false,
+    };
+
+    function makeProvider(professionals: unknown[]) {
+        const professionalRepo = {
+            findMany: vi.fn().mockResolvedValue(professionals),
+            findById: vi.fn(
+                async (id: string) =>
+                    (professionals as { id: string }[]).find(p => p.id === id) ?? null,
+            ),
+        };
+        const availabilitySlotsService = {
+            getAvailableSlots: vi
+                .fn()
+                .mockResolvedValue({ standardStarts: ['2026-09-28T17:00:00.000Z'] }),
+        };
+        const appointmentRepo = { save: vi.fn().mockResolvedValue('appt_1') };
+        const provider = new BasicsToolsProvider(
+            appointmentRepo as never,
+            { findByIdAndProfessionalId: vi.fn() } as never,
+            {} as never,
+            professionalRepo as never,
+            availabilitySlotsService as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            { emit: vi.fn() } as never,
+        );
+        return { provider, professionalRepo, availabilitySlotsService, appointmentRepo };
+    }
+
+    it('regressão 2026-09-25: id inventado com um único profissional usa o profissional do tenant', async () => {
+        const { provider, availabilitySlotsService } = makeProvider([PROF]);
+        await provider.getAvailableSlots('tenant_1', 'prof-coleta-entrega', '2026-09-28');
+        expect(availabilitySlotsService.getAvailableSlots).toHaveBeenCalledWith(
+            'tenant_1',
+            PROF.id,
+            '2026-09-28',
+            undefined,
+        );
+    });
+
+    it('id inventado com vários profissionais devolve erro com os ids válidos, nunca lista vazia', async () => {
+        const { provider, availabilitySlotsService } = makeProvider([PROF, PROF_2]);
+        const result = JSON.parse(
+            await provider.getAvailableSlots('tenant_1', 'UNKNOWN', '2026-09-28'),
+        );
+        expect(result.error).toContain('professionalProfileId desconhecido');
+        expect(result.validProfessionals).toEqual([
+            { professionalProfileId: PROF.id, name: 'Coleta' },
+            { professionalProfileId: 'prof_2', name: 'Entrega' },
+        ]);
+        expect(availabilitySlotsService.getAvailableSlots).not.toHaveBeenCalled();
+    });
+
+    it('id válido segue direto', async () => {
+        const { provider, availabilitySlotsService } = makeProvider([PROF, PROF_2]);
+        await provider.getAvailableSlots('tenant_1', 'prof_2', '2026-09-28');
+        expect(availabilitySlotsService.getAvailableSlots).toHaveBeenCalledWith(
+            'tenant_1',
+            'prof_2',
+            '2026-09-28',
+            undefined,
+        );
+    });
+
+    it('get_professional_profile resolve id inventado com um único profissional', async () => {
+        const { provider } = makeProvider([PROF]);
+        const result = JSON.parse(await provider.getProfessionalProfile('tenant_1', 'UNKNOWN'));
+        expect(result.id).toBe(PROF.id);
+    });
+
+    it('create_appointment resolve id inventado com um único profissional', async () => {
+        const { provider, appointmentRepo } = makeProvider([PROF]);
+        await provider.createAppointment(
+            'tenant_1',
+            {
+                professionalProfileId: 'UNKNOWN',
+                dateTime: new Date(Date.now() + 86_400_000).toISOString(),
+            },
+            { tenantId: 'tenant_1', contactId: 'contact_1' },
+        );
+        expect(appointmentRepo.save).toHaveBeenCalledWith(
+            expect.objectContaining({ professionalProfileId: PROF.id }),
+        );
+    });
+
+    it('create_appointment com id inventado e vários profissionais não grava', async () => {
+        const { provider, appointmentRepo } = makeProvider([PROF, PROF_2]);
+        const result = JSON.parse(
+            await provider.createAppointment(
+                'tenant_1',
+                {
+                    professionalProfileId: 'UNKNOWN',
+                    dateTime: new Date(Date.now() + 86_400_000).toISOString(),
+                },
+                { tenantId: 'tenant_1', contactId: 'contact_1' },
+            ),
+        );
+        expect(result.error).toContain('professionalProfileId desconhecido');
+        expect(appointmentRepo.save).not.toHaveBeenCalled();
     });
 });
