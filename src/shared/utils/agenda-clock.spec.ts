@@ -21,7 +21,7 @@ describe('agendaNow', () => {
 
     it('usa new Date() como padrao quando nenhum instante e informado', () => {
         const fixedNow = new Date('2026-09-25T18:00:00.000Z');
-        vi.useFakeTimers();
+        vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(fixedNow);
 
         try {

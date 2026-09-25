@@ -91,7 +91,7 @@ describe('BasicsToolsProvider.createAppointment', () => {
     describe('comparação com o relógio de Brasília', () => {
         beforeEach(() => {
             // 18h UTC = 15h em Brasília.
-            vi.useFakeTimers();
+            vi.useFakeTimers({ toFake: ['Date'] });
             vi.setSystemTime(new Date('2026-09-25T18:00:00.000Z'));
         });
 
@@ -314,7 +314,7 @@ describe('BasicsToolsProvider: validação do professionalProfileId', () => {
 
 describe('BasicsToolsProvider.createAppointment: resumo do que foi agendado', () => {
     beforeEach(() => {
-        vi.useFakeTimers();
+        vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date('2026-09-01T12:00:00.000Z'));
     });
     afterEach(() => vi.useRealTimers());
@@ -435,7 +435,7 @@ describe('BasicsToolsProvider.rescheduleAppointment: comparação com o relógio
         );
 
         // 18h UTC = 15h em Brasília.
-        vi.useFakeTimers();
+        vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date('2026-09-25T18:00:00.000Z'));
     });
 

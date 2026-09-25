@@ -151,7 +151,7 @@ describe('OrderToolsProvider: montar a ordem', () => {
     it('set_order_details aceita horário do mesmo dia ainda não passado em Brasília, mesmo já tendo passado em UTC', async () => {
         const { provider, current } = makeProvider();
         // 18h UTC = 15h em Brasília.
-        vi.useFakeTimers();
+        vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date('2026-09-25T18:00:00.000Z'));
         try {
             const result = JSON.parse(
@@ -166,7 +166,7 @@ describe('OrderToolsProvider: montar a ordem', () => {
 
     it('set_order_details recusa horário já passado em Brasília', async () => {
         const { provider } = makeProvider();
-        vi.useFakeTimers();
+        vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date('2026-09-25T18:00:00.000Z'));
         try {
             const result = JSON.parse(
@@ -287,7 +287,7 @@ describe('OrderToolsProvider.submitOrder', () => {
 
     it('grava horário do mesmo dia ainda não passado em Brasília, mesmo já tendo passado em UTC', async () => {
         // 18h UTC = 15h em Brasília.
-        vi.useFakeTimers();
+        vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date('2026-09-25T18:00:00.000Z'));
         try {
             const p = makeProvider({ freeStarts: ['2026-09-25T17:00:00.000Z'] });
@@ -309,7 +309,7 @@ describe('OrderToolsProvider.submitOrder', () => {
 
     it('recusa horário já passado em Brasília mesmo vindo direto da ordem', async () => {
         // 18h UTC = 15h em Brasília; 14h em Brasília já passou.
-        vi.useFakeTimers();
+        vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date('2026-09-25T18:00:00.000Z'));
         try {
             const p = makeProvider({ freeStarts: ['2026-09-25T14:00:00.000Z'] });

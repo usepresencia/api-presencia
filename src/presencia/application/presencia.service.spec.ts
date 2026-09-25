@@ -604,7 +604,7 @@ describe('intenção dentro de um agendamento novo', () => {
 
     it('busca agendamento futuro comparando com o relógio de Brasília, não com o instante real', async () => {
         // 18h UTC = 15h em Brasília: o instante real fica 3h à frente do relógio da agenda.
-        vi.useFakeTimers();
+        vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date('2026-09-25T18:00:00.000Z'));
         try {
             const { service, deps } = setup(0);

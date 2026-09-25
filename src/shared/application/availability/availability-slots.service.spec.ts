@@ -61,7 +61,7 @@ describe('AvailabilitySlotsService: descarta horários passados no dia de hoje',
 
     it('no dia de hoje em Brasília, descarta inícios anteriores a agendaNow', async () => {
         // 12:15 UTC = 9h15 em Brasília: janela é 9h-10h, então só sobra 9h30 no padrão.
-        vi.useFakeTimers();
+        vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date('2026-09-29T12:15:00.000Z'));
 
         const result = await makeService(15).getAvailableSlots('t1', 'p1', '2026-09-29', {
@@ -76,7 +76,7 @@ describe('AvailabilitySlotsService: descarta horários passados no dia de hoje',
 
     it('descarta o início do minuto atual quando já passaram segundos dele', async () => {
         // 12:15:40 UTC = 9h15m40s em Brasília: o slot de 9h15 já começou há 40s.
-        vi.useFakeTimers();
+        vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date('2026-09-29T12:15:40.000Z'));
 
         const result = await makeService(15).getAvailableSlots('t1', 'p1', '2026-09-29', {
@@ -89,7 +89,7 @@ describe('AvailabilitySlotsService: descarta horários passados no dia de hoje',
 
     it('em dia futuro, não descarta nada mesmo com o relógio adiantado', async () => {
         // 12:15 UTC de 29/09 = 9h15 em Brasília: 30/09 continua sendo dia futuro.
-        vi.useFakeTimers();
+        vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date('2026-09-29T12:15:00.000Z'));
 
         const result = await makeService(15).getAvailableSlots('t1', 'p1', '2026-09-30', {

@@ -37,7 +37,7 @@ describe('ProfessionalAppointmentsService.create - comparação com o relógio d
 
     beforeEach(() => {
         // 18h UTC = 15h em Brasília.
-        vi.useFakeTimers();
+        vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date('2026-09-25T18:00:00.000Z'));
     });
 

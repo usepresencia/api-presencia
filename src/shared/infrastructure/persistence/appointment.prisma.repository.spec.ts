@@ -76,7 +76,7 @@ describe('AppointmentPrismaRepository.save', () => {
 describe('AppointmentPrismaRepository: consultas de agendamento futuro usam o relógio de Brasília', () => {
     beforeEach(() => {
         // 18h UTC = 15h em Brasília: o instante real fica 3h à frente do relógio da agenda.
-        vi.useFakeTimers();
+        vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date('2026-09-25T18:00:00.000Z'));
     });
 
