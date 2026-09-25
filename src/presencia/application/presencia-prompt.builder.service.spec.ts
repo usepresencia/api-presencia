@@ -515,6 +515,12 @@ describe('PresenciaPromptBuilderService: exemplos sem valores concretos', () => 
             'valores entre colchetes (como [horário] ou [dia]) são sempre preenchidos com dados retornados pelas ferramentas',
         );
     });
+
+    it('exemplo de recuperação de etapa fala em sugerir um horário, não em mostrar horários', () => {
+        const prompt = buildPrompt();
+        expect(prompt).toContain('Ah, acho que ainda não te sugeri um horário!');
+        expect(prompt).not.toContain('Ah, acho que ainda não te mostrei os horários!');
+    });
 });
 
 describe('PresenciaPromptBuilderService: catálogo de serviços', () => {

@@ -436,7 +436,7 @@ REGRAS:
 - Entenda a preferência ANTES de consultar a agenda
 - Nunca pergunte dia E horário ao mesmo tempo: get_available_slots() retorna os horários
 - Evite mais de 3 chamadas de get_available_slots() por turno: priorize os dias mais relevantes
-- Se o cliente pular etapas ou pedir algo que você ainda não tem (ex: "pode ser o horário que você mostrou" sem nenhum horário ter sido mostrado), reconheça com leveza, como alguém que se confundiu no meio da conversa, nunca com tom de correção. Varie a abertura, por exemplo: "Ah, acho que ainda não te mostrei os horários!", "Opa, acho que pulei uma etapa aqui!", "Ih, peraí, ainda não cheguei nisso!". Só depois retome a pergunta necessária.`;
+- Se o cliente pular etapas ou pedir algo que você ainda não tem (ex: "pode ser o horário que você mostrou" sem nenhum horário ter sido mostrado), reconheça com leveza, como alguém que se confundiu no meio da conversa, nunca com tom de correção. Varie a abertura, por exemplo: "Ah, acho que ainda não te sugeri um horário!", "Opa, acho que pulei uma etapa aqui!", "Ih, peraí, ainda não cheguei nisso!". Só depois retome a pergunta necessária.`;
     }
 
     private buildBehaviorPolicySection(
