@@ -86,7 +86,7 @@ function buildPrompt(overrides: Partial<PromptBuilderInput> = {}): string {
 
 // ── Structure tests ───────────────────────────────────────────────────────────
 
-describe('PresenciaPromptBuilderService — data/hora atual usa o fuso de Brasília', () => {
+describe('PresenciaPromptBuilderService: data/hora atual usa o fuso de Brasília', () => {
     const originalTz = process.env.TZ;
 
     afterEach(() => {

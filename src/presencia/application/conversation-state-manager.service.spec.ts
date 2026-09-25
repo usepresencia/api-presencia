@@ -212,7 +212,7 @@ describe('ConversationStateManagerService', () => {
             expect(repo.upsert).not.toHaveBeenCalled();
         });
 
-        it('não propaga erro do repo — engole e loga', async () => {
+        it('não propaga erro do repo, engole e loga', async () => {
             const repo = makeRepo({
                 findByConversationId: vi.fn().mockRejectedValue(new Error('db fora')),
             });
