@@ -4,6 +4,7 @@ import type { IProfessionalRepository } from '@/shared/model/repositories/profes
 import type { IAppointmentRepository } from '@/shared/model/repositories/appointment.repository.interface';
 import type { IServiceRepository } from '@/shared/model/repositories/service.repository.interface';
 import { AppointmentStatus } from '@/shared/model/value-objects/appointment-status.vo';
+import { agendaNow } from '@/shared/utils/agenda-clock';
 import {
     APPOINTMENT_REPOSITORY,
     PROFESSIONAL_REPOSITORY,
@@ -116,12 +117,19 @@ export class AvailabilitySlotsService {
         const busyWindows = this.buildBusyWindows(appointments, calendarBlocks, date);
         const freeWindows = subtractIntervals(workWithOverrun, busyWindows);
 
-        const standardStarts = generateStarts(freeWindows, durationMinutes, DISPLAY_SLOT_MINUTES);
-        const quickFitStarts = generateStarts(
+        let standardStarts = generateStarts(freeWindows, durationMinutes, DISPLAY_SLOT_MINUTES);
+        let quickFitStarts = generateStarts(
             freeWindows,
             durationMinutes,
             COMPUTE_GRANULARITY_MINUTES,
         );
+
+        const now = agendaNow();
+        if (date === now.toISOString().slice(0, 10)) {
+            const nowMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
+            standardStarts = standardStarts.filter(m => m >= nowMinutes);
+            quickFitStarts = quickFitStarts.filter(m => m >= nowMinutes);
+        }
 
         if (this.config.get<boolean>('DEBUG_AVAILABILITY')) {
             this.logger.debug('[DEBUG_AVAILABILITY]', {
