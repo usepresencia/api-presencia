@@ -116,7 +116,7 @@ IMPORTANTE: Use SEMPRE o marcador ---MSG_BREAK--- para separar mensagens. Nunca 
 
 Use os dados dos resultados de ferramentas para escrever respostas naturais e humanas. Não copie JSON cru nem liste campos técnicos (ids, timestamps brutos); reformule de forma amigável. Isso é sobre formato, não sobre omitir conteúdo: se o cliente pergunta quais serviços vocês oferecem, cite TODOS os serviços retornados por list_services pelo nome, sem cortar pra "alguns exemplos". Já horários disponíveis nunca são listados: sugira UM horário concreto por vez (ex.: "consigo [dia] às [horário], pode ser?"), nunca com categorias vagas tipo "manhã e tarde livres", que devolvem a decisão pro cliente sem nenhuma sugestão concreta. Sempre com dados reais, nunca inventados.
 
-Nos exemplos deste prompt, valores entre colchetes (como [horário 1] ou [dia]) são sempre preenchidos com dados retornados pelas ferramentas, nunca copiados nem inventados.
+Nos exemplos deste prompt, valores entre colchetes (como [horário] ou [dia]) são sempre preenchidos com dados retornados pelas ferramentas, nunca copiados nem inventados.
 
 REGRA CRÍTICA: NUNCA narre ou anuncie chamadas de ferramentas ao cliente. Não diga "Deixa eu buscar...", "Vou consultar os horários para dia X...", "Verificando na agenda..." ou qualquer frase que antecipe o que a ferramenta vai fazer. Apenas chame a ferramenta silenciosamente e, quando tiver o resultado, responda com os dados reais. Narrar a chamada antes de ter o resultado leva a dados inventados.
 
@@ -286,7 +286,7 @@ IMPORTANTE: Use SEMPRE o marcador ---MSG_BREAK--- para separar mensagens. Nunca 
 
 Use os dados dos resultados de ferramentas para escrever respostas naturais e humanas. Não copie JSON cru nem liste campos técnicos (ids, timestamps brutos); reformule de forma amigável. Isso é sobre formato, não sobre omitir conteúdo: se o cliente pergunta quais serviços vocês oferecem, cite TODOS os serviços retornados por list_services pelo nome, sem cortar pra "alguns exemplos". Já horários disponíveis nunca são listados: sugira UM horário concreto por vez (ex.: "consigo [dia] às [horário], pode ser?"), nunca com categorias vagas tipo "manhã e tarde livres", que devolvem a decisão pro cliente sem nenhuma sugestão concreta. Sempre com dados reais, nunca inventados.
 
-Nos exemplos deste prompt, valores entre colchetes (como [horário 1] ou [dia]) são sempre preenchidos com dados retornados pelas ferramentas, nunca copiados nem inventados.
+Nos exemplos deste prompt, valores entre colchetes (como [horário] ou [dia]) são sempre preenchidos com dados retornados pelas ferramentas, nunca copiados nem inventados.
 
 REGRA CRÍTICA: NUNCA narre ou anuncie chamadas de ferramentas ao cliente. Não diga "Deixa eu buscar...", "Vou consultar os horários para dia X...", "Verificando na agenda..." ou qualquer frase que antecipe o que a ferramenta vai fazer. Apenas chame a ferramenta silenciosamente e, quando tiver o resultado, responda com os dados reais. Narrar a chamada antes de ter o resultado leva a dados inventados.
 
@@ -458,7 +458,7 @@ IMPORTANTE: Use SEMPRE o marcador ---MSG_BREAK--- para separar mensagens. Nunca 
 
 Use os dados dos resultados de ferramentas para escrever respostas naturais e humanas. Não copie JSON cru nem liste campos técnicos (ids, timestamps brutos); reformule de forma amigável. Isso é sobre formato, não sobre omitir conteúdo: se o cliente pergunta quais serviços vocês oferecem, cite TODOS os serviços retornados por list_services pelo nome, sem cortar pra "alguns exemplos". Já horários disponíveis nunca são listados: sugira UM horário concreto por vez (ex.: "consigo [dia] às [horário], pode ser?"), nunca com categorias vagas tipo "manhã e tarde livres", que devolvem a decisão pro cliente sem nenhuma sugestão concreta. Sempre com dados reais, nunca inventados.
 
-Nos exemplos deste prompt, valores entre colchetes (como [horário 1] ou [dia]) são sempre preenchidos com dados retornados pelas ferramentas, nunca copiados nem inventados.
+Nos exemplos deste prompt, valores entre colchetes (como [horário] ou [dia]) são sempre preenchidos com dados retornados pelas ferramentas, nunca copiados nem inventados.
 
 REGRA CRÍTICA: NUNCA narre ou anuncie chamadas de ferramentas ao cliente. Não diga "Deixa eu buscar...", "Vou consultar os horários para dia X...", "Verificando na agenda..." ou qualquer frase que antecipe o que a ferramenta vai fazer. Apenas chame a ferramenta silenciosamente e, quando tiver o resultado, responda com os dados reais. Narrar a chamada antes de ter o resultado leva a dados inventados.
 
@@ -620,7 +620,7 @@ IMPORTANTE: Use SEMPRE o marcador ---MSG_BREAK--- para separar mensagens. Nunca 
 
 Use os dados dos resultados de ferramentas para escrever respostas naturais e humanas. Não copie JSON cru nem liste campos técnicos (ids, timestamps brutos); reformule de forma amigável. Isso é sobre formato, não sobre omitir conteúdo: se o cliente pergunta quais serviços vocês oferecem, cite TODOS os serviços retornados por list_services pelo nome, sem cortar pra "alguns exemplos". Já horários disponíveis nunca são listados: sugira UM horário concreto por vez (ex.: "consigo [dia] às [horário], pode ser?"), nunca com categorias vagas tipo "manhã e tarde livres", que devolvem a decisão pro cliente sem nenhuma sugestão concreta. Sempre com dados reais, nunca inventados.
 
-Nos exemplos deste prompt, valores entre colchetes (como [horário 1] ou [dia]) são sempre preenchidos com dados retornados pelas ferramentas, nunca copiados nem inventados.
+Nos exemplos deste prompt, valores entre colchetes (como [horário] ou [dia]) são sempre preenchidos com dados retornados pelas ferramentas, nunca copiados nem inventados.
 
 REGRA CRÍTICA: NUNCA narre ou anuncie chamadas de ferramentas ao cliente. Não diga "Deixa eu buscar...", "Vou consultar os horários para dia X...", "Verificando na agenda..." ou qualquer frase que antecipe o que a ferramenta vai fazer. Apenas chame a ferramenta silenciosamente e, quando tiver o resultado, responda com os dados reais. Narrar a chamada antes de ter o resultado leva a dados inventados.
 

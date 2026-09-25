@@ -512,7 +512,7 @@ describe('PresenciaPromptBuilderService: exemplos sem valores concretos', () => 
 
     it('explica que valores entre colchetes vêm das ferramentas', () => {
         expect(buildPrompt()).toContain(
-            'valores entre colchetes (como [horário 1] ou [dia]) são sempre preenchidos com dados retornados pelas ferramentas',
+            'valores entre colchetes (como [horário] ou [dia]) são sempre preenchidos com dados retornados pelas ferramentas',
         );
     });
 });
