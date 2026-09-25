@@ -9,6 +9,7 @@
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { AGENDA_TIME_ZONE } from '@/shared/utils/agenda-clock';
 import { ConversationStateManagerService } from '../conversation-state-manager.service';
 import { LlmSecurityMetricsService } from '../observability/llm-security-metrics.service';
 
@@ -25,7 +26,7 @@ export class StateCleanupCronService {
      * Executa às 3h AM todo dia.
      * Deleta estados de conversa com updatedAt > 24h (padrão do cleanupOldStates).
      */
-    @Cron(CronExpression.EVERY_DAY_AT_3AM)
+    @Cron(CronExpression.EVERY_DAY_AT_3AM, { timeZone: AGENDA_TIME_ZONE })
     async runCleanup(): Promise<void> {
         this.logger.log('[STATE_CLEANUP_CRON]: Starting daily conversation state cleanup');
         try {

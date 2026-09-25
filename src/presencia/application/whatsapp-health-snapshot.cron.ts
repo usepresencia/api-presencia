@@ -11,6 +11,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
+import { AGENDA_TIME_ZONE } from '@/shared/utils/agenda-clock';
 import type { IWhatsAppConnectionRepository } from '../domain/whatsapp-connection.repository.interface';
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
@@ -25,7 +26,7 @@ export class WhatsAppHealthSnapshotCronService {
         private readonly connectionRepo: IWhatsAppConnectionRepository,
     ) {}
 
-    @Cron(CronExpression.EVERY_DAY_AT_3AM)
+    @Cron(CronExpression.EVERY_DAY_AT_3AM, { timeZone: AGENDA_TIME_ZONE })
     async run(): Promise<void> {
         this.logger.log('[WHATSAPP_HEALTH_SNAPSHOT_CRON]: Starting daily snapshot');
         try {

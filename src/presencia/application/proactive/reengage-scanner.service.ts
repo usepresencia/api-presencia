@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
+import { AGENDA_TIME_ZONE } from '@/shared/utils/agenda-clock';
 
 const FALLBACK_REENGAGE_DAYS = 30;
 const BATCH_SIZE = 100;
@@ -11,7 +12,7 @@ export class ReengageScannerService {
 
     constructor(private readonly prisma: PrismaService) {}
 
-    @Cron('0 9 * * *')
+    @Cron('0 9 * * *', { timeZone: AGENDA_TIME_ZONE })
     async scanForReengage(): Promise<void> {
         try {
             const now = new Date();
