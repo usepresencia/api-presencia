@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.58](https://github.com/usepresencia/api-presencia/compare/v0.0.57...v0.0.58) (2026-09-25)
+
+### Features
+
+- **presencia:** nova tentativa exige a ferramenta da acao afirmada ([8aec7c8](https://github.com/usepresencia/api-presencia/commit/8aec7c8ebdeddd31515fcf4f36d8e09b4558aff6))
+- **prompt:** injeta o catalogo de servicos com ids reais em todo turno ([cbf896f](https://github.com/usepresencia/api-presencia/commit/cbf896f34d722b7cf332fc352d625ae08e1ff6a9))
+
+### Bug Fixes
+
+- **ferramentas:** create_appointment devolve resumo do horario agendado ([299b521](https://github.com/usepresencia/api-presencia/commit/299b521bd9861109171bede02925bd3721cc639c))
+- **ferramentas:** valida professionalProfileId e resolve o unico profissional do tenant ([b1e3197](https://github.com/usepresencia/api-presencia/commit/b1e3197f740e19469400cc03d2c70d41b8e222f7))
+- **intencao:** ajuste de dia ou periodo num agendamento novo nao vira remarcacao ([3b1e4a7](https://github.com/usepresencia/api-presencia/commit/3b1e4a78a400ccf6134776d8d4eb863e591b6fbb))
+
 ### [0.0.57](https://github.com/usepresencia/api-presencia/compare/v0.0.56...v0.0.57) (2026-09-24)
 
 ### Features
