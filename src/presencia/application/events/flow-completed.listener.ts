@@ -12,6 +12,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { DOMAIN_EVENT_TOPIC, type IDomainEvent } from '../../domain/domain-event.types';
 import { ConversationStateManagerService } from '../conversation-state-manager.service';
+import type { ConversationFlow } from '../../domain/conversation-state.types';
 
 @Injectable()
 export class FlowCompletedListener {
@@ -24,7 +25,12 @@ export class FlowCompletedListener {
         if (event.type !== 'FLOW_COMPLETED' || !event.conversationId) return;
 
         try {
-            await this.stateManager.clearPendingFlow(event.conversationId, event.tenantId);
+            const expectedFlow = event.payload.flow as ConversationFlow | undefined;
+            await this.stateManager.clearPendingFlow(
+                event.conversationId,
+                event.tenantId,
+                expectedFlow,
+            );
         } catch (error) {
             // clearPendingFlow já engole e loga os próprios erros; este catch é
             // só uma rede de segurança pra nunca derrubar o fluxo de agendamento.

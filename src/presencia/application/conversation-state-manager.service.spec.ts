@@ -220,6 +220,34 @@ describe('ConversationStateManagerService', () => {
 
             await expect(service.clearPendingFlow('conv-1', 'tenant-1')).resolves.toBeUndefined();
         });
+
+        it('com expectedFlow informado, não limpa se o pendingFlow atual já mudou (fluxo mais novo)', async () => {
+            const repo = makeRepo({
+                findByConversationId: vi
+                    .fn()
+                    .mockResolvedValue(makeState({ pendingFlow: 'RESCHEDULE' })),
+            });
+            const service = new ConversationStateManagerService(repo);
+
+            await service.clearPendingFlow('conv-1', 'tenant-1', 'BOOKING');
+
+            expect(repo.upsert).not.toHaveBeenCalled();
+        });
+
+        it('com expectedFlow informado, limpa quando bate com o pendingFlow atual', async () => {
+            const repo = makeRepo({
+                findByConversationId: vi
+                    .fn()
+                    .mockResolvedValue(makeState({ pendingFlow: 'BOOKING' })),
+            });
+            const service = new ConversationStateManagerService(repo);
+
+            await service.clearPendingFlow('conv-1', 'tenant-1', 'BOOKING');
+
+            expect(repo.upsert).toHaveBeenCalledWith('conv-1', 'tenant-1', {
+                pendingFlow: null,
+            });
+        });
     });
 
     describe('markEscalated', () => {
