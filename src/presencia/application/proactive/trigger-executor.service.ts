@@ -91,44 +91,62 @@ export class TriggerExecutorService {
         const now = new Date();
         const toleranceMs = getExpiryToleranceMinutes(task.type) * 60 * 1000;
         if (now.getTime() - task.scheduledFor.getTime() > toleranceMs) {
-            await this.prisma.triggerTask.update({
-                where: { id: task.id },
+            // Gravacao condicional: se a tarefa ja nao esta mais PENDING com
+            // esse mesmo scheduledFor (foi cancelada ou remarcada entre a
+            // leitura do lote e essa checagem), nao marca EXPIRED por cima.
+            const expiredResult = await this.prisma.triggerTask.updateMany({
+                where: { id: task.id, status: 'PENDING', scheduledFor: task.scheduledFor },
                 data: { status: 'EXPIRED' },
             });
-            this.domainEventEmitter.emit({
-                type: 'TRIGGER_EXPIRED',
-                tenantId: task.tenantId,
-                contactId: task.contactId ?? undefined,
-                occurredAt: now,
-                payload: { triggerTaskId: task.id, type: task.type },
-                source: 'SYSTEM',
-            });
+            if (expiredResult.count === 1) {
+                this.domainEventEmitter.emit({
+                    type: 'TRIGGER_EXPIRED',
+                    tenantId: task.tenantId,
+                    contactId: task.contactId ?? undefined,
+                    occurredAt: now,
+                    payload: { triggerTaskId: task.id, type: task.type },
+                    source: 'SYSTEM',
+                });
+            }
+            return;
+        }
+
+        // Claim atomico: so segue com o envio se esse updateMany atingir
+        // exatamente essa linha, ainda PENDING com o mesmo scheduledFor lido
+        // no lote. Se outra coisa mudou a tarefa nesse meio tempo (cancelamento
+        // ou remarcacao), count vem 0 e nao faz mais nada com ela.
+        const claimResult = await this.prisma.triggerTask.updateMany({
+            where: { id: task.id, status: 'PENDING', scheduledFor: task.scheduledFor },
+            data: { status: 'RUNNING', attempts: { increment: 1 } },
+        });
+        if (claimResult.count !== 1) {
             return;
         }
 
         const skipReason = await this.checkShouldSkip(task);
         if (skipReason) {
-            await this.prisma.triggerTask.update({
-                where: { id: task.id },
+            // Condicional ao mesmo par (status RUNNING, scheduledFor antigo):
+            // se a tarefa foi reativada (remarcada) entre o claim e essa
+            // checagem, o executor perdeu a condicao e nao sobrescreve o novo
+            // agendamento com SKIPPED.
+            const skippedResult = await this.prisma.triggerTask.updateMany({
+                where: { id: task.id, status: 'RUNNING', scheduledFor: task.scheduledFor },
                 data: { status: 'SKIPPED' },
             });
-            this.domainEventEmitter.emit({
-                type: 'TRIGGER_SKIPPED',
-                tenantId: task.tenantId,
-                contactId: task.contactId ?? undefined,
-                occurredAt: new Date(),
-                payload: { triggerTaskId: task.id, type: task.type, reason: skipReason },
-                source: 'SYSTEM',
-            });
+            if (skippedResult.count === 1) {
+                this.domainEventEmitter.emit({
+                    type: 'TRIGGER_SKIPPED',
+                    tenantId: task.tenantId,
+                    contactId: task.contactId ?? undefined,
+                    occurredAt: new Date(),
+                    payload: { triggerTaskId: task.id, type: task.type, reason: skipReason },
+                    source: 'SYSTEM',
+                });
+            }
             return;
         }
 
         try {
-            await this.prisma.triggerTask.update({
-                where: { id: task.id },
-                data: { status: 'RUNNING', attempts: { increment: 1 } },
-            });
-
             let outboundResult: OutboundResult = { sent: true };
             if (task.contactId) {
                 outboundResult = await this.outboundOrchestrator.send({
@@ -141,39 +159,48 @@ export class TriggerExecutorService {
                 });
             }
 
+            // Toda gravacao de resultado a partir daqui e condicional ao par
+            // (status RUNNING, scheduledFor antigo): se uma remarcacao
+            // reativou a tarefa pra outro horario enquanto o envio estava em
+            // andamento, o executor perdeu a condicao e o resultado do envio
+            // velho nao sobrescreve o novo agendamento.
             if (!outboundResult.sent) {
                 const reason =
                     outboundResult.reason === 'contact_unavailable'
                         ? 'contact_blocked'
                         : outboundResult.reason;
-                await this.prisma.triggerTask.update({
-                    where: { id: task.id },
+                const suppressedResult = await this.prisma.triggerTask.updateMany({
+                    where: { id: task.id, status: 'RUNNING', scheduledFor: task.scheduledFor },
                     data: { status: 'SUPPRESSED' },
                 });
-                this.domainEventEmitter.emit({
-                    type: 'TRIGGER_SUPPRESSED',
-                    tenantId: task.tenantId,
-                    contactId: task.contactId ?? undefined,
-                    occurredAt: new Date(),
-                    payload: { triggerTaskId: task.id, type: task.type, reason },
-                    source: 'SYSTEM',
-                });
+                if (suppressedResult.count === 1) {
+                    this.domainEventEmitter.emit({
+                        type: 'TRIGGER_SUPPRESSED',
+                        tenantId: task.tenantId,
+                        contactId: task.contactId ?? undefined,
+                        occurredAt: new Date(),
+                        payload: { triggerTaskId: task.id, type: task.type, reason },
+                        source: 'SYSTEM',
+                    });
+                }
                 return;
             }
 
-            await this.prisma.triggerTask.update({
-                where: { id: task.id },
+            const doneResult = await this.prisma.triggerTask.updateMany({
+                where: { id: task.id, status: 'RUNNING', scheduledFor: task.scheduledFor },
                 data: { status: 'DONE', executedAt: new Date() },
             });
 
-            this.domainEventEmitter.emit({
-                type: 'TRIGGER_COMPLETED',
-                tenantId: task.tenantId,
-                contactId: task.contactId ?? undefined,
-                occurredAt: new Date(),
-                payload: { triggerTaskId: task.id, type: task.type },
-                source: 'SYSTEM',
-            });
+            if (doneResult.count === 1) {
+                this.domainEventEmitter.emit({
+                    type: 'TRIGGER_COMPLETED',
+                    tenantId: task.tenantId,
+                    contactId: task.contactId ?? undefined,
+                    occurredAt: new Date(),
+                    payload: { triggerTaskId: task.id, type: task.type },
+                    source: 'SYSTEM',
+                });
+            }
         } catch (error) {
             const fullMessage = error instanceof Error ? error.message : String(error);
             this.logger.error(`Trigger ${task.id} (${task.type}) failed: ${fullMessage}`);
@@ -181,22 +208,24 @@ export class TriggerExecutorService {
 
             const newAttempts = task.attempts + 1;
             if (newAttempts >= task.maxAttempts) {
-                await this.prisma.triggerTask.update({
-                    where: { id: task.id },
+                const failedResult = await this.prisma.triggerTask.updateMany({
+                    where: { id: task.id, status: 'RUNNING', scheduledFor: task.scheduledFor },
                     data: { status: 'FAILED', lastError: safeMessage },
                 });
 
-                this.domainEventEmitter.emit({
-                    type: 'TRIGGER_FAILED',
-                    tenantId: task.tenantId,
-                    contactId: task.contactId ?? undefined,
-                    occurredAt: new Date(),
-                    payload: { triggerTaskId: task.id, type: task.type, error: safeMessage },
-                    source: 'SYSTEM',
-                });
+                if (failedResult.count === 1) {
+                    this.domainEventEmitter.emit({
+                        type: 'TRIGGER_FAILED',
+                        tenantId: task.tenantId,
+                        contactId: task.contactId ?? undefined,
+                        occurredAt: new Date(),
+                        payload: { triggerTaskId: task.id, type: task.type, error: safeMessage },
+                        source: 'SYSTEM',
+                    });
+                }
             } else {
-                await this.prisma.triggerTask.update({
-                    where: { id: task.id },
+                await this.prisma.triggerTask.updateMany({
+                    where: { id: task.id, status: 'RUNNING', scheduledFor: task.scheduledFor },
                     data: { status: 'PENDING', lastError: safeMessage },
                 });
             }
