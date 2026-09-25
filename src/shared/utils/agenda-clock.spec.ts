@@ -39,7 +39,13 @@ describe('agendaNow', () => {
             const now = new Date('2026-09-25T18:00:00.000Z');
             expect(agendaNow(now).toISOString()).toBe('2026-09-25T15:00:00.000Z');
         } finally {
-            process.env.TZ = originalTz;
+            // process.env.TZ = undefined vira a string "undefined" em vez de
+            // remover a variável, o que trocaria o fuso usado por outros testes.
+            if (originalTz === undefined) {
+                delete process.env.TZ;
+            } else {
+                process.env.TZ = originalTz;
+            }
         }
     });
 });
