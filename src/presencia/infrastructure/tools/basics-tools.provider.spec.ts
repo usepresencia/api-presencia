@@ -263,3 +263,68 @@ describe('BasicsToolsProvider: validação do professionalProfileId', () => {
         expect(appointmentRepo.save).not.toHaveBeenCalled();
     });
 });
+
+describe('BasicsToolsProvider.createAppointment: resumo do que foi agendado', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-09-01T12:00:00.000Z'));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('devolve dia da semana e horário no fuso de Brasília, para a IA confirmar com respaldo', async () => {
+        const provider = new BasicsToolsProvider(
+            { save: vi.fn().mockResolvedValue('appt_1') } as never,
+            { findByIdAndProfessionalId: vi.fn() } as never,
+            {} as never,
+            {
+                findMany: vi
+                    .fn()
+                    .mockResolvedValue([
+                        { id: 'prof_1', tenantId: 'tenant_1', displayName: 'Prof' },
+                    ]),
+            } as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            { emit: vi.fn() } as never,
+        );
+        const result = JSON.parse(
+            await provider.createAppointment(
+                'tenant_1',
+                { professionalProfileId: 'prof_1', dateTime: '2026-09-29T18:00:00.000Z' },
+                { tenantId: 'tenant_1', contactId: 'contact_1' },
+            ),
+        );
+        expect(result).toMatchObject({ id: 'appt_1', success: true });
+        expect(result.resumo).toBe('Agendado para terça às 15h (29/09/2026)');
+    });
+
+    it('horário quebrado mantém os minutos', async () => {
+        const provider = new BasicsToolsProvider(
+            { save: vi.fn().mockResolvedValue('appt_2') } as never,
+            { findByIdAndProfessionalId: vi.fn() } as never,
+            {} as never,
+            {
+                findMany: vi
+                    .fn()
+                    .mockResolvedValue([
+                        { id: 'prof_1', tenantId: 'tenant_1', displayName: 'Prof' },
+                    ]),
+            } as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            { emit: vi.fn() } as never,
+        );
+        const result = JSON.parse(
+            await provider.createAppointment(
+                'tenant_1',
+                { professionalProfileId: 'prof_1', dateTime: '2026-09-28T12:30:00.000Z' },
+                { tenantId: 'tenant_1', contactId: 'contact_1' },
+            ),
+        );
+        expect(result.resumo).toBe('Agendado para segunda às 9h30 (28/09/2026)');
+    });
+});
