@@ -437,6 +437,55 @@ describe('TriggerEvaluationListener', () => {
                     }),
                 );
             });
+
+            it('reagendamento pra menos de 24h de distância: mantém REMINDER_24H CANCELLED (não é mais aplicável, não entra nem na lista de tarefas a recriar) e reativa só REMINDER_2H', async () => {
+                mockPrisma.triggerTask.findUnique = vi.fn().mockImplementation((args: any) => {
+                    if (args.where.idempotencyKey === 'REMINDER_24H:apt-1') {
+                        return Promise.resolve({
+                            id: 'task-24h',
+                            status: 'CANCELLED',
+                            idempotencyKey: 'REMINDER_24H:apt-1',
+                        });
+                    }
+                    if (args.where.idempotencyKey === 'REMINDER_2H:apt-1') {
+                        return Promise.resolve({
+                            id: 'task-2h',
+                            status: 'CANCELLED',
+                            idempotencyKey: 'REMINDER_2H:apt-1',
+                        });
+                    }
+                    return Promise.resolve(null);
+                });
+
+                const event = {
+                    type: 'APPOINTMENT_RESCHEDULED',
+                    tenantId: 'tenant-1',
+                    appointmentId: 'apt-1',
+                    // Novo horário é daqui a 10h em instante real: menos de 24h,
+                    // mais de 2h, então só o REMINDER_2H é recalculado.
+                    payload: { newDateTime: '2026-09-25T19:00:00.000Z' },
+                };
+                await listener.handle(event as any);
+
+                expect(mockPrisma.triggerTask.update).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        where: { idempotencyKey: 'REMINDER_2H:apt-1' },
+                        data: expect.objectContaining({
+                            status: 'PENDING',
+                            scheduledFor: new Date('2026-09-25T20:00:00.000Z'),
+                        }),
+                    }),
+                );
+
+                const updatedKeys = mockPrisma.triggerTask.update.mock.calls.map(
+                    (call: any) => call[0].where.idempotencyKey,
+                );
+                expect(updatedKeys).not.toContain('REMINDER_24H:apt-1');
+                const createdKeys = mockPrisma.triggerTask.create.mock.calls.map(
+                    (call: any) => call[0].data.idempotencyKey,
+                );
+                expect(createdKeys).not.toContain('REMINDER_24H:apt-1');
+            });
         });
 
         describe('APPOINTMENT_RESCHEDULED - comparação com o relógio de Brasília', () => {
