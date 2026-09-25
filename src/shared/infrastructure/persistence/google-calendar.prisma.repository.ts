@@ -195,4 +195,26 @@ export class CalendarBlockPrismaRepository implements ICalendarBlockRepository {
             end: row.end,
         }));
     }
+
+    /** Remove bloqueios do Google da janela cujo evento não veio na última listagem. */
+    async deleteGoogleBlocksNotIn(params: {
+        tenantId: string;
+        professionalProfileId: string;
+        calendarId: string;
+        windowStart: Date;
+        windowEnd: Date;
+        keepEventIds: string[];
+    }): Promise<number> {
+        const result = await this.prisma.calendarBlock.deleteMany({
+            where: {
+                tenantId: params.tenantId,
+                professionalProfileId: params.professionalProfileId,
+                calendarId: params.calendarId,
+                source: 'google',
+                start: { gte: params.windowStart, lte: params.windowEnd },
+                externalEventId: { notIn: params.keepEventIds },
+            },
+        });
+        return result.count;
+    }
 }

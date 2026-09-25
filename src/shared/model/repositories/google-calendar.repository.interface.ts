@@ -60,4 +60,18 @@ export interface ICalendarBlockRepository {
         start: Date,
         end: Date,
     ): Promise<CalendarBlock[]>;
+
+    /**
+     * Remove os bloqueios do Google do profissional + calendário cujo início cai em
+     * [windowStart, windowEnd] (relógio da agenda) e cujo evento não está em
+     * keepEventIds. Devolve quantos foram removidos.
+     */
+    deleteGoogleBlocksNotIn(params: {
+        tenantId: string;
+        professionalProfileId: string;
+        calendarId: string;
+        windowStart: Date;
+        windowEnd: Date;
+        keepEventIds: string[];
+    }): Promise<number>;
 }
