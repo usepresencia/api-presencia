@@ -503,3 +503,32 @@ describe('nova tentativa com a ferramenta da ação', () => {
         expect(deps.aiProvider.chat.mock.calls[1][0].toolChoice).toEqual({ name: tool });
     });
 });
+
+describe('catálogo do tenant', () => {
+    it('passa o catálogo para o prompt e para o grounding', async () => {
+        const { service, deps } = makeService({ intent: 'greeting', chat: [{ content: 'Oi!' }] });
+        const catalog = [
+            {
+                serviceId: 'svc_1',
+                name: 'Lavagem',
+                durationMinutes: 60,
+                price: 'R$ 50,00',
+                professionalProfileId: 'prof_1',
+                professionalName: 'Coleta',
+            },
+        ];
+        deps.tenantContextService.getTenantContext.mockResolvedValue({
+            tenantName: 'Demo',
+            supervisorName: 'Ana',
+            catalog,
+        });
+        await service.processMessage(baseParams);
+        expect(deps.promptBuilder.buildSystemSegments).toHaveBeenCalledWith(
+            expect.objectContaining({ catalog }),
+        );
+        expect(deps.promptBuilder.buildGroundingReference).toHaveBeenCalledWith(
+            expect.anything(),
+            catalog,
+        );
+    });
+});

@@ -723,6 +723,7 @@ export class PresenciaService {
             const systemSegments = this.promptBuilder.buildSystemSegments({
                 tenantName: tenantContext.tenantName,
                 supervisorName: tenantContext.supervisorName,
+                catalog: tenantContext.catalog,
                 policy,
                 profile,
                 intent,
@@ -769,7 +770,10 @@ export class PresenciaService {
                 chatMessages,
                 toolsContext,
                 burstWindow,
-                groundingReference: this.promptBuilder.buildGroundingReference(policy),
+                groundingReference: this.promptBuilder.buildGroundingReference(
+                    policy,
+                    tenantContext.catalog,
+                ),
             };
             const deadline = Date.now() + TURN_TIMEOUT_MS;
 
