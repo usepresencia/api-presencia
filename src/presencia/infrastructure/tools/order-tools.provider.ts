@@ -220,25 +220,36 @@ export class OrderToolsProvider {
             throw err;
         }
 
-        this.domainEventEmitter.emit({
-            type: 'APPOINTMENT_CREATED',
-            tenantId: context.tenantId,
-            contactId: context.contactId,
-            appointmentId: id,
-            occurredAt: new Date(),
-            payload: { dateTime: dateTime.toISOString() },
-            source: 'PRESENCIA',
-        });
-        this.domainEventEmitter.emit({
-            type: 'FLOW_COMPLETED',
-            tenantId: context.tenantId,
-            conversationId: context.conversationId,
-            contactId: context.contactId,
-            occurredAt: new Date(),
-            payload: { flow: 'BOOKING' },
-            source: 'PRESENCIA',
-        });
-        await this.stateManager.clearOrder(context.conversationId);
+        // O agendamento já existe: falha em evento ou na limpeza da ordem não pode
+        // virar erro para a IA, senão ela tentaria agendar de novo.
+        try {
+            this.domainEventEmitter.emit({
+                type: 'APPOINTMENT_CREATED',
+                tenantId: context.tenantId,
+                contactId: context.contactId,
+                appointmentId: id,
+                occurredAt: new Date(),
+                payload: { dateTime: dateTime.toISOString() },
+                source: 'PRESENCIA',
+            });
+            this.domainEventEmitter.emit({
+                type: 'FLOW_COMPLETED',
+                tenantId: context.tenantId,
+                conversationId: context.conversationId,
+                contactId: context.contactId,
+                occurredAt: new Date(),
+                payload: { flow: 'BOOKING' },
+                source: 'PRESENCIA',
+            });
+            await this.stateManager.clearOrder(context.conversationId);
+        } catch (err: unknown) {
+            this.logger.error(
+                `[TOOL_SUBMIT_ORDER]: Agendamento ${id} gravado, mas falhou o pós-processamento: ${
+                    err instanceof Error ? err.message : String(err)
+                }`,
+                err instanceof Error ? err.stack : undefined,
+            );
+        }
         this.logger.debug(
             `[TOOL_SUBMIT_ORDER]: Appointment created: ${id} (${refreshed.items.length} itens)`,
         );

@@ -261,6 +261,39 @@ describe('OrderToolsProvider.submitOrder', () => {
         expect(p.current()?.items).toHaveLength(2);
     });
 
+    it('erro de gravação que não é P2002 propaga e mantém a ordem', async () => {
+        const p = makeProvider();
+        await readyOrder(p);
+        p.appointmentRepo.save.mockRejectedValue(new Error('conexão caiu'));
+
+        await expect(p.provider.submitOrder(context)).rejects.toThrow('conexão caiu');
+        expect(p.stateManager.clearOrder).not.toHaveBeenCalled();
+        expect(p.current()?.items).toHaveLength(2);
+    });
+
+    it('falha ao limpar a ordem depois de gravar ainda devolve sucesso com o id', async () => {
+        const p = makeProvider();
+        await readyOrder(p);
+        p.stateManager.clearOrder.mockRejectedValue(new Error('redis fora'));
+
+        const result = JSON.parse(await p.provider.submitOrder(context));
+
+        expect(result).toMatchObject({ success: true, id: 'appt_1' });
+        expect(result.resumo).toBe('Agendado para terça às 15h (29/09/2099)');
+    });
+
+    it('falha ao emitir evento depois de gravar ainda devolve sucesso com o id', async () => {
+        const p = makeProvider();
+        await readyOrder(p);
+        p.emitter.emit.mockImplementation(() => {
+            throw new Error('listener quebrou');
+        });
+
+        const result = JSON.parse(await p.provider.submitOrder(context));
+
+        expect(result).toMatchObject({ success: true, id: 'appt_1' });
+    });
+
     it('ordem só com item que não ocupa agenda busca horário com a duração padrão', async () => {
         const p = makeProvider();
         await p.provider.addOrderItem({ serviceId: 's-lavagem' }, context);
