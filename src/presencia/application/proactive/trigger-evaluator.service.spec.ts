@@ -197,6 +197,36 @@ describe('TriggerEvaluationListener', () => {
                 );
                 expect(createdKeys).not.toContain('REMINDER_24H:apt-1');
             });
+
+            it('não recria nem reativa a linha REMINDER_24H CANCELLED (nada legitimamente reemite APPOINTMENT_CREATED pro mesmo agendamento, e reativar poderia trazer de volta lembrete de agendamento cancelado)', async () => {
+                vi.useFakeTimers({ toFake: ['Date'] });
+                vi.setSystemTime(new Date('2026-09-25T12:00:00.000Z'));
+                mockPrisma.triggerTask.update = vi.fn().mockResolvedValue({});
+                mockPrisma.triggerTask.findUnique = vi.fn().mockImplementation((args: any) => {
+                    if (args.where.idempotencyKey === 'REMINDER_24H:apt-1') {
+                        return Promise.resolve({
+                            id: 'task-24h',
+                            status: 'CANCELLED',
+                            idempotencyKey: 'REMINDER_24H:apt-1',
+                        });
+                    }
+                    return Promise.resolve(null);
+                });
+
+                const event = {
+                    type: 'APPOINTMENT_CREATED',
+                    tenantId: 'tenant-1',
+                    appointmentId: 'apt-1',
+                    payload: { dateTime: '2026-09-29T15:00:00.000Z' },
+                };
+                await listener.handle(event as any);
+
+                expect(mockPrisma.triggerTask.update).not.toHaveBeenCalled();
+                const createdKeys = mockPrisma.triggerTask.create.mock.calls.map(
+                    (call: any) => call[0].data.idempotencyKey,
+                );
+                expect(createdKeys).not.toContain('REMINDER_24H:apt-1');
+            });
         });
 
         describe('APPOINTMENT_COMPLETED - POST_VISIT_FEEDBACK no instante real correto', () => {

@@ -174,10 +174,11 @@ export class TriggerEvaluationListener {
      * Cria a tarefa se a idempotencyKey ainda nao existir. Se ja existir uma
      * linha, o que fazer depende de por que estamos chamando isso:
      *
-     * - mode 'created': so acontece uma vez por agendamento, entao so faz
-     *   sentido reativar uma linha CANCELLED (ex: o agendamento foi cancelado
-     *   e recriado com o mesmo id via alguma reconciliacao). PENDING/DONE/etc
-     *   ficam como estao, pra nao reenviar um lembrete ja disparado.
+     * - mode 'created': create-if-absent simples. So acontece uma vez por
+     *   agendamento, entao uma linha existente (PENDING, DONE, CANCELLED etc)
+     *   fica como esta: nada legitimamente reemite APPOINTMENT_CREATED pro
+     *   mesmo agendamento, e reativar uma linha CANCELLED aqui poderia trazer
+     *   de volta lembretes de um agendamento que foi cancelado.
      * - mode 'rescheduled': o horario do agendamento mudou, entao a linha
      *   antiga (parede ou terminal) nao serve mais pro novo horario. Qualquer
      *   estado terminal (CANCELLED, DONE, FAILED, SKIPPED, SUPPRESSED,
@@ -207,10 +208,9 @@ export class TriggerEvaluationListener {
         }
 
         const shouldReactivate =
-            existing.status === 'CANCELLED' ||
-            (mode === 'rescheduled' &&
-                (existing.status === 'PENDING' ||
-                    TERMINAL_TRIGGER_STATUSES.includes(existing.status as TriggerStatus)));
+            mode === 'rescheduled' &&
+            (existing.status === 'PENDING' ||
+                TERMINAL_TRIGGER_STATUSES.includes(existing.status as TriggerStatus));
 
         if (shouldReactivate) {
             await this.prisma.triggerTask.update({
