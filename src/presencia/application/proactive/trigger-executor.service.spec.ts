@@ -179,4 +179,133 @@ describe('TriggerExecutorService', () => {
             );
         });
     });
+
+    describe('falhas e gravacoes condicionais', () => {
+        function task(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+            return {
+                id: 'task-9',
+                tenantId: 'tenant-1',
+                contactId: 'contact-1',
+                appointmentId: 'apt-1',
+                type: 'REMINDER_24H',
+                scheduledFor: new Date(Date.now() - 60 * 1000),
+                payload: {},
+                attempts: 0,
+                maxAttempts: 3,
+                ...overrides,
+            };
+        }
+
+        function warnSpy(): ReturnType<typeof vi.spyOn> {
+            return vi
+                .spyOn((service as unknown as { logger: { warn: () => void } }).logger, 'warn')
+                .mockImplementation(() => undefined);
+        }
+
+        beforeEach(() => {
+            vi.spyOn(
+                (service as unknown as { logger: { error: () => void } }).logger,
+                'error',
+            ).mockImplementation(() => undefined);
+        });
+
+        it('falha ao ler o agendamento devolve a tarefa a PENDING e segue com o lote', async () => {
+            const first = task({ id: 'task-a' });
+            const second = task({ id: 'task-b', appointmentId: 'apt-2' });
+            mockPrisma.triggerTask.findMany.mockResolvedValue([first, second]);
+            mockPrisma.appointment.findUnique
+                .mockRejectedValueOnce(new Error('db down'))
+                .mockResolvedValueOnce({ status: 'pending' });
+
+            await service.executePendingTriggers();
+
+            expect(mockPrisma.triggerTask.updateMany).toHaveBeenCalledWith({
+                where: { id: 'task-a', status: 'RUNNING', scheduledFor: first.scheduledFor },
+                data: { status: 'PENDING', lastError: expect.any(String) },
+            });
+            expect(mockOutbound.send).toHaveBeenCalledTimes(1);
+            expect(mockOutbound.send).toHaveBeenCalledWith(
+                expect.objectContaining({ triggerTaskId: 'task-b' }),
+            );
+            expect(mockPrisma.triggerTask.updateMany).toHaveBeenCalledWith({
+                where: { id: 'task-b', status: 'RUNNING', scheduledFor: second.scheduledFor },
+                data: { status: 'DONE', executedAt: expect.any(Date) },
+            });
+        });
+
+        it('falha no envio com tentativas restantes volta a PENDING de forma condicional', async () => {
+            const t = task({ attempts: 1, maxAttempts: 3 });
+            mockPrisma.triggerTask.findMany.mockResolvedValue([t]);
+            mockPrisma.appointment.findUnique.mockResolvedValue({ status: 'pending' });
+            mockOutbound.send.mockRejectedValue(new Error('boom'));
+
+            await service.executePendingTriggers();
+
+            expect(mockPrisma.triggerTask.updateMany).toHaveBeenLastCalledWith({
+                where: { id: 'task-9', status: 'RUNNING', scheduledFor: t.scheduledFor },
+                data: { status: 'PENDING', lastError: expect.any(String) },
+            });
+            expect(mockEmitter.emit).not.toHaveBeenCalled();
+        });
+
+        it('falha no envio sem tentativas restantes marca FAILED e emite TRIGGER_FAILED', async () => {
+            const t = task({ attempts: 2, maxAttempts: 3 });
+            mockPrisma.triggerTask.findMany.mockResolvedValue([t]);
+            mockPrisma.appointment.findUnique.mockResolvedValue({ status: 'pending' });
+            mockOutbound.send.mockRejectedValue(new Error('boom'));
+
+            await service.executePendingTriggers();
+
+            expect(mockPrisma.triggerTask.updateMany).toHaveBeenLastCalledWith({
+                where: { id: 'task-9', status: 'RUNNING', scheduledFor: t.scheduledFor },
+                data: { status: 'FAILED', lastError: expect.any(String) },
+            });
+            expect(mockEmitter.emit).toHaveBeenCalledWith(
+                expect.objectContaining({ type: 'TRIGGER_FAILED' }),
+            );
+        });
+
+        it('EXPIRED com count 0 nao emite evento', async () => {
+            const t = task({ scheduledFor: new Date(Date.now() - 60 * 60 * 1000) });
+            mockPrisma.triggerTask.findMany.mockResolvedValue([t]);
+            mockPrisma.triggerTask.updateMany.mockResolvedValue({ count: 0 });
+
+            await service.executePendingTriggers();
+
+            expect(mockPrisma.triggerTask.updateMany).toHaveBeenCalledWith({
+                where: { id: 'task-9', status: 'PENDING', scheduledFor: t.scheduledFor },
+                data: { status: 'EXPIRED' },
+            });
+            expect(mockEmitter.emit).not.toHaveBeenCalled();
+            expect(mockOutbound.send).not.toHaveBeenCalled();
+        });
+
+        it('loga quando o envio foi feito mas a gravacao de DONE perdeu a condicao', async () => {
+            const warn = warnSpy();
+            mockPrisma.triggerTask.findMany.mockResolvedValue([task()]);
+            mockPrisma.appointment.findUnique.mockResolvedValue({ status: 'pending' });
+            mockPrisma.triggerTask.updateMany.mockImplementation((args: any) =>
+                Promise.resolve({ count: args.data.status === 'DONE' ? 0 : 1 }),
+            );
+
+            await service.executePendingTriggers();
+
+            expect(warn).toHaveBeenCalledWith(expect.stringContaining('task-9'));
+        });
+
+        it('loga quando a gravacao de SUPPRESSED perdeu a condicao', async () => {
+            const warn = warnSpy();
+            mockPrisma.triggerTask.findMany.mockResolvedValue([task()]);
+            mockPrisma.appointment.findUnique.mockResolvedValue({ status: 'pending' });
+            mockOutbound.send.mockResolvedValue({ sent: false, reason: 'contact_unavailable' });
+            mockPrisma.triggerTask.updateMany.mockImplementation((args: any) =>
+                Promise.resolve({ count: args.data.status === 'SUPPRESSED' ? 0 : 1 }),
+            );
+
+            await service.executePendingTriggers();
+
+            expect(warn).toHaveBeenCalledWith(expect.stringContaining('task-9'));
+            expect(mockEmitter.emit).not.toHaveBeenCalled();
+        });
+    });
 });

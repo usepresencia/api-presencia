@@ -66,7 +66,14 @@ export class TriggerExecutorService {
             });
 
             for (const task of tasks) {
-                await this.executeTask(task as TriggerTaskRow);
+                try {
+                    await this.executeTask(task as TriggerTaskRow);
+                } catch (error) {
+                    // Uma tarefa com erro inesperado não interrompe o resto do lote
+                    this.logger.error(
+                        `Trigger ${task.id} aborted: ${error instanceof Error ? error.message : String(error)}`,
+                    );
+                }
             }
         } catch (error) {
             this.logger.error(
@@ -123,30 +130,32 @@ export class TriggerExecutorService {
             return;
         }
 
-        const skipReason = await this.checkShouldSkip(task);
-        if (skipReason) {
-            // Condicional ao mesmo par (status RUNNING, scheduledFor antigo):
-            // se a tarefa foi reativada (remarcada) entre o claim e essa
-            // checagem, o executor perdeu a condicao e nao sobrescreve o novo
-            // agendamento com SKIPPED.
-            const skippedResult = await this.prisma.triggerTask.updateMany({
-                where: { id: task.id, status: 'RUNNING', scheduledFor: task.scheduledFor },
-                data: { status: 'SKIPPED' },
-            });
-            if (skippedResult.count === 1) {
-                this.domainEventEmitter.emit({
-                    type: 'TRIGGER_SKIPPED',
-                    tenantId: task.tenantId,
-                    contactId: task.contactId ?? undefined,
-                    occurredAt: new Date(),
-                    payload: { triggerTaskId: task.id, type: task.type, reason: skipReason },
-                    source: 'SYSTEM',
-                });
-            }
-            return;
-        }
-
         try {
+            // Dentro do try: falha ao ler o agendamento segue o mesmo caminho
+            // de erro do envio (retry condicional), sem deixar a tarefa RUNNING.
+            const skipReason = await this.checkShouldSkip(task);
+            if (skipReason) {
+                // Condicional ao mesmo par (status RUNNING, scheduledFor antigo):
+                // se a tarefa foi reativada (remarcada) entre o claim e essa
+                // checagem, o executor perdeu a condicao e nao sobrescreve o novo
+                // agendamento com SKIPPED.
+                const skippedResult = await this.prisma.triggerTask.updateMany({
+                    where: { id: task.id, status: 'RUNNING', scheduledFor: task.scheduledFor },
+                    data: { status: 'SKIPPED' },
+                });
+                if (skippedResult.count === 1) {
+                    this.domainEventEmitter.emit({
+                        type: 'TRIGGER_SKIPPED',
+                        tenantId: task.tenantId,
+                        contactId: task.contactId ?? undefined,
+                        occurredAt: new Date(),
+                        payload: { triggerTaskId: task.id, type: task.type, reason: skipReason },
+                        source: 'SYSTEM',
+                    });
+                }
+                return;
+            }
+
             let outboundResult: OutboundResult = { sent: true };
             if (task.contactId) {
                 outboundResult = await this.outboundOrchestrator.send({
@@ -182,6 +191,8 @@ export class TriggerExecutorService {
                         payload: { triggerTaskId: task.id, type: task.type, reason },
                         source: 'SYSTEM',
                     });
+                } else {
+                    this.logLostCondition(task, 'SUPPRESSED');
                 }
                 return;
             }
@@ -200,6 +211,8 @@ export class TriggerExecutorService {
                     payload: { triggerTaskId: task.id, type: task.type },
                     source: 'SYSTEM',
                 });
+            } else {
+                this.logLostCondition(task, 'DONE');
             }
         } catch (error) {
             const fullMessage = error instanceof Error ? error.message : String(error);
@@ -230,6 +243,16 @@ export class TriggerExecutorService {
                 });
             }
         }
+    }
+
+    /**
+     * Envio feito, mas a gravação do resultado não achou a tarefa ainda RUNNING com
+     * o scheduledFor antigo (foi reativada por remarcação durante o envio).
+     */
+    private logLostCondition(task: { id: string; type: string }, status: string): void {
+        this.logger.warn(
+            `Trigger ${task.id} (${task.type}): envio concluído mas ${status} não foi gravado; tarefa reativada durante o envio`,
+        );
     }
 
     private async checkShouldSkip(task: {
