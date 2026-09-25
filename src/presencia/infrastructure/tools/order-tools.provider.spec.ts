@@ -28,7 +28,7 @@ const SERVICES = [
     },
 ];
 
-function makeProvider() {
+function makeProvider(opts: { freeStarts?: string[]; services?: typeof SERVICES } = {}) {
     let stored: SessionOrder | null = null;
     const stateManager = {
         getOrder: vi.fn(async () => stored),
@@ -39,15 +39,34 @@ function makeProvider() {
             stored = null;
         }),
     };
+    const serviceRepo = {
+        findManyByTenantId: vi.fn().mockResolvedValue(opts.services ?? SERVICES),
+    };
+    const appointmentRepo = { save: vi.fn().mockResolvedValue('appt_1') };
+    const availability = {
+        getAvailableSlots: vi.fn().mockResolvedValue({
+            standardStarts: [],
+            quickFitStarts: opts.freeStarts ?? ['2099-09-29T15:00:00.000Z'],
+        }),
+    };
+    const emitter = { emit: vi.fn() };
     const provider = new OrderToolsProvider(
-        { findManyByTenantId: vi.fn().mockResolvedValue(SERVICES) } as never,
-        {} as never,
-        {} as never,
-        {} as never,
+        serviceRepo as never,
+        { findById: vi.fn().mockResolvedValue({ displayName: 'Lavanderia Sol' }) } as never,
+        appointmentRepo as never,
+        availability as never,
         stateManager as never,
-        { emit: vi.fn() } as never,
+        emitter as never,
     );
-    return { provider, stateManager, current: () => stored };
+    return {
+        provider,
+        stateManager,
+        serviceRepo,
+        appointmentRepo,
+        availability,
+        emitter,
+        current: () => stored,
+    };
 }
 
 const context = { tenantId: 't1', contactId: 'c1', conversationId: 'conv-1' };
@@ -125,5 +144,100 @@ describe('OrderToolsProvider: montar a ordem', () => {
             await provider.addOrderItem({ serviceId: 's-coleta' }, { tenantId: 't1' }),
         );
         expect(result.success).toBe(false);
+    });
+});
+
+describe('OrderToolsProvider.submitOrder', () => {
+    async function readyOrder(p: ReturnType<typeof makeProvider>) {
+        await p.provider.addOrderItem({ serviceId: 's-coleta' }, context);
+        await p.provider.addOrderItem({ serviceId: 's-lavagem' }, context);
+        await p.provider.setOrderDetails(
+            { dateTime: '2099-09-29T15:00:00Z', address: 'Rua A, 1' },
+            context,
+        );
+    }
+
+    it('bloqueia sem horário e não grava', async () => {
+        const p = makeProvider();
+        await p.provider.addOrderItem({ serviceId: 's-coleta' }, context);
+        const result = JSON.parse(await p.provider.submitOrder(context));
+        expect(result).toMatchObject({ success: false, missing: ['horário'] });
+        expect(p.appointmentRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('grava agendamento com itens e snapshots agregados e limpa a ordem', async () => {
+        const p = makeProvider();
+        await readyOrder(p);
+
+        const result = JSON.parse(await p.provider.submitOrder(context));
+
+        expect(result.success).toBe(true);
+        const entity = p.appointmentRepo.save.mock.calls[0][0];
+        expect(entity.serviceNameSnapshot).toBe('Coleta ou entrega + Lavagem de Edredom Casal');
+        expect(entity.serviceDurationSnapshot).toBe(15);
+        expect(entity.totalPrice.getValue()).toBe(50);
+        expect(entity.addressSnapshot).toBe('Rua A, 1');
+        expect(entity.items).toHaveLength(2);
+        expect(p.availability.getAvailableSlots).toHaveBeenCalledWith('t1', 'p1', '2099-09-29', {
+            durationMinutes: 15,
+        });
+        expect(p.current()).toBeNull();
+        expect(p.emitter.emit).toHaveBeenCalledWith(
+            expect.objectContaining({ type: 'APPOINTMENT_CREATED' }),
+        );
+    });
+
+    it('recusa horário que deixou de estar livre e mantém a ordem', async () => {
+        const p = makeProvider({ freeStarts: ['2099-09-29T16:00:00.000Z'] });
+        await readyOrder(p);
+        const result = JSON.parse(await p.provider.submitOrder(context));
+        expect(result.success).toBe(false);
+        expect(p.appointmentRepo.save).not.toHaveBeenCalled();
+        expect(p.current()?.items).toHaveLength(2);
+    });
+
+    it('catálogo mudou: atualiza a ordem, devolve a diferença e não grava', async () => {
+        const p = makeProvider();
+        await readyOrder(p);
+        p.serviceRepo.findManyByTenantId.mockResolvedValue([
+            { ...SERVICES[0], getPriceValue: () => 12 },
+            SERVICES[1],
+        ]);
+
+        const result = JSON.parse(await p.provider.submitOrder(context));
+
+        expect(result.success).toBe(false);
+        expect(result.changes[0]).toContain('Coleta ou entrega mudou');
+        expect(p.current()?.items[0].price).toBe(12);
+        expect(p.appointmentRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('colisão no banco (P2002) vira mensagem de horário ocupado e mantém a ordem', async () => {
+        const p = makeProvider();
+        await readyOrder(p);
+        p.appointmentRepo.save.mockRejectedValue(
+            Object.assign(new Error('unique'), { code: 'P2002' }),
+        );
+
+        const result = JSON.parse(await p.provider.submitOrder(context));
+
+        expect(result).toMatchObject({ success: false, error: expect.stringContaining('ocupado') });
+        expect(p.current()?.items).toHaveLength(2);
+    });
+
+    it('ordem só com item que não ocupa agenda busca horário com a duração padrão', async () => {
+        const p = makeProvider();
+        await p.provider.addOrderItem({ serviceId: 's-lavagem' }, context);
+        await p.provider.setOrderDetails({ dateTime: '2099-09-29T15:00:00Z' }, context);
+
+        await p.provider.submitOrder(context);
+
+        expect(p.availability.getAvailableSlots).toHaveBeenCalledWith(
+            't1',
+            'p1',
+            '2099-09-29',
+            undefined,
+        );
+        expect(p.appointmentRepo.save.mock.calls[0][0].serviceDurationSnapshot).toBe(0);
     });
 });

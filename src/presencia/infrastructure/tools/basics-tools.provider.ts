@@ -37,7 +37,7 @@ const BUSINESS_TIME_ZONE = 'America/Sao_Paulo';
  * Sem ele, a IA confirmava "agendei pra terça às 15h" sem nenhum respaldo no tool
  * result ({ id, success }) e o grounding bloqueava um agendamento que deu certo.
  */
-function formatAppointmentSummary(dateTime: Date): string {
+export function formatAppointmentSummary(dateTime: Date): string {
     const parts = Object.fromEntries(
         new Intl.DateTimeFormat('pt-BR', {
             timeZone: BUSINESS_TIME_ZONE,

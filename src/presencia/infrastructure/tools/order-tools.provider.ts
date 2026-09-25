@@ -8,20 +8,25 @@ import {
     SERVICE_REPOSITORY,
 } from '@/shared/infrastructure/persistence/agenda-persistence.module';
 import { AvailabilitySlotsService } from '@/shared/application/availability/availability-slots.service';
+import { AppointmentEntity } from '@/shared/model/entities/appointment.entity';
 import { formatCurrencyBRL } from '@/shared/utils/currency.util';
 import { ConversationStateManagerService } from '../../application/conversation-state-manager.service';
 import { DomainEventEmitterService } from '../../application/events/domain-event-emitter.service';
 import {
     addItem,
+    aggregateSnapshots,
     emptyOrder,
     missingFields,
     orderTotal,
+    refreshFromCatalog,
     removeItem,
     setDetails,
+    slotDurationFor,
+    toAppointmentItems,
     type CatalogService,
     type SessionOrder,
 } from '../../domain/session-order';
-import type { ToolsContext } from './basics-tools.provider';
+import { formatAppointmentSummary, type ToolsContext } from './basics-tools.provider';
 
 /** Ordem no formato devolvido à IA: valores já formatados, sem campos técnicos além do serviceId. */
 export function presentOrder(order: SessionOrder) {
@@ -125,6 +130,131 @@ export class OrderToolsProvider {
         });
         await this.stateManager.saveOrder(context.conversationId, context.tenantId, order);
         return JSON.stringify({ success: true, order: presentOrder(order) });
+    }
+
+    /**
+     * Lança a ordem como um agendamento. Tudo vem da sessão: o modelo não tem como
+     * esquecer um item neste momento. Só apaga a ordem depois de gravar.
+     */
+    async submitOrder(context: ToolsContext): Promise<string> {
+        if (!context.conversationId || !context.contactId) return this.noConversation();
+        const order = await this.stateManager.getOrder(context.conversationId);
+        if (!order) {
+            return JSON.stringify({
+                success: false,
+                error: 'Nenhuma ordem aberta',
+                missing: ['itens'],
+            });
+        }
+        const missing = missingFields(order);
+        if (missing.length > 0) {
+            return JSON.stringify({
+                success: false,
+                error: 'Faltam dados para lançar a ordem',
+                missing,
+                order: presentOrder(order),
+            });
+        }
+
+        const { order: refreshed, changes } = refreshFromCatalog(
+            order,
+            await this.activeCatalog(context.tenantId),
+        );
+        if (changes.length > 0) {
+            await this.stateManager.saveOrder(context.conversationId, context.tenantId, refreshed);
+            return JSON.stringify({
+                success: false,
+                error: 'O catálogo mudou desde que os itens entraram na ordem; avise o cliente antes de lançar',
+                changes,
+                order: presentOrder(refreshed),
+            });
+        }
+
+        const professionalProfileId = order.professionalProfileId as string;
+        const dateTime = new Date(order.dateTime as string);
+        if (dateTime < new Date()) {
+            return JSON.stringify({ success: false, error: 'Horário no passado; escolha outro' });
+        }
+        const slotDuration = slotDurationFor(order);
+        const slots = await this.availabilitySlotsService.getAvailableSlots(
+            context.tenantId,
+            professionalProfileId,
+            dateTime.toISOString().slice(0, 10),
+            slotDuration != null ? { durationMinutes: slotDuration } : undefined,
+        );
+        if (!slots.quickFitStarts.includes(dateTime.toISOString())) {
+            return this.slotTaken();
+        }
+
+        const snapshots = aggregateSnapshots(order);
+        const professional = await this.professionalRepo.findById(professionalProfileId, {
+            includeServices: false,
+        });
+        const entity = AppointmentEntity.create({
+            id: '',
+            tenantId: context.tenantId,
+            contactId: context.contactId,
+            professionalProfileId,
+            serviceId: snapshots.serviceId,
+            dateTime,
+            notes: order.notes,
+            addressSnapshot: order.address,
+            totalPrice: snapshots.totalPrice,
+            serviceNameSnapshot: snapshots.serviceNameSnapshot,
+            serviceDurationSnapshot: snapshots.serviceDurationSnapshot,
+            servicePriceSnapshot: snapshots.servicePriceSnapshot,
+            professionalNameSnapshot: professional?.displayName ?? null,
+            items: toAppointmentItems(order),
+        });
+
+        let id: string;
+        try {
+            id = await this.appointmentRepo.save(entity);
+        } catch (err: unknown) {
+            const code =
+                err && typeof err === 'object' && 'code' in err
+                    ? (err as { code: string }).code
+                    : '';
+            if (code === 'P2002') return this.slotTaken();
+            throw err;
+        }
+
+        this.domainEventEmitter.emit({
+            type: 'APPOINTMENT_CREATED',
+            tenantId: context.tenantId,
+            contactId: context.contactId,
+            appointmentId: id,
+            occurredAt: new Date(),
+            payload: { dateTime: dateTime.toISOString() },
+            source: 'PRESENCIA',
+        });
+        this.domainEventEmitter.emit({
+            type: 'FLOW_COMPLETED',
+            tenantId: context.tenantId,
+            conversationId: context.conversationId,
+            contactId: context.contactId,
+            occurredAt: new Date(),
+            payload: { flow: 'BOOKING' },
+            source: 'PRESENCIA',
+        });
+        await this.stateManager.clearOrder(context.conversationId);
+        this.logger.debug(
+            `[TOOL_SUBMIT_ORDER]: Appointment created: ${id} (${order.items.length} itens)`,
+        );
+
+        return JSON.stringify({
+            success: true,
+            id,
+            resumo: formatAppointmentSummary(dateTime),
+            order: presentOrder(order),
+        });
+    }
+
+    private slotTaken(): string {
+        return JSON.stringify({
+            success: false,
+            error: 'Horário já ocupado para este profissional. Ofereça outro horário ao cliente.',
+        });
     }
 
     private async activeCatalog(tenantId: string): Promise<CatalogService[]> {

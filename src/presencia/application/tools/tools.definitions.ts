@@ -107,6 +107,12 @@ export const PRESENCIA_TOOL_DEFINITIONS: ToolDefinition[] = [
         },
     },
     {
+        name: 'submit_order',
+        description:
+            'Lança a ordem de serviço desta conversa como agendamento. Chame só depois de recapitular a ordem inteira ao cliente e ele confirmar. Não recebe argumentos: usa os itens, o horário e o endereço já gravados na ordem.',
+        parameters: { type: 'object', properties: {} },
+    },
+    {
         name: 'create_appointment',
         description: 'Create a new appointment. Returns the created appointment id.',
         parameters: {

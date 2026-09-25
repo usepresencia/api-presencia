@@ -80,6 +80,8 @@ export const setOrderDetailsArgsSchema = z.object({
     professionalProfileId: z.string().min(1).optional(),
 });
 
+export const submitOrderArgsSchema = z.object({});
+
 export const TOOL_ARG_SCHEMAS: Record<string, ReturnType<typeof z.object>> = {
     list_services: listServicesArgsSchema,
     get_available_slots: getAvailableSlotsArgsSchema,
@@ -95,4 +97,5 @@ export const TOOL_ARG_SCHEMAS: Record<string, ReturnType<typeof z.object>> = {
     add_order_item: addOrderItemArgsSchema,
     remove_order_item: removeOrderItemArgsSchema,
     set_order_details: setOrderDetailsArgsSchema,
+    submit_order: submitOrderArgsSchema,
 };

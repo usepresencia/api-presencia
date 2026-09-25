@@ -167,6 +167,9 @@ export class ToolsRegistryService {
                         context,
                     );
                     break;
+                case 'submit_order':
+                    content = await this.orderTools.submitOrder(context);
+                    break;
                 // Advanced Tools
                 case 'get_appointment_details':
                     content = JSON.stringify(
