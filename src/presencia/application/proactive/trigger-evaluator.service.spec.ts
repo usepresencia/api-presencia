@@ -175,6 +175,10 @@ describe('TriggerEvaluationListener', () => {
                 mockPrisma.triggerTask.create = vi.fn().mockResolvedValue({});
             });
 
+            afterEach(() => {
+                vi.useRealTimers();
+            });
+
             it('agenda o feedback pós-visita 2h após o instante real do atendimento', async () => {
                 const event = {
                     type: 'APPOINTMENT_COMPLETED',
@@ -189,6 +193,27 @@ describe('TriggerEvaluationListener', () => {
                 );
                 expect(feedbackCall?.[0].data.scheduledFor.toISOString()).toBe(
                     '2026-09-29T20:00:00.000Z',
+                );
+            });
+
+            it('agenda o feedback pra agora quando o atendimento é finalizado bem depois do horário, em vez de criar uma tarefa já expirada', async () => {
+                vi.useFakeTimers({ toFake: ['Date'] });
+                vi.setSystemTime(new Date('2026-09-25T12:00:00.000Z'));
+
+                const event = {
+                    type: 'APPOINTMENT_COMPLETED',
+                    tenantId: 'tenant-1',
+                    appointmentId: 'apt-1',
+                    // Atendimento de 5 dias atrás, finalizado só agora no sistema.
+                    payload: { dateTime: '2026-09-20T15:00:00.000Z' },
+                };
+                await listener.handle(event as any);
+
+                const feedbackCall = mockPrisma.triggerTask.create.mock.calls.find(
+                    (call: any) => call[0].data.type === 'POST_VISIT_FEEDBACK',
+                );
+                expect(feedbackCall?.[0].data.scheduledFor.toISOString()).toBe(
+                    '2026-09-25T12:00:00.000Z',
                 );
             });
         });

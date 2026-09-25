@@ -202,9 +202,16 @@ export class TriggerEvaluationListener {
 
         const dateTime = event.payload.dateTime as string | undefined;
         // dateTime e horario de agenda (parede de Brasilia como UTC); o feedback
-        // e agendado 2h depois do instante real do atendimento.
+        // e agendado 2h depois do instante real do atendimento. Se o atendimento
+        // so for finalizado no sistema bem depois (atraso no fechamento), usa o
+        // instante real de agora pra nao criar uma tarefa ja expirada.
         const scheduledFor = dateTime
-            ? new Date(agendaToInstant(new Date(dateTime)).getTime() + 2 * 60 * 60 * 1000)
+            ? new Date(
+                  Math.max(
+                      Date.now(),
+                      agendaToInstant(new Date(dateTime)).getTime() + 2 * 60 * 60 * 1000,
+                  ),
+              )
             : new Date(Date.now() + 2 * 60 * 60 * 1000);
 
         const feedbackKey = `POST_VISIT_FEEDBACK:${appointmentId}`;
