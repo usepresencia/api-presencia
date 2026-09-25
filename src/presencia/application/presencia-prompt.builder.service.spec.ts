@@ -532,6 +532,7 @@ describe('PresenciaPromptBuilderService: catálogo de serviços', () => {
             price: 'R$ 50,00',
             professionalProfileId: 'cmu5htgso000h01pop9h0ga54',
             professionalName: 'Coleta e Entrega',
+            occupiesSchedule: true,
         },
     ];
 
@@ -544,7 +545,7 @@ describe('PresenciaPromptBuilderService: catálogo de serviços', () => {
             '';
         expect(tenantBlock).toContain('# CATÁLOGO DE SERVIÇOS');
         expect(tenantBlock).toContain(
-            '- Lavagem cobertor casal: serviceId=svc_cobertor, professionalProfileId=cmu5htgso000h01pop9h0ga54 (Coleta e Entrega), 60 min, R$ 50,00',
+            '- Lavagem cobertor casal: serviceId=svc_cobertor, professionalProfileId=cmu5htgso000h01pop9h0ga54 (Coleta e Entrega), 60 min de agenda, R$ 50,00',
         );
         expect(tenantBlock).toContain('Nunca invente ids');
     });
@@ -590,5 +591,71 @@ describe('PresenciaPromptBuilderService: estratégia de agendamento', () => {
         expect(prompt).not.toContain('2-3 opções');
         expect(prompt).not.toContain('Encontrei 3 horários');
         expect(prompt).not.toContain('Qual horário você prefere?');
+    });
+});
+
+describe('PresenciaPromptBuilderService: ordem de serviço', () => {
+    const order = {
+        professionalProfileId: 'p1',
+        items: [
+            {
+                serviceId: 's1',
+                name: 'Coleta ou entrega',
+                price: 10,
+                durationMinutes: 15,
+                occupiesSchedule: true,
+                quantity: 1,
+            },
+            {
+                serviceId: 's2',
+                name: 'Lavagem de Edredom Casal',
+                price: 40,
+                durationMinutes: 2880,
+                occupiesSchedule: false,
+                quantity: 1,
+            },
+        ],
+        dateTime: null,
+        address: 'Guimarães Rosa, 598',
+        notes: null,
+        updatedAt: '2026-09-25T00:00:00.000Z',
+    };
+
+    it('mostra a ordem atual com total e o que falta', () => {
+        const prompt = buildPrompt({ order });
+        expect(prompt).toContain('# ORDEM ATUAL');
+        expect(prompt).toContain('1x Coleta ou entrega');
+        expect(prompt).toContain('1x Lavagem de Edredom Casal');
+        expect(prompt).toContain('não ocupa agenda');
+        expect(prompt).toContain('50,00');
+        expect(prompt).toContain('Falta: horário');
+    });
+
+    it('sem ordem, a seção não aparece', () => {
+        expect(buildPrompt({ order: null })).not.toContain('# ORDEM ATUAL');
+    });
+
+    it('catálogo cita submit_order e marca serviço que não ocupa agenda', () => {
+        const prompt = buildPrompt({
+            catalog: [
+                {
+                    serviceId: 's2',
+                    name: 'Lavagem de Edredom Casal',
+                    durationMinutes: 2880,
+                    price: 'R$ 40,00',
+                    professionalProfileId: 'p1',
+                    professionalName: 'Sol',
+                    occupiesSchedule: false,
+                },
+            ],
+        });
+        expect(prompt).toContain('submit_order');
+        expect(prompt).not.toContain('create_appointment');
+        expect(prompt).toContain('Lavagem de Edredom Casal: serviceId=s2');
+        expect(prompt).toContain('não ocupa agenda');
+    });
+
+    it('estratégia manda colocar cada serviço pedido na ordem', () => {
+        expect(buildPrompt({ intent: 'booking' })).toContain('add_order_item');
     });
 });

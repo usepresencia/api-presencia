@@ -46,6 +46,7 @@ export class TenantContextService {
                     durationMinutes: true,
                     price: true,
                     professionalProfileId: true,
+                    occupiesSchedule: true,
                     professionalProfile: { select: { displayName: true } },
                 },
                 orderBy: { name: 'asc' },
@@ -66,6 +67,7 @@ export class TenantContextService {
                 price: formatCurrencyBRL(service.price.toNumber()),
                 professionalProfileId: service.professionalProfileId,
                 professionalName: service.professionalProfile.displayName,
+                occupiesSchedule: service.occupiesSchedule,
             })),
         };
 

@@ -17,6 +17,7 @@ describe('TenantContextService', () => {
                         price: { toNumber: () => 50 },
                         professionalProfileId: 'prof_1',
                         professionalProfile: { displayName: 'Coleta e Entrega' },
+                        occupiesSchedule: true,
                     },
                 ]),
             },
@@ -35,6 +36,7 @@ describe('TenantContextService', () => {
                 price: 'R$ 50,00',
                 professionalProfileId: 'prof_1',
                 professionalName: 'Coleta e Entrega',
+                occupiesSchedule: true,
             },
         ]);
         expect(prisma.service.findMany).toHaveBeenCalledWith(

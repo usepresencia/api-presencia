@@ -532,6 +532,7 @@ describe('catálogo do tenant', () => {
                 price: 'R$ 50,00',
                 professionalProfileId: 'prof_1',
                 professionalName: 'Coleta',
+                occupiesSchedule: true,
             },
         ];
         deps.tenantContextService.getTenantContext.mockResolvedValue({

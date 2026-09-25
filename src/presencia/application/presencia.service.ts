@@ -12,6 +12,7 @@ import type { IConversationRepository } from '../domain/conversation.repository.
 import type { IMessageRepository } from '../domain/message.repository.interface';
 import type { IConversationStateRepository } from '../domain/conversation-state.types';
 import type { MessageChannel } from '../domain/conversation.types';
+import { isSessionOrder } from '../domain/session-order';
 import { GetPresenciaLevelService } from './entitlement/get-presencia-level.service';
 import { PersonalityResolverService } from './personality/personality-resolver.service';
 import { IntentDetectorService } from './intent/intent-detector.service';
@@ -727,6 +728,8 @@ export class PresenciaService {
             const flowContextPreviousFlow =
                 flowStatus === 'EXPIRED_OR_UNAVAILABLE' ? (convState?.pendingFlow ?? null) : null;
 
+            const sessionOrder = convState?.pendingData?.order;
+
             const systemSegments = this.promptBuilder.buildSystemSegments({
                 tenantName: tenantContext.tenantName,
                 supervisorName: tenantContext.supervisorName,
@@ -740,6 +743,7 @@ export class PresenciaService {
                 pendingFlow: convState?.pendingFlow ?? null,
                 flowStatus,
                 flowContextPreviousFlow,
+                order: isSessionOrder(sessionOrder) ? sessionOrder : null,
                 burstWindow: burstWindow?.map(({ index, sender, text }) => ({
                     index,
                     sender,
