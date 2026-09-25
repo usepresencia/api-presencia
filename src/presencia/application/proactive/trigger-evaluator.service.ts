@@ -6,7 +6,7 @@ import { DOMAIN_EVENT_TOPIC, type IDomainEvent } from '../../domain/domain-event
 import { DomainEventEmitterService } from '../events/domain-event-emitter.service';
 import { USER_NOTIFICATION_PREFERENCES_REPOSITORY } from '@/shared/infrastructure/persistence/agenda-persistence.module';
 import type { IUserNotificationPreferencesRepository } from '@/shared/model/repositories/user-notification-preferences.repository.interface';
-import { agendaNow } from '@/shared/utils/agenda-clock';
+import { agendaNow, agendaToInstant } from '@/shared/utils/agenda-clock';
 
 type CancellationReason =
     | 'appointment_cancelled'
@@ -82,9 +82,12 @@ export class TriggerEvaluationListener {
         }
 
         const appointmentDate = new Date(dateTime);
+        // appointmentDate e horario de agenda (parede de Brasilia como UTC); os
+        // lembretes sao TriggerTask.scheduledFor, comparado com instante real.
+        const appointmentInstant = agendaToInstant(appointmentDate);
 
-        const reminder24h = new Date(appointmentDate.getTime() - 24 * 60 * 60 * 1000);
-        const reminder2h = new Date(appointmentDate.getTime() - 2 * 60 * 60 * 1000);
+        const reminder24h = new Date(appointmentInstant.getTime() - 24 * 60 * 60 * 1000);
+        const reminder2h = new Date(appointmentInstant.getTime() - 2 * 60 * 60 * 1000);
         const now = new Date();
 
         const tasks: Array<{
@@ -129,7 +132,7 @@ export class TriggerEvaluationListener {
             : null;
 
         if (snapshot && snapshot.reliabilityScore < 0.7) {
-            const confirmation48h = new Date(appointmentDate.getTime() - 48 * 60 * 60 * 1000);
+            const confirmation48h = new Date(appointmentInstant.getTime() - 48 * 60 * 60 * 1000);
             if (confirmation48h > now) {
                 tasks.push({
                     tenantId: event.tenantId,
@@ -162,8 +165,10 @@ export class TriggerEvaluationListener {
         if (!appointmentId) return;
 
         const dateTime = event.payload.dateTime as string | undefined;
+        // dateTime e horario de agenda (parede de Brasilia como UTC); o feedback
+        // e agendado 2h depois do instante real do atendimento.
         const scheduledFor = dateTime
-            ? new Date(new Date(dateTime).getTime() + 2 * 60 * 60 * 1000)
+            ? new Date(agendaToInstant(new Date(dateTime)).getTime() + 2 * 60 * 60 * 1000)
             : new Date(Date.now() + 2 * 60 * 60 * 1000);
 
         const feedbackKey = `POST_VISIT_FEEDBACK:${appointmentId}`;
@@ -270,6 +275,9 @@ export class TriggerEvaluationListener {
 
         const appointmentDate = new Date(newDateTime);
         if (isNaN(appointmentDate.getTime()) || appointmentDate <= agendaNow()) return;
+        // appointmentDate e horario de agenda (parede de Brasilia como UTC); os
+        // lembretes sao TriggerTask.scheduledFor, comparado com instante real.
+        const appointmentInstant = agendaToInstant(appointmentDate);
 
         const appointment = await this.prisma.appointment.findUnique({
             where: { id: appointmentId },
@@ -284,8 +292,8 @@ export class TriggerEvaluationListener {
             allowReminders = prefs?.receiveRemindersOnConfirm ?? true;
         }
 
-        const reminder24h = new Date(appointmentDate.getTime() - 24 * 60 * 60 * 1000);
-        const reminder2h = new Date(appointmentDate.getTime() - 2 * 60 * 60 * 1000);
+        const reminder24h = new Date(appointmentInstant.getTime() - 24 * 60 * 60 * 1000);
+        const reminder2h = new Date(appointmentInstant.getTime() - 2 * 60 * 60 * 1000);
         const now = new Date();
 
         const tasks: Array<{
@@ -328,7 +336,7 @@ export class TriggerEvaluationListener {
               })
             : null;
         if (snapshot && snapshot.reliabilityScore < 0.7) {
-            const confirmation48h = new Date(appointmentDate.getTime() - 48 * 60 * 60 * 1000);
+            const confirmation48h = new Date(appointmentInstant.getTime() - 48 * 60 * 60 * 1000);
             if (confirmation48h > now) {
                 tasks.push({
                     tenantId: event.tenantId,

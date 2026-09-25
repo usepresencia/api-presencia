@@ -106,6 +106,127 @@ describe('TriggerEvaluationListener', () => {
             // Should respect preferences
         });
 
+        describe('APPOINTMENT_CREATED - lembretes no instante real (fuso de Brasília)', () => {
+            beforeEach(() => {
+                mockPrisma.contactBehaviorSnapshot = {
+                    findUnique: vi.fn().mockResolvedValue(null),
+                };
+                mockPrisma.triggerTask.findUnique = vi.fn().mockResolvedValue(null);
+                mockPrisma.triggerTask.create = vi.fn().mockResolvedValue({});
+            });
+
+            afterEach(() => {
+                vi.useRealTimers();
+            });
+
+            it('agenda REMINDER_2H, REMINDER_24H e confirmação 48h no instante real correto', async () => {
+                vi.useFakeTimers({ toFake: ['Date'] });
+                vi.setSystemTime(new Date('2026-09-25T12:00:00.000Z'));
+                mockPrisma.contactBehaviorSnapshot.findUnique.mockResolvedValue({
+                    reliabilityScore: 0.5,
+                });
+
+                const event = {
+                    type: 'APPOINTMENT_CREATED',
+                    tenantId: 'tenant-1',
+                    contactId: 'contact-1',
+                    appointmentId: 'apt-1',
+                    payload: { dateTime: '2026-09-29T15:00:00.000Z' },
+                };
+                await listener.handle(event as any);
+
+                const scheduled = mockPrisma.triggerTask.create.mock.calls.map((call: any) => [
+                    call[0].data.type,
+                    call[0].data.scheduledFor.toISOString(),
+                ]);
+
+                expect(scheduled).toContainEqual(['REMINDER_2H', '2026-09-29T16:00:00.000Z']);
+                expect(scheduled).toContainEqual(['REMINDER_24H', '2026-09-28T18:00:00.000Z']);
+                expect(scheduled).toContainEqual([
+                    'ACTIVE_CONFIRMATION',
+                    '2026-09-27T18:00:00.000Z',
+                ]);
+            });
+
+            it('com o relógio às 10h de Brasília no dia do agendamento, cria REMINDER_2H mas não REMINDER_24H', async () => {
+                vi.useFakeTimers({ toFake: ['Date'] });
+                vi.setSystemTime(new Date('2026-09-29T13:00:00.000Z'));
+
+                const event = {
+                    type: 'APPOINTMENT_CREATED',
+                    tenantId: 'tenant-1',
+                    appointmentId: 'apt-1',
+                    payload: { dateTime: '2026-09-29T15:00:00.000Z' },
+                };
+                await listener.handle(event as any);
+
+                const types = mockPrisma.triggerTask.create.mock.calls.map(
+                    (call: any) => call[0].data.type,
+                );
+
+                expect(types).toContain('REMINDER_2H');
+                expect(types).not.toContain('REMINDER_24H');
+            });
+        });
+
+        describe('APPOINTMENT_COMPLETED - POST_VISIT_FEEDBACK no instante real correto', () => {
+            beforeEach(() => {
+                mockPrisma.triggerTask.findUnique = vi.fn().mockResolvedValue(null);
+                mockPrisma.triggerTask.create = vi.fn().mockResolvedValue({});
+            });
+
+            it('agenda o feedback pós-visita 2h após o instante real do atendimento', async () => {
+                const event = {
+                    type: 'APPOINTMENT_COMPLETED',
+                    tenantId: 'tenant-1',
+                    appointmentId: 'apt-1',
+                    payload: { dateTime: '2026-09-29T15:00:00.000Z' },
+                };
+                await listener.handle(event as any);
+
+                const feedbackCall = mockPrisma.triggerTask.create.mock.calls.find(
+                    (call: any) => call[0].data.type === 'POST_VISIT_FEEDBACK',
+                );
+                expect(feedbackCall?.[0].data.scheduledFor.toISOString()).toBe(
+                    '2026-09-29T20:00:00.000Z',
+                );
+            });
+        });
+
+        describe('APPOINTMENT_RESCHEDULED - lembretes no instante real (fuso de Brasília)', () => {
+            beforeEach(() => {
+                mockPrisma.contactBehaviorSnapshot = {
+                    findUnique: vi.fn().mockResolvedValue(null),
+                };
+                mockPrisma.triggerTask.findUnique = vi.fn().mockResolvedValue(null);
+                mockPrisma.triggerTask.create = vi.fn().mockResolvedValue({});
+                vi.useFakeTimers({ toFake: ['Date'] });
+                vi.setSystemTime(new Date('2026-09-25T12:00:00.000Z'));
+            });
+
+            afterEach(() => {
+                vi.useRealTimers();
+            });
+
+            it('recalcula REMINDER_2H e REMINDER_24H a partir do instante real do novo horário', async () => {
+                const event = {
+                    type: 'APPOINTMENT_RESCHEDULED',
+                    tenantId: 'tenant-1',
+                    appointmentId: 'apt-1',
+                    payload: { newDateTime: '2026-09-29T15:00:00.000Z' },
+                };
+                await listener.handle(event as any);
+
+                const scheduled = mockPrisma.triggerTask.create.mock.calls.map((call: any) => [
+                    call[0].data.type,
+                    call[0].data.scheduledFor.toISOString(),
+                ]);
+
+                expect(scheduled).toContainEqual(['REMINDER_2H', '2026-09-29T16:00:00.000Z']);
+                expect(scheduled).toContainEqual(['REMINDER_24H', '2026-09-28T18:00:00.000Z']);
+            });
+        });
+
         describe('APPOINTMENT_RESCHEDULED - comparação com o relógio de Brasília', () => {
             beforeEach(() => {
                 // 18h UTC = 15h em Brasília.
