@@ -152,7 +152,7 @@ export class FallbackStrategiesService {
                         nextDateStr,
                         args.serviceId ? { serviceId: args.serviceId as string } : undefined,
                     );
-                    alternatives = nextDaySlots.standardStarts.slice(0, 3).map((slot: string) => ({
+                    alternatives = nextDaySlots.standardStarts.slice(0, 1).map((slot: string) => ({
                         dateTime: slot,
                         label: new Date(slot).toLocaleTimeString('pt-BR', {
                             hour: '2-digit',
@@ -160,7 +160,7 @@ export class FallbackStrategiesService {
                         }),
                     }));
                 } else {
-                    alternatives = slots.standardStarts.slice(0, 3).map((slot: string) => ({
+                    alternatives = slots.standardStarts.slice(0, 1).map((slot: string) => ({
                         dateTime: slot,
                         label: new Date(slot).toLocaleTimeString('pt-BR', {
                             hour: '2-digit',
@@ -174,7 +174,7 @@ export class FallbackStrategiesService {
         }
 
         const altsText = alternatives.length
-            ? ' Mas encontrei estas alternativas para você:'
+            ? ' Mas consigo outro horário pra você:'
             : ' E infelizmente não há outros horários disponíveis nesses dias.';
 
         return {
