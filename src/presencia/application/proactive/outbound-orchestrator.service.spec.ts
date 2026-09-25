@@ -74,5 +74,34 @@ describe('OutboundOrchestratorService', () => {
                 expect.objectContaining({ time: '15:00' }),
             );
         });
+
+        it('formata data e hora perto da virada do dia sem deslocar pro dia anterior por causa do TZ do processo', async () => {
+            const originalTz = process.env.TZ;
+            process.env.TZ = 'America/Sao_Paulo';
+
+            mockPrisma.appointment.findUnique.mockResolvedValue({
+                dateTime: new Date('2026-09-29T00:30:00.000Z'),
+                service: { name: 'Corte' },
+            });
+
+            try {
+                await service.send({
+                    tenantId: 'tenant-1',
+                    contactId: 'contact-1',
+                    triggerType: 'REMINDER_24H',
+                    appointmentId: 'apt-1',
+                });
+            } finally {
+                if (originalTz === undefined) {
+                    delete process.env.TZ;
+                } else {
+                    process.env.TZ = originalTz;
+                }
+            }
+
+            expect(mockTemplateResolver.resolve).toHaveBeenCalledWith(
+                expect.objectContaining({ date: '29/09', time: '00:30' }),
+            );
+        });
     });
 });
