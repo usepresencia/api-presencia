@@ -29,8 +29,13 @@ export interface ToolsContext {
     conversationId?: string;
 }
 
-/** Fuso dos negócios atendidos hoje (todos no Brasil); o servidor roda em UTC. */
-const BUSINESS_TIME_ZONE = 'America/Sao_Paulo';
+/**
+ * A agenda grava o horário de relógio do negócio como se fosse UTC
+ * ("2026-09-29T15:00:00.000Z" é 15h no estabelecimento; ver
+ * AvailabilitySlotsService.minutesToIsoDate). Por isso formatamos em UTC, sem
+ * converter para o fuso do negócio.
+ */
+const AGENDA_WALL_CLOCK_TIME_ZONE = 'UTC';
 
 /**
  * Resumo em pt-BR do horário agendado ("Agendado para terça às 15h (29/09/2026)").
@@ -40,7 +45,7 @@ const BUSINESS_TIME_ZONE = 'America/Sao_Paulo';
 export function formatAppointmentSummary(dateTime: Date): string {
     const parts = Object.fromEntries(
         new Intl.DateTimeFormat('pt-BR', {
-            timeZone: BUSINESS_TIME_ZONE,
+            timeZone: AGENDA_WALL_CLOCK_TIME_ZONE,
             weekday: 'long',
             day: '2-digit',
             month: '2-digit',

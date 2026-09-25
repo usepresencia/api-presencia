@@ -464,7 +464,7 @@ describe('nova tentativa com a ferramenta da ação', () => {
                     toolCalls: [
                         toolCall('submit_order', {
                             professionalProfileId: 'p1',
-                            dateTime: '2026-09-29T18:00:00.000Z',
+                            dateTime: '2026-09-29T15:00:00.000Z',
                         }),
                     ],
                 },
