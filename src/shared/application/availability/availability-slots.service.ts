@@ -86,7 +86,11 @@ export class AvailabilitySlotsService {
                 options.serviceId,
                 professionalProfileId,
             );
-            if (service) durationMinutes = service.durationMinutes;
+            // Serviço que não ocupa agenda (ex.: lavagem) tem prazo de entrega, não
+            // duração de atendimento: busca com a duração padrão.
+            if (service && service.occupiesSchedule !== false) {
+                durationMinutes = service.durationMinutes;
+            }
         }
 
         const workWindows = this.buildWorkWindows(

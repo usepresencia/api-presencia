@@ -169,8 +169,32 @@ describe('ToolsRegistryService: get_available_slots com ordem', () => {
         );
     });
 
-    it('com serviceId, ignora a ordem', async () => {
+    it('com ordem, ignora o serviceId e usa a duração da ordem', async () => {
         const { registry, basicsTools } = makeRegistry(order);
+        await registry.execute(call({ serviceId: 's2' }), context);
+        expect(basicsTools.getAvailableSlots).toHaveBeenCalledWith(
+            't1',
+            'p1',
+            '2026-09-29',
+            undefined,
+            15,
+        );
+    });
+
+    it('sem ordem, mantém o serviceId', async () => {
+        const { registry, basicsTools } = makeRegistry(null);
+        await registry.execute(call({ serviceId: 's1' }), context);
+        expect(basicsTools.getAvailableSlots).toHaveBeenCalledWith(
+            't1',
+            'p1',
+            '2026-09-29',
+            's1',
+            undefined,
+        );
+    });
+
+    it('com ordem vazia, mantém o serviceId', async () => {
+        const { registry, basicsTools } = makeRegistry(emptyOrder());
         await registry.execute(call({ serviceId: 's1' }), context);
         expect(basicsTools.getAvailableSlots).toHaveBeenCalledWith(
             't1',

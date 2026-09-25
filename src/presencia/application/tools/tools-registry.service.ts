@@ -75,14 +75,16 @@ export class ToolsRegistryService {
                     content = await this.basicsTools.listServices(context.tenantId);
                     break;
                 case 'get_available_slots': {
-                    const serviceId = args?.serviceId as string | undefined;
-                    // Sem serviceId, a busca usa a duração da ordem da sessão: coleta +
-                    // lavagem ocupam só os 15 min da coleta.
+                    let serviceId = args?.serviceId as string | undefined;
+                    // Com ordem aberta, a busca sempre usa a duração da ordem da sessão
+                    // (coleta + lavagem ocupam só os 15 min da coleta) e ignora o
+                    // serviceId que a IA mandar: um serviceId de lavagem buscaria 2 dias.
                     let durationMinutes: number | undefined;
-                    if (!serviceId?.trim() && context.conversationId) {
+                    if (context.conversationId) {
                         const order = await this.stateManager.getOrder(context.conversationId);
                         if (order && order.items.length > 0) {
                             durationMinutes = slotDurationFor(order);
+                            serviceId = undefined;
                         }
                     }
                     content = await this.basicsTools.getAvailableSlots(

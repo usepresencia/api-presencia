@@ -32,7 +32,7 @@ export const PRESENCIA_TOOL_DEFINITIONS: ToolDefinition[] = [
     {
         name: 'get_available_slots',
         description:
-            'Get available time slots for a professional on a given date. Returns standardStarts and quickFitStarts (ISO datetime arrays).',
+            'Get available time slots for a professional on a given date. Returns standardStarts and quickFitStarts (ISO datetime arrays). Com uma ordem de serviço aberta, a duração vem da própria ordem e serviceId não é necessário (é ignorado).',
         parameters: {
             type: 'object',
             properties: {
@@ -44,7 +44,8 @@ export const PRESENCIA_TOOL_DEFINITIONS: ToolDefinition[] = [
                 date: { type: 'string', description: 'Date in YYYY-MM-DD format' },
                 serviceId: {
                     type: 'string',
-                    description: 'Optional service id to use service duration for slot calculation',
+                    description:
+                        'Optional service id to use service duration for slot calculation. Ignorado quando há ordem de serviço aberta.',
                 },
             },
             required: ['tenantId', 'professionalProfileId', 'date'],
