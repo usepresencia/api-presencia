@@ -70,7 +70,7 @@ const MINIMAL_INPUT: PromptBuilderInput = {
 // ── freeze time for deterministic snapshots ──────────────────────────────────
 beforeAll(() => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-04-17T14:30:00'));
+    vi.setSystemTime(new Date('2026-04-17T14:30:00-03:00'));
 });
 
 afterAll(() => {
@@ -99,7 +99,7 @@ describe('PresenciaPromptBuilderService — data/hora atual usa o fuso de Brasí
         }
         // O resto do arquivo depende do relógio congelado pelo beforeAll global;
         // não usar vi.useRealTimers() aqui pra não descongelar os testes seguintes.
-        vi.setSystemTime(new Date('2026-04-17T14:30:00'));
+        vi.setSystemTime(new Date('2026-04-17T14:30:00-03:00'));
     });
 
     it('não muda o dia mesmo com o servidor rodando em UTC', () => {
