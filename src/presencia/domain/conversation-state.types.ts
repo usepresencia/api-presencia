@@ -11,6 +11,8 @@ export interface ConversationPendingData {
     escalatedAt?: string;
     lastEscalationReminderAt?: string;
     escalationReplied?: boolean;
+    /** Ordem de serviço (SessionOrder); validar com isSessionOrder ao ler. */
+    order?: unknown;
     [key: string]: unknown;
 }
 
@@ -50,6 +52,20 @@ export interface IConversationStateRepository {
      * em vez de chamar `incrementToolFailure` N vezes, chama esta uma vez com count=N.
      */
     incrementToolFailureBy(conversationId: string, toolName: string, count: number): Promise<void>;
+
+    /**
+     * Grava uma única chave de pendingData com jsonb_set, sem read-modify-write do
+     * objeto inteiro. Cria o estado da conversa se ainda não existir.
+     */
+    setPendingDataKey(
+        conversationId: string,
+        tenantId: string,
+        key: string,
+        value: unknown,
+    ): Promise<void>;
+
+    /** Remove uma única chave de pendingData. No-op se o estado não existir. */
+    removePendingDataKey(conversationId: string, key: string): Promise<void>;
 
     deleteOlderThan(cutoffDate: Date, tenantId?: string): Promise<number>;
 }

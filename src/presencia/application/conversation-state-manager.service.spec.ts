@@ -1,6 +1,7 @@
 import { ConversationStateManagerService } from './conversation-state-manager.service';
 import { TurnAccumulator } from './turn-accumulator';
 import type { IConversationStateRepository } from '../domain/conversation-state.types';
+import { emptyOrder } from '../domain/session-order';
 
 const makeState = (overrides: Record<string, unknown> = {}) => ({
     id: 'state-1',
@@ -23,6 +24,8 @@ const makeRepo = (
     incrementToolFailure: vi.fn().mockResolvedValue(undefined),
     incrementToolFailureBy: vi.fn().mockResolvedValue(undefined),
     deleteOlderThan: vi.fn().mockResolvedValue(0),
+    setPendingDataKey: vi.fn().mockResolvedValue(undefined),
+    removePendingDataKey: vi.fn().mockResolvedValue(undefined),
     ...overrides,
 });
 
@@ -204,5 +207,97 @@ describe('ConversationStateManagerService', () => {
                 }),
             );
         });
+    });
+});
+
+/** Repositório em memória que imita o jsonb_set: só mexe na chave pedida. */
+function makeMemoryRepo(): IConversationStateRepository {
+    let state: ReturnType<typeof makeState> | null = null;
+    const ensure = (conversationId: string, tenantId: string) => {
+        state ??= makeState({ conversationId, tenantId, pendingData: null });
+        return state;
+    };
+    return {
+        findByConversationId: vi.fn(async () => state),
+        upsert: vi.fn(async (conversationId, tenantId, data) => {
+            const s = ensure(conversationId, tenantId);
+            state = { ...s, ...data } as typeof s;
+            return state;
+        }),
+        incrementToolFailure: vi.fn(),
+        incrementToolFailureBy: vi.fn(),
+        deleteOlderThan: vi.fn(),
+        setPendingDataKey: vi.fn(async (conversationId, tenantId, key, value) => {
+            const s = ensure(conversationId, tenantId);
+            state = { ...s, pendingData: { ...(s.pendingData ?? {}), [key]: value } };
+        }),
+        removePendingDataKey: vi.fn(async (_conversationId, key) => {
+            if (!state?.pendingData) return;
+            const { [key]: _removed, ...rest } = state.pendingData as Record<string, unknown>;
+            state = { ...state, pendingData: rest };
+        }),
+    };
+}
+
+describe('ConversationStateManagerService: ordem de serviço', () => {
+    const order = {
+        ...emptyOrder(new Date('2026-09-25T00:00:00Z')),
+        items: [
+            {
+                serviceId: 's1',
+                name: 'Coleta ou entrega',
+                price: 10,
+                durationMinutes: 15,
+                occupiesSchedule: true,
+                quantity: 1,
+            },
+        ],
+        professionalProfileId: 'p1',
+    };
+
+    it('saveOrder grava só a chave order, e getOrder lê de volta', async () => {
+        const service = new ConversationStateManagerService(makeMemoryRepo());
+        await service.saveOrder('conv-1', 'tenant-1', order);
+        await expect(service.getOrder('conv-1')).resolves.toMatchObject({
+            items: order.items,
+            professionalProfileId: 'p1',
+        });
+    });
+
+    it('a ordem sobrevive a escalação, limpeza de estado e flush de tools do turno', async () => {
+        const service = new ConversationStateManagerService(makeMemoryRepo());
+        await service.saveOrder('conv-1', 'tenant-1', order);
+
+        await service.markEscalated('conv-1', 'tenant-1', 'data_not_found');
+        await service.clearState('conv-1', 'tenant-1');
+        const acc = new TurnAccumulator();
+        acc.trackToolUsed('add_order_item');
+        await service.flushTurnAccumulator('conv-1', 'tenant-1', acc);
+
+        await expect(service.getOrder('conv-1')).resolves.toMatchObject({ items: order.items });
+    });
+
+    it('clearOrder remove só a ordem', async () => {
+        const repo = makeMemoryRepo();
+        const service = new ConversationStateManagerService(repo);
+        await service.saveOrder('conv-1', 'tenant-1', order);
+        await service.markEscalated('conv-1', 'tenant-1', 'x');
+
+        await service.clearOrder('conv-1');
+
+        await expect(service.getOrder('conv-1')).resolves.toBeNull();
+        const state = await repo.findByConversationId('conv-1');
+        expect(state?.pendingData).toMatchObject({ escalated: true });
+    });
+
+    it('getOrder devolve null para lixo em pendingData.order', async () => {
+        const repo = makeRepo({
+            findByConversationId: vi
+                .fn()
+                .mockResolvedValue(makeState({ pendingData: { order: { items: 'x' } } })),
+        });
+        await expect(
+            new ConversationStateManagerService(repo).getOrder('conv-1'),
+        ).resolves.toBeNull();
     });
 });

@@ -23,7 +23,7 @@ export class StateCleanupCronService {
 
     /**
      * Executa às 3h AM todo dia.
-     * Deleta estados de conversa com updatedAt > 30 dias (padrão do cleanupOldStates).
+     * Deleta estados de conversa com updatedAt > 24h (padrão do cleanupOldStates).
      */
     @Cron(CronExpression.EVERY_DAY_AT_3AM)
     async runCleanup(): Promise<void> {

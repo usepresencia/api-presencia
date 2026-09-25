@@ -4,6 +4,7 @@ import type {
     ConversationPendingData,
 } from '../domain/conversation-state.types';
 import type { TurnAccumulator } from './turn-accumulator';
+import { isSessionOrder, type SessionOrder } from '../domain/session-order';
 
 /**
  * ConversationStateManagerService
@@ -217,6 +218,24 @@ export class ConversationStateManagerService {
                 `[STATE_MANAGER_ERROR] flushTurnAccumulator failed: ${error instanceof Error ? error.message : String(error)}`,
             );
         }
+    }
+
+    /** Ordem de serviço da conversa (ver session-order.ts), ou null se não houver. */
+    async getOrder(conversationId: string): Promise<SessionOrder | null> {
+        const state = await this.stateRepo.findByConversationId(conversationId);
+        const raw = (state?.pendingData as ConversationPendingData | null)?.order;
+        return isSessionOrder(raw) ? raw : null;
+    }
+
+    async saveOrder(conversationId: string, tenantId: string, order: SessionOrder): Promise<void> {
+        await this.stateRepo.setPendingDataKey(conversationId, tenantId, 'order', {
+            ...order,
+            updatedAt: new Date().toISOString(),
+        });
+    }
+
+    async clearOrder(conversationId: string): Promise<void> {
+        await this.stateRepo.removePendingDataKey(conversationId, 'order');
     }
 
     /**
