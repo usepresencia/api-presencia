@@ -28,6 +28,9 @@ import {
 } from '../../domain/session-order';
 import { formatAppointmentSummary, type ToolsContext } from './basics-tools.provider';
 
+/** Offset numérico no fim do horário ("-03:00", "+0000", "+01"). */
+const EXPLICIT_OFFSET = /T.*[+-]\d{2}(:?\d{2})?$/;
+
 /** Ordem no formato devolvido à IA: valores já formatados, sem campos técnicos além do serviceId. */
 export function presentOrder(order: SessionOrder) {
     return {
@@ -113,14 +116,35 @@ export class OrderToolsProvider {
         const current = (await this.stateManager.getOrder(context.conversationId)) ?? emptyOrder();
         let dateTime: string | undefined;
         if (args.dateTime !== undefined) {
-            const parsed = new Date(args.dateTime);
+            const raw = args.dateTime.trim();
+            // A agenda grava o relógio do negócio como UTC: um offset explícito
+            // ("-03:00") deslocaria o horário. Sem offset, lemos como UTC para não
+            // depender do fuso do servidor.
+            if (EXPLICIT_OFFSET.test(raw)) {
+                return JSON.stringify({
+                    success: false,
+                    error: 'dateTime com fuso explícito; use o horário exatamente como veio de get_available_slots',
+                });
+            }
+            const parsed = new Date(/z$/i.test(raw) ? raw : `${raw}Z`);
             if (Number.isNaN(parsed.getTime())) {
-                return JSON.stringify({ success: false, error: 'dateTime inválido; use ISO' });
+                return JSON.stringify({
+                    success: false,
+                    error: 'dateTime inválido; use o horário exatamente como veio de get_available_slots',
+                });
             }
             if (parsed < new Date()) {
                 return JSON.stringify({ success: false, error: 'Horário no passado' });
             }
             dateTime = parsed.toISOString();
+        }
+        if (args.professionalProfileId !== undefined) {
+            const error = await this.professionalError(
+                args.professionalProfileId,
+                current,
+                context.tenantId,
+            );
+            if (error) return JSON.stringify({ success: false, error });
         }
         const order = setDetails(current, {
             dateTime,
@@ -260,6 +284,22 @@ export class OrderToolsProvider {
             resumo: formatAppointmentSummary(dateTime),
             order: presentOrder(refreshed),
         });
+    }
+
+    /** V1: um profissional por ordem, e sempre do próprio tenant. */
+    private async professionalError(
+        professionalProfileId: string,
+        order: SessionOrder,
+        tenantId: string,
+    ): Promise<string | null> {
+        if (order.items.length > 0 && professionalProfileId !== order.professionalProfileId) {
+            return 'A ordem já tem itens de outro profissional; para trocar, remova os itens ou faça um agendamento separado';
+        }
+        const professionals = await this.professionalRepo.findMany({ tenantId });
+        if (!professionals.some(p => p.id === professionalProfileId)) {
+            return 'professionalProfileId desconhecido; use o profissional do CATÁLOGO DE SERVIÇOS';
+        }
+        return null;
     }
 
     private slotTaken(): string {

@@ -52,7 +52,10 @@ function makeProvider(opts: { freeStarts?: string[]; services?: typeof SERVICES 
     const emitter = { emit: vi.fn() };
     const provider = new OrderToolsProvider(
         serviceRepo as never,
-        { findById: vi.fn().mockResolvedValue({ displayName: 'Lavanderia Sol' }) } as never,
+        {
+            findById: vi.fn().mockResolvedValue({ displayName: 'Lavanderia Sol' }),
+            findMany: vi.fn().mockResolvedValue([{ id: 'p1' }, { id: 'p2' }]),
+        } as never,
         appointmentRepo as never,
         availability as never,
         stateManager as never,
@@ -125,17 +128,82 @@ describe('OrderToolsProvider: montar a ordem', () => {
         const { provider, current } = makeProvider();
         await provider.addOrderItem({ serviceId: 's-coleta' }, context);
 
-        await provider.setOrderDetails(
-            { dateTime: '2099-09-29T15:00', address: 'Rua A, 1' },
-            context,
-        );
-        expect(current()?.dateTime).toBe(new Date('2099-09-29T15:00').toISOString());
+        // Sem offset é relógio do negócio gravado como UTC, independente do fuso da máquina.
+        const originalTz = process.env.TZ;
+        process.env.TZ = 'America/Sao_Paulo';
+        try {
+            await provider.setOrderDetails(
+                { dateTime: '2099-09-29T15:00', address: 'Rua A, 1' },
+                context,
+            );
+        } finally {
+            process.env.TZ = originalTz;
+        }
+        expect(current()?.dateTime).toBe('2099-09-29T15:00:00.000Z');
         expect(current()?.address).toBe('Rua A, 1');
 
         const past = JSON.parse(
             await provider.setOrderDetails({ dateTime: '2000-01-01T10:00:00Z' }, context),
         );
         expect(past.success).toBe(false);
+    });
+
+    it('set_order_details aceita dateTime com Z', async () => {
+        const { provider, current } = makeProvider();
+        await provider.setOrderDetails({ dateTime: '2099-09-29T15:00:00.000Z' }, context);
+        expect(current()?.dateTime).toBe('2099-09-29T15:00:00.000Z');
+    });
+
+    it.each(['2099-09-29T15:00:00-03:00', '2099-09-29T15:00:00+0000', '2099-09-29T15:00+01'])(
+        'set_order_details recusa dateTime com offset explícito (%s) sem gravar',
+        async dateTime => {
+            const { provider, stateManager } = makeProvider();
+            const result = JSON.parse(await provider.setOrderDetails({ dateTime }, context));
+            expect(result.success).toBe(false);
+            expect(result.error).toContain('get_available_slots');
+            expect(stateManager.saveOrder).not.toHaveBeenCalled();
+        },
+    );
+
+    it('set_order_details recusa trocar o profissional de uma ordem com itens', async () => {
+        const { provider, stateManager, current } = makeProvider();
+        await provider.addOrderItem({ serviceId: 's-coleta' }, context);
+        const result = JSON.parse(
+            await provider.setOrderDetails({ professionalProfileId: 'p2' }, context),
+        );
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('profissional');
+        expect(stateManager.saveOrder).toHaveBeenCalledTimes(1);
+        expect(current()?.professionalProfileId).toBe('p1');
+    });
+
+    it('set_order_details aceita o mesmo profissional da ordem com itens', async () => {
+        const { provider, current } = makeProvider();
+        await provider.addOrderItem({ serviceId: 's-coleta' }, context);
+        const result = JSON.parse(
+            await provider.setOrderDetails({ professionalProfileId: 'p1' }, context),
+        );
+        expect(result.success).toBe(true);
+        expect(current()?.professionalProfileId).toBe('p1');
+    });
+
+    it('set_order_details recusa profissional que não é do tenant', async () => {
+        const { provider, stateManager } = makeProvider();
+        const result = JSON.parse(
+            await provider.setOrderDetails({ professionalProfileId: 'p-alheio' }, context),
+        );
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('profissional');
+        expect(stateManager.saveOrder).not.toHaveBeenCalled();
+    });
+
+    it('set_order_details aceita profissional do tenant em ordem sem itens', async () => {
+        const { provider, current } = makeProvider();
+        const result = JSON.parse(
+            await provider.setOrderDetails({ professionalProfileId: 'p2' }, context),
+        );
+        expect(result.success).toBe(true);
+        expect(current()?.professionalProfileId).toBe('p2');
     });
 
     it('sem conversationId devolve erro', async () => {
