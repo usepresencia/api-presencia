@@ -189,6 +189,21 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
                 serviceDurationSnapshot: entity.serviceDurationSnapshot ?? undefined,
                 servicePriceSnapshot: entity.servicePriceSnapshot ?? undefined,
                 professionalNameSnapshot: entity.professionalNameSnapshot ?? undefined,
+                ...(entity.items.length > 0
+                    ? {
+                          items: {
+                              create: entity.items.map(item => ({
+                                  serviceId: item.serviceId,
+                                  nameSnapshot: item.nameSnapshot,
+                                  priceSnapshot: item.priceSnapshot,
+                                  durationSnapshot: item.durationSnapshot,
+                                  occupiesSchedule: item.occupiesSchedule,
+                                  quantity: item.quantity,
+                                  position: item.position,
+                              })),
+                          },
+                      }
+                    : {}),
             },
         });
         return created.id;
