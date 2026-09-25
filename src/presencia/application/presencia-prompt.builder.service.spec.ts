@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, vi, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi, afterAll, afterEach } from 'vitest';
 import { PresenciaPromptBuilderService } from './presencia-prompt.builder.service';
 import type { PromptBuilderInput } from './presencia-prompt.builder.service';
 import type { TenantPolicyWithRelations } from '../domain/presencia-policy.types';
@@ -85,6 +85,34 @@ function buildPrompt(overrides: Partial<PromptBuilderInput> = {}): string {
 }
 
 // ── Structure tests ───────────────────────────────────────────────────────────
+
+describe('PresenciaPromptBuilderService — data/hora atual usa o fuso de Brasília', () => {
+    const originalTz = process.env.TZ;
+
+    afterEach(() => {
+        // process.env.TZ = undefined vira a string "undefined"; sem isso o resto
+        // do arquivo fica com o fuso trocado silenciosamente.
+        if (originalTz === undefined) {
+            delete process.env.TZ;
+        } else {
+            process.env.TZ = originalTz;
+        }
+        // O resto do arquivo depende do relógio congelado pelo beforeAll global;
+        // não usar vi.useRealTimers() aqui pra não descongelar os testes seguintes.
+        vi.setSystemTime(new Date('2026-04-17T14:30:00'));
+    });
+
+    it('não muda o dia mesmo com o servidor rodando em UTC', () => {
+        // 01:30 UTC de sábado é 22:30 de sexta em Brasília.
+        process.env.TZ = 'UTC';
+        vi.setSystemTime(new Date('2026-09-26T01:30:00.000Z'));
+
+        const prompt = buildPrompt();
+
+        expect(prompt).toContain('sexta-feira, 25 de setembro de 2026, 22:30');
+        expect(prompt).not.toContain('sábado');
+    });
+});
 
 describe('PresenciaPromptBuilderService — structure', () => {
     let prompt: string;
