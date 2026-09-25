@@ -552,3 +552,37 @@ describe('PresenciaPromptBuilderService: catálogo de serviços', () => {
         expect(svc.buildGroundingReference(MOCK_POLICY, catalog).join('\n')).toContain('R$ 50,00');
     });
 });
+
+describe('PresenciaPromptBuilderService: estratégia de agendamento', () => {
+    it('inclui a estratégia em confirmation com fluxo BOOKING ativo', () => {
+        const prompt = buildPrompt({
+            intent: 'confirmation',
+            pendingFlow: 'BOOKING',
+            flowStatus: 'ACTIVE',
+        });
+        expect(prompt).toContain('# ESTRATÉGIA CONSULTIVA DE AGENDAMENTO');
+    });
+
+    it('inclui a estratégia em confirmation com fluxo RESCHEDULE ativo', () => {
+        const prompt = buildPrompt({
+            intent: 'confirmation',
+            pendingFlow: 'RESCHEDULE',
+            flowStatus: 'ACTIVE',
+        });
+        expect(prompt).toContain('# ESTRATÉGIA CONSULTIVA DE AGENDAMENTO');
+    });
+
+    it('não inclui a estratégia em confirmation sem fluxo de agenda', () => {
+        const prompt = buildPrompt({ intent: 'confirmation', pendingFlow: 'CANCEL' });
+        expect(prompt).not.toContain('# ESTRATÉGIA CONSULTIVA DE AGENDAMENTO');
+    });
+
+    it('pede um horário por vez e não ensina lista de horários', () => {
+        const prompt = buildPrompt({ intent: 'booking', behaviorPolicy: 'STRICT' });
+        expect(prompt).toContain('UM horário concreto por vez');
+        expect(prompt).not.toContain('2-3 horários');
+        expect(prompt).not.toContain('2-3 opções');
+        expect(prompt).not.toContain('Encontrei 3 horários');
+        expect(prompt).not.toContain('Qual horário você prefere?');
+    });
+});

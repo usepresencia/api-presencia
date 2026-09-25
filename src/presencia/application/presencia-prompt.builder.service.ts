@@ -101,7 +101,7 @@ export class PresenciaPromptBuilderService {
                 this.buildCurrentDateTimeSection(),
                 this.buildClientContextSection(input.clientName, input.intent),
                 this.buildBehaviorPolicySection(input.behaviorPolicy, input.behaviorContext),
-                this.buildConsultiveToolStrategySection(input.intent),
+                this.buildConsultiveToolStrategySection(input.intent, input.pendingFlow),
                 this.buildFlowSection(
                     input.pendingFlow,
                     input.flowStatus,
@@ -403,8 +403,18 @@ ${oneQuestionRule}
 REGRA: Nunca mencione erros de sistema ao cliente. Se update_contact_name() falhar, continue a conversa normalmente usando o nome que o cliente informou.`;
     }
 
-    private buildConsultiveToolStrategySection(intent: Intent): string {
-        if (intent !== 'booking' && intent !== 'reschedule') {
+    /**
+     * Com fluxo de agenda ativo, respostas curtas ("Certo", "Pode ser") viram
+     * `confirmation`, e é nesses turnos que a IA consulta a agenda. Sem esta seção,
+     * as regras de apresentação de horários sumiam justamente ali.
+     */
+    private buildConsultiveToolStrategySection(intent: Intent, pendingFlow: string | null): string {
+        const schedulingFlowActive = pendingFlow === 'BOOKING' || pendingFlow === 'RESCHEDULE';
+        const applies =
+            intent === 'booking' ||
+            intent === 'reschedule' ||
+            (intent === 'confirmation' && schedulingFlowActive);
+        if (!applies) {
             return '';
         }
 
