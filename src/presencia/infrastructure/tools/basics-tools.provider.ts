@@ -37,12 +37,8 @@ export interface ToolsContext {
  */
 const AGENDA_WALL_CLOCK_TIME_ZONE = 'UTC';
 
-/**
- * Resumo em pt-BR do horário agendado ("Agendado para terça às 15h (29/09/2026)").
- * Sem ele, a IA confirmava "agendei pra terça às 15h" sem nenhum respaldo no tool
- * result ({ id, success }) e o grounding bloqueava um agendamento que deu certo.
- */
-export function formatAppointmentSummary(dateTime: Date): string {
+/** Partes do horário da agenda (relógio do negócio) em pt-BR. */
+function agendaDateTimeParts(dateTime: Date | string) {
     const parts = Object.fromEntries(
         new Intl.DateTimeFormat('pt-BR', {
             timeZone: AGENDA_WALL_CLOCK_TIME_ZONE,
@@ -54,13 +50,36 @@ export function formatAppointmentSummary(dateTime: Date): string {
             minute: '2-digit',
             hourCycle: 'h23',
         })
-            .formatToParts(dateTime)
+            .formatToParts(new Date(dateTime))
             .map(p => [p.type, p.value]),
     );
-    const weekday = parts.weekday.replace(/-feira$/, '');
     const hour = String(Number(parts.hour));
-    const time = parts.minute === '00' ? `${hour}h` : `${hour}h${parts.minute}`;
-    return `Agendado para ${weekday} às ${time} (${parts.day}/${parts.month}/${parts.year})`;
+    return {
+        weekday: parts.weekday.replace(/-feira$/, ''),
+        day: parts.day,
+        month: parts.month,
+        year: parts.year,
+        time: parts.minute === '00' ? `${hour}h` : `${hour}h${parts.minute}`,
+    };
+}
+
+/**
+ * Resumo em pt-BR do horário agendado ("Agendado para terça às 15h (29/09/2026)").
+ * Sem ele, a IA confirmava "agendei pra terça às 15h" sem nenhum respaldo no tool
+ * result ({ id, success }) e o grounding bloqueava um agendamento que deu certo.
+ */
+export function formatAppointmentSummary(dateTime: Date): string {
+    const p = agendaDateTimeParts(dateTime);
+    return `Agendado para ${p.weekday} às ${p.time} (${p.day}/${p.month}/${p.year})`;
+}
+
+/**
+ * Horário curto e legível da agenda ("terça 29/09 às 15h"), usado no prompt
+ * para a IA não repetir o ISO cru ao cliente.
+ */
+export function formatAgendaDateTime(dateTime: Date | string): string {
+    const p = agendaDateTimeParts(dateTime);
+    return `${p.weekday} ${p.day}/${p.month} às ${p.time}`;
 }
 
 const LIST_APPOINTMENTS_FOR_TENANT_PORT = Symbol('IListAppointmentsForTenantPort');

@@ -1,4 +1,8 @@
-import { BasicsToolsProvider, formatAppointmentSummary } from './basics-tools.provider';
+import {
+    BasicsToolsProvider,
+    formatAgendaDateTime,
+    formatAppointmentSummary,
+} from './basics-tools.provider';
 
 describe('BasicsToolsProvider.createAppointment', () => {
     let appointmentRepo: { save: ReturnType<typeof vi.fn> };
@@ -342,6 +346,18 @@ describe('formatAppointmentSummary: horário gravado é o relógio do negócio',
         );
         expect(formatAppointmentSummary(new Date('2026-09-29T01:00:00.000Z'))).toBe(
             'Agendado para terça às 1h (29/09/2026)',
+        );
+    });
+});
+
+describe('formatAgendaDateTime: horário curto para o prompt', () => {
+    it('15:00Z vira "terça 29/09 às 15h"', () => {
+        expect(formatAgendaDateTime('2026-09-29T15:00:00.000Z')).toBe('terça 29/09 às 15h');
+    });
+
+    it('mantém os minutos', () => {
+        expect(formatAgendaDateTime(new Date('2026-09-28T09:30:00.000Z'))).toBe(
+            'segunda 28/09 às 9h30',
         );
     });
 });

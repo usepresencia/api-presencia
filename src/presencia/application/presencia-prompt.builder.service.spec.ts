@@ -631,6 +631,12 @@ describe('PresenciaPromptBuilderService: ordem de serviço', () => {
         expect(prompt).toContain('Falta: horário');
     });
 
+    it('horário da ordem aparece legível, sem ISO nem conversão de fuso', () => {
+        const prompt = buildPrompt({ order: { ...order, dateTime: '2026-09-29T15:00:00.000Z' } });
+        expect(prompt).toContain('Horário: terça 29/09 às 15h');
+        expect(prompt).not.toContain('2026-09-29T15:00:00.000Z');
+    });
+
     it('sem ordem, a seção não aparece', () => {
         expect(buildPrompt({ order: null })).not.toContain('# ORDEM ATUAL');
     });

@@ -8,6 +8,7 @@ import type { SystemSegment } from '../domain/conversational-ai.provider';
 import type { SessionOrder } from '../domain/session-order';
 import { missingFields, orderTotal } from '../domain/session-order';
 import { formatCurrencyBRL } from '@/shared/utils/currency.util';
+import { formatAgendaDateTime } from '../infrastructure/tools/basics-tools.provider';
 
 export type FlowStatus = 'ACTIVE' | 'EXPIRED_OR_UNAVAILABLE' | null;
 
@@ -206,7 +207,7 @@ ${lines.join('\n')}`;
         return `# ORDEM ATUAL
 
 ${lines.join('\n')}
-Total: ${formatCurrencyBRL(orderTotal(order))} | Horário: ${order.dateTime ?? 'a definir'} | Endereço: ${order.address ?? 'não informado'}
+Total: ${formatCurrencyBRL(orderTotal(order))} | Horário: ${order.dateTime ? formatAgendaDateTime(order.dateTime) : 'a definir'} | Endereço: ${order.address ?? 'não informado'}
 ${next}`;
     }
 
