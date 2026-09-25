@@ -40,6 +40,7 @@ import { PresenciaToolsExecutorService } from './presencia-tools-executor.servic
 import { PresenciaPromptBuilderService } from './presencia-prompt.builder.service';
 import { TenantContextService } from './tenant-context.service';
 import { TextRedactionService } from './helpers/text-redaction.service';
+import { toolPayloadReportsFailure } from './helpers/tool-payload.util';
 import { serializeError } from '@/shared/infrastructure/logging/safe-error.serializer';
 import { EscalationOrchestratorService } from './escalation/escalation-orchestrator.service';
 import { OuvidoriaIngestBridgeService } from './ouvidoria/ouvidoria-ingest-bridge.service';
@@ -72,7 +73,7 @@ const GROUNDING_RETRY_MIN_REMAINING_MS = 10_000;
 
 /** Tools que gravam dados: se alguma teve sucesso, o turno não pode ser refeito. */
 const WRITE_TOOLS = [
-    'create_appointment',
+    'submit_order',
     'confirm_appointment',
     'cancel_appointment',
     'reschedule_appointment',
@@ -122,14 +123,14 @@ function buildGroundingRetryNote(claims: string[], actionTool?: string): string 
 }
 
 /**
- * Tool que conclui a ação afirmada ("agendei" → create_appointment). Na nova tentativa,
+ * Tool que conclui a ação afirmada ("agendei" → submit_order). Na nova tentativa,
  * `tool_choice: any` deixava o modelo cumprir a exigência com uma tool de leitura
  * (list_services) e repetir a afirmação; a tool da ação é o que prova o que ele disse.
  */
 function actionToolForClaims(actionClaims: string[]): string | undefined {
     for (const claim of actionClaims) {
         if (/^remar/.test(claim)) return 'reschedule_appointment';
-        if (/^(agend|marc|marq)/.test(claim)) return 'create_appointment';
+        if (/^(agend|marc|marq)/.test(claim)) return 'submit_order';
         if (/^confirm/.test(claim)) return 'confirm_appointment';
         if (/^cancel/.test(claim)) return 'cancel_appointment';
     }
@@ -1031,7 +1032,11 @@ export class PresenciaService {
                         } else {
                             // Sprint 3: acumular resultado para grounding factual pós-resposta
                             turnToolResults.push(content);
-                            successfulToolNames.add(tc.name);
+                            // Resultado com success:false ou error é resposta de negócio
+                            // (falta horário, horário ocupado), não prova de ação feita.
+                            if (!toolPayloadReportsFailure(content)) {
+                                successfulToolNames.add(tc.name);
+                            }
                             if (
                                 toolResult.status === 'fallback' &&
                                 (toolResult.data as any)?.status === 'fallback_data_not_found'
@@ -1319,11 +1324,11 @@ export class PresenciaService {
             // criado agora. Só a tool de ação correspondente ter rodado com sucesso
             // NESTE turno conta. Sem essa checagem separada, o respaldo cross-turno
             // acima (pensado pra preço/prazo/horário sugerido) deixava a IA afirmar
-            // "Agendei às 9h" sem nunca ter chamado create_appointment, só porque
+            // "Agendei às 9h" sem nunca ter chamado submit_order, só porque
             // "9h" já tinha aparecido numa sugestão anterior dela mesma.
             const actionClaims = this.factualGrounding.extractActionClaims(groundingContent);
             const actionToolSucceeded = [
-                'create_appointment',
+                'submit_order',
                 'confirm_appointment',
                 'cancel_appointment',
                 'reschedule_appointment',

@@ -65,25 +65,34 @@ export class FallbackStrategiesService {
 
         try {
             // Strategy 1: Time slot conflict
-            if (errorCode === 'TIME_SLOT_CONFLICT' && toolName === 'create_appointment') {
+            if (
+                errorCode === 'TIME_SLOT_CONFLICT' &&
+                (toolName === 'create_appointment' || toolName === 'submit_order')
+            ) {
                 return await this.fallbackTimeSlotConflict(args, context);
             }
 
             // Strategy 2: Service unavailable for professional
             if (
                 errorCode === 'SERVICE_NOT_AVAILABLE_FOR_PROFESSIONAL' &&
-                toolName === 'create_appointment'
+                (toolName === 'create_appointment' || toolName === 'submit_order')
             ) {
                 return await this.fallbackServiceUnavailable(args, context);
             }
 
             // Strategy 3: Date too far in future
-            if (errorCode === 'DATE_TOO_FAR_FUTURE' && toolName === 'create_appointment') {
+            if (
+                errorCode === 'DATE_TOO_FAR_FUTURE' &&
+                (toolName === 'create_appointment' || toolName === 'submit_order')
+            ) {
                 return await this.fallbackDateTooFar(args, context);
             }
 
             // Strategy 4: Date too close
-            if (errorCode === 'DATE_TOO_CLOSE' && toolName === 'create_appointment') {
+            if (
+                errorCode === 'DATE_TOO_CLOSE' &&
+                (toolName === 'create_appointment' || toolName === 'submit_order')
+            ) {
                 return await this.fallbackDateTooClose(args, context);
             }
 

@@ -113,22 +113,6 @@ export const PRESENCIA_TOOL_DEFINITIONS: ToolDefinition[] = [
         parameters: { type: 'object', properties: {} },
     },
     {
-        name: 'create_appointment',
-        description: 'Create a new appointment. Returns the created appointment id.',
-        parameters: {
-            type: 'object',
-            properties: {
-                tenantId: { type: 'string' },
-                contactId: { type: 'string' },
-                professionalProfileId: { type: 'string' },
-                serviceId: { type: 'string' },
-                dateTime: { type: 'string', description: 'ISO datetime' },
-                notes: { type: 'string' },
-            },
-            required: ['tenantId', 'contactId', 'professionalProfileId', 'dateTime'],
-        },
-    },
-    {
         name: 'confirm_appointment',
         description: 'Confirm an appointment. Only pending appointments can be confirmed.',
         parameters: {
