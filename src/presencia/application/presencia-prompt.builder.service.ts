@@ -18,6 +18,17 @@ export interface BehaviorContext {
     recentCancellations: Array<{ date: string; reason: string | null }>;
 }
 
+/** Serviço ativo do tenant com os ids que as tools esperam (ver TenantContextService). */
+export interface CatalogEntry {
+    serviceId: string;
+    name: string;
+    durationMinutes: number;
+    /** Já formatado em BRL ("R$ 50,00"). */
+    price: string;
+    professionalProfileId: string;
+    professionalName: string;
+}
+
 export interface PromptBuilderInput {
     tenantName: string;
     supervisorName: string;
@@ -32,6 +43,9 @@ export interface PromptBuilderInput {
     pendingFlow: string | null;
     flowStatus: FlowStatus;
     flowContextPreviousFlow: string | null;
+
+    /** Catálogo do tenant; sem ele a IA só via os ids no turno em que chamava list_services. */
+    catalog?: CatalogEntry[];
 
     burstWindow?: Array<{
         index: number;
@@ -124,11 +138,35 @@ export class PresenciaPromptBuilderService {
      * (FactualGroundingService). Só as seções de negócio: o prompt inteiro tem exemplos
      * e ancoraria valores que nunca foram consultados.
      */
-    buildGroundingReference(policy: TenantPolicyWithRelations): string[] {
+    buildGroundingReference(
+        policy: TenantPolicyWithRelations,
+        catalog: CatalogEntry[] = [],
+    ): string[] {
         return [
             this.buildBusinessContextSection(policy.businessContext),
             this.buildOperationalConstraintsSection(policy.operational),
+            this.buildCatalogSection(catalog),
         ].filter(section => section.length > 0);
+    }
+
+    /**
+     * Ids reais dos serviços e profissionais em todo turno. O histórico só carrega texto,
+     * então sem isto a IA inventava professionalProfileId ("UNKNOWN") nos turnos em que
+     * não tinha chamado list_services, e a agenda voltava vazia.
+     */
+    private buildCatalogSection(catalog: CatalogEntry[] | undefined): string {
+        if (!catalog || catalog.length === 0) {
+            return '';
+        }
+        const lines = catalog.map(
+            c =>
+                `- ${c.name}: serviceId=${c.serviceId}, professionalProfileId=${c.professionalProfileId} (${c.professionalName}), ${c.durationMinutes} min, ${c.price}`,
+        );
+        return `# CATÁLOGO DE SERVIÇOS
+
+Use exatamente estes ids ao chamar get_available_slots, get_professional_profile e create_appointment. Nunca invente ids.
+
+${lines.join('\n')}`;
     }
 
     /**
@@ -151,6 +189,7 @@ export class PresenciaPromptBuilderService {
             // Grupo A — Políticas de negócio
             this.buildBusinessContextSection(input.policy.businessContext),
             this.buildOperationalConstraintsSection(input.policy.operational),
+            this.buildCatalogSection(input.catalog),
             this.buildContentPoliciesSection(input.policy.content),
             this.buildEscalationGuidelinesSection(input.supervisorName),
 

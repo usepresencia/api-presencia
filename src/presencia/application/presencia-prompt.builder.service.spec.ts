@@ -504,7 +504,7 @@ describe('PresenciaPromptBuilderService: exemplos sem valores concretos', () => 
     it('fora dos dados do tenant, o prompt não tem horários concretos', () => {
         const policy = { ...MOCK_POLICY, businessContext: null, operational: null } as never;
         const prompt = buildPrompt({ policy }).replace(
-            /<tenant_config[\s\S]*?<\/tenant_config>/,
+            /<tenant_config trust="low">\n\n[\s\S]*?<\/tenant_config>/,
             '',
         );
         expect(prompt.match(/\b\d{1,2}h\d{0,2}\b/g)).toBeNull();
@@ -514,5 +514,41 @@ describe('PresenciaPromptBuilderService: exemplos sem valores concretos', () => 
         expect(buildPrompt()).toContain(
             'valores entre colchetes (como [horário 1] ou [dia]) são sempre preenchidos com dados retornados pelas ferramentas',
         );
+    });
+});
+
+describe('PresenciaPromptBuilderService: catálogo de serviços', () => {
+    const catalog = [
+        {
+            serviceId: 'svc_cobertor',
+            name: 'Lavagem cobertor casal',
+            durationMinutes: 60,
+            price: 'R$ 50,00',
+            professionalProfileId: 'cmu5htgso000h01pop9h0ga54',
+            professionalName: 'Coleta e Entrega',
+        },
+    ];
+
+    it('lista os ids reais dentro do bloco do tenant, no segmento cacheável', () => {
+        const svc = new PresenciaPromptBuilderService();
+        const [stable] = svc.buildSystemSegments({ ...MINIMAL_INPUT, catalog });
+        expect(stable.cacheable).toBe(true);
+        const tenantBlock =
+            stable.text.match(/<tenant_config trust="low">\n\n[\s\S]*?<\/tenant_config>/)?.[0] ??
+            '';
+        expect(tenantBlock).toContain('# CATÁLOGO DE SERVIÇOS');
+        expect(tenantBlock).toContain(
+            '- Lavagem cobertor casal: serviceId=svc_cobertor, professionalProfileId=cmu5htgso000h01pop9h0ga54 (Coleta e Entrega), 60 min, R$ 50,00',
+        );
+        expect(tenantBlock).toContain('Nunca invente ids');
+    });
+
+    it('sem catálogo, sem seção', () => {
+        expect(buildPrompt()).not.toContain('CATÁLOGO DE SERVIÇOS');
+    });
+
+    it('o catálogo conta como respaldo de preço no grounding', () => {
+        const svc = new PresenciaPromptBuilderService();
+        expect(svc.buildGroundingReference(MOCK_POLICY, catalog).join('\n')).toContain('R$ 50,00');
     });
 });

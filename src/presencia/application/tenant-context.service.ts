@@ -1,9 +1,13 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
+import { formatCurrencyBRL } from '@/shared/utils/currency.util';
+import type { CatalogEntry } from './presencia-prompt.builder.service';
 
 export interface TenantContext {
     tenantName: string;
     supervisorName: string;
+    /** Serviços ativos com os ids reais, injetados no prompt (ver buildCatalogSection). */
+    catalog: CatalogEntry[];
 }
 
 interface CacheEntry {
@@ -26,13 +30,27 @@ export class TenantContextService {
             return cached.value;
         }
 
-        const tenant = await this.prisma.tenant.findUnique({
-            where: { id: tenantId },
-            select: {
-                name: true,
-                owner: { select: { name: true } },
-            },
-        });
+        const [tenant, services] = await Promise.all([
+            this.prisma.tenant.findUnique({
+                where: { id: tenantId },
+                select: {
+                    name: true,
+                    owner: { select: { name: true } },
+                },
+            }),
+            this.prisma.service.findMany({
+                where: { tenantId, isActive: true },
+                select: {
+                    id: true,
+                    name: true,
+                    durationMinutes: true,
+                    price: true,
+                    professionalProfileId: true,
+                    professionalProfile: { select: { displayName: true } },
+                },
+                orderBy: { name: 'asc' },
+            }),
+        ]);
 
         if (!tenant) {
             throw new NotFoundException(`Tenant ${tenantId} não encontrado`);
@@ -41,6 +59,14 @@ export class TenantContextService {
         const context: TenantContext = {
             tenantName: tenant.name,
             supervisorName: tenant.owner?.name ?? 'Supervisor',
+            catalog: services.map(service => ({
+                serviceId: service.id,
+                name: service.name,
+                durationMinutes: service.durationMinutes,
+                price: formatCurrencyBRL(service.price.toNumber()),
+                professionalProfileId: service.professionalProfileId,
+                professionalName: service.professionalProfile.displayName,
+            })),
         };
 
         this.cache.set(tenantId, {

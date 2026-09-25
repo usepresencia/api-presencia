@@ -52,6 +52,19 @@ describe('OpenAIProvider.chat tool_choice', () => {
         expect(create.mock.calls[0][0].tool_choice).toBe('required');
     });
 
+    it('envia tool_choice de uma function específica quando pedido pelo nome', async () => {
+        const { provider, create } = makeProvider();
+        await provider.chat({
+            messages: [{ role: 'user', content: 'oi' }],
+            tools,
+            toolChoice: { name: 'list_services' },
+        });
+        expect(create.mock.calls[0][0].tool_choice).toEqual({
+            type: 'function',
+            function: { name: 'list_services' },
+        });
+    });
+
     it('não envia tool_choice por padrão', async () => {
         const { provider, create } = makeProvider();
         await provider.chat({ messages: [{ role: 'user', content: 'oi' }], tools });

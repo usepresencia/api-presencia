@@ -29,6 +29,35 @@ export interface ToolsContext {
     conversationId?: string;
 }
 
+/** Fuso dos negócios atendidos hoje (todos no Brasil); o servidor roda em UTC. */
+const BUSINESS_TIME_ZONE = 'America/Sao_Paulo';
+
+/**
+ * Resumo em pt-BR do horário agendado ("Agendado para terça às 15h (29/09/2026)").
+ * Sem ele, a IA confirmava "agendei pra terça às 15h" sem nenhum respaldo no tool
+ * result ({ id, success }) e o grounding bloqueava um agendamento que deu certo.
+ */
+function formatAppointmentSummary(dateTime: Date): string {
+    const parts = Object.fromEntries(
+        new Intl.DateTimeFormat('pt-BR', {
+            timeZone: BUSINESS_TIME_ZONE,
+            weekday: 'long',
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            hourCycle: 'h23',
+        })
+            .formatToParts(dateTime)
+            .map(p => [p.type, p.value]),
+    );
+    const weekday = parts.weekday.replace(/-feira$/, '');
+    const hour = String(Number(parts.hour));
+    const time = parts.minute === '00' ? `${hour}h` : `${hour}h${parts.minute}`;
+    return `Agendado para ${weekday} às ${time} (${parts.day}/${parts.month}/${parts.year})`;
+}
+
 const LIST_APPOINTMENTS_FOR_TENANT_PORT = Symbol('IListAppointmentsForTenantPort');
 
 /**
@@ -74,6 +103,37 @@ export class BasicsToolsProvider {
      *
      * Lista todos os serviços de um tenant
      */
+    /**
+     * Valida o professionalProfileId que a IA mandou (texto gerado pelo LLM, pode vir
+     * inventado: "UNKNOWN", "prof-coleta-entrega"). Id do tenant: segue. Id desconhecido
+     * com um único profissional: usa esse. Senão: erro com os ids válidos, para a IA
+     * corrigir em vez de ler uma lista de horários vazia como "sem disponibilidade".
+     */
+    private async resolveProfessionalId(
+        tenantId: string,
+        requestedId: string | undefined,
+    ): Promise<{ id: string } | { errorJson: string }> {
+        const professionals = await this.professionalRepo.findMany({ tenantId });
+        if (requestedId && professionals.some(p => p.id === requestedId)) {
+            return { id: requestedId };
+        }
+        if (professionals.length === 1) {
+            this.logger.warn(
+                `[TOOL_PROFESSIONAL_RESOLVED]: professionalProfileId "${requestedId ?? ''}" desconhecido, usando o único profissional do tenant (${professionals[0].id})`,
+            );
+            return { id: professionals[0].id };
+        }
+        return {
+            errorJson: JSON.stringify({
+                error: `professionalProfileId desconhecido (${requestedId ?? 'vazio'}); use um destes`,
+                validProfessionals: professionals.map(p => ({
+                    professionalProfileId: p.id,
+                    name: p.displayName,
+                })),
+            }),
+        };
+    }
+
     async listServices(tenantId: string): Promise<string> {
         this.logger.debug(`[TOOL_LIST_SERVICES]: Listing services for tenant ${tenantId}`);
 
@@ -125,9 +185,13 @@ export class BasicsToolsProvider {
             if (Number.isNaN(d.getTime())) {
                 return JSON.stringify({ error: 'Invalid date format. Use YYYY-MM-DD.' });
             }
+            const professional = await this.resolveProfessionalId(tenantId, professionalProfileId);
+            if ('errorJson' in professional) {
+                return professional.errorJson;
+            }
             const slots = await this.availabilitySlotsService.getAvailableSlots(
                 tenantId,
-                professionalProfileId,
+                professional.id,
                 date,
                 serviceId?.trim() ? { serviceId: serviceId.trim() } : undefined,
             );
@@ -151,10 +215,11 @@ export class BasicsToolsProvider {
         );
 
         try {
-            if (!professionalProfileId) {
-                return JSON.stringify({ error: 'Missing professionalProfileId' });
+            const professional = await this.resolveProfessionalId(tenantId, professionalProfileId);
+            if ('errorJson' in professional) {
+                return professional.errorJson;
             }
-            const profile = await this.professionalRepo.findById(professionalProfileId, {
+            const profile = await this.professionalRepo.findById(professional.id, {
                 includeServices: false,
             });
             if (!profile || profile.tenantId !== tenantId) {
@@ -225,16 +290,24 @@ export class BasicsToolsProvider {
             // ter gastado as tentativas de retry (retry não ajuda: o erro é
             // determinístico, tentar de novo com o mesmo args nunca funciona).
             const contactId = context.contactId ?? (args?.contactId as string);
-            const professionalProfileId = args?.professionalProfileId as string;
+            const requestedProfessionalId = args?.professionalProfileId as string | undefined;
             const dateTimeStr = args?.dateTime as string;
             const serviceId = (args?.serviceId as string) ?? null;
             const notes = (args?.notes as string) ?? null;
 
-            if (!contactId || !professionalProfileId || !dateTimeStr) {
+            if (!contactId || !dateTimeStr) {
                 return JSON.stringify({
                     error: 'Missing required: contactId, professionalProfileId, dateTime',
                 });
             }
+            const professional = await this.resolveProfessionalId(
+                tenantId,
+                requestedProfessionalId,
+            );
+            if ('errorJson' in professional) {
+                return professional.errorJson;
+            }
+            const professionalProfileId = professional.id;
 
             const dateTime = new Date(dateTimeStr);
             if (isNaN(dateTime.getTime())) {
@@ -298,7 +371,11 @@ export class BasicsToolsProvider {
             await this.emitFlowCompletedAndClearPendingFlow(context, 'BOOKING');
 
             this.logger.debug(`[TOOL_CREATE_APPOINTMENT]: Appointment created: ${id}`);
-            return JSON.stringify({ id, success: true });
+            return JSON.stringify({
+                id,
+                success: true,
+                resumo: formatAppointmentSummary(dateTime),
+            });
         } catch (err: unknown) {
             const code =
                 err && typeof err === 'object' && 'code' in err

@@ -74,6 +74,11 @@ export class OpenAIProvider implements IConversationalAiProvider {
             body.tools = this.toOpenAITools(options.tools);
             if (options.toolChoice === 'any') {
                 body.tool_choice = 'required';
+            } else if (typeof options.toolChoice === 'object') {
+                body.tool_choice = {
+                    type: 'function',
+                    function: { name: options.toolChoice.name },
+                };
             }
         }
 

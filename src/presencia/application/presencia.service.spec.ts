@@ -451,3 +451,135 @@ describe('achados da revisão final', () => {
         expect(deps.llmMetrics.recordGroundingRetry).toHaveBeenCalledWith('tenant-1', 'skipped');
     });
 });
+
+describe('nova tentativa com a ferramenta da ação', () => {
+    it('regressão 2026-09-25: "agendei" sem create_appointment exige create_appointment na nova tentativa', async () => {
+        const { service, deps } = makeService({
+            intent: 'confirmation',
+            chat: [
+                { content: '', toolCalls: [toolCall('list_services')] },
+                { content: 'Prontinho, agendei pra terça às 15h!' },
+                {
+                    content: '',
+                    toolCalls: [
+                        toolCall('create_appointment', {
+                            professionalProfileId: 'p1',
+                            dateTime: '2026-09-29T18:00:00.000Z',
+                        }),
+                    ],
+                },
+                { content: 'Prontinho, agendei pra terça às 15h!' },
+            ],
+        });
+        deps.toolsExecutor.executeWithRetry.mockImplementation(async (tc: { name: string }) =>
+            tc.name === 'create_appointment'
+                ? {
+                      status: 'success',
+                      data: '{"id":"appt_1","success":true,"resumo":"Agendado para terça às 15h (29/09/2026)"}',
+                  }
+                : { status: 'success', data: '{"services":[]}' },
+        );
+        await expect(service.processMessage(baseParams)).resolves.toBe(
+            'Prontinho, agendei pra terça às 15h!',
+        );
+        const retryCall = deps.aiProvider.chat.mock.calls[2][0];
+        expect(retryCall.toolChoice).toEqual({ name: 'create_appointment' });
+        expect(retryCall.systemPrompt[retryCall.systemPrompt.length - 1].text).toContain(
+            'create_appointment',
+        );
+        expect(deps.llmMetrics.recordGroundingRetry).toHaveBeenCalledWith('tenant-1', 'recovered');
+    });
+
+    it.each([
+        ['Confirmei seu horário!', 'confirm_appointment'],
+        ['Cancelei pra você.', 'cancel_appointment'],
+        ['Remarquei pra amanhã.', 'reschedule_appointment'],
+    ])('"%s" exige %s', async (reply, tool) => {
+        const { service, deps } = makeService({
+            intent: 'greeting',
+            chat: [{ content: reply }, { content: reply }],
+        });
+        await service.processMessage(baseParams);
+        expect(deps.aiProvider.chat.mock.calls[1][0].toolChoice).toEqual({ name: tool });
+    });
+});
+
+describe('catálogo do tenant', () => {
+    it('passa o catálogo para o prompt e para o grounding', async () => {
+        const { service, deps } = makeService({ intent: 'greeting', chat: [{ content: 'Oi!' }] });
+        const catalog = [
+            {
+                serviceId: 'svc_1',
+                name: 'Lavagem',
+                durationMinutes: 60,
+                price: 'R$ 50,00',
+                professionalProfileId: 'prof_1',
+                professionalName: 'Coleta',
+            },
+        ];
+        deps.tenantContextService.getTenantContext.mockResolvedValue({
+            tenantName: 'Demo',
+            supervisorName: 'Ana',
+            catalog,
+        });
+        await service.processMessage(baseParams);
+        expect(deps.promptBuilder.buildSystemSegments).toHaveBeenCalledWith(
+            expect.objectContaining({ catalog }),
+        );
+        expect(deps.promptBuilder.buildGroundingReference).toHaveBeenCalledWith(
+            expect.anything(),
+            catalog,
+        );
+    });
+});
+
+describe('intenção dentro de um agendamento novo', () => {
+    function setup(futureAppointments: number) {
+        const { service, deps } = makeService({
+            intent: 'reschedule',
+            chat: [{ content: 'Entendi, prefere à tarde.' }],
+        });
+        deps.conversationStateRepo.findByConversationId.mockResolvedValue({
+            pendingFlow: 'BOOKING',
+            unknownStreak: 0,
+        });
+        deps.conversationRepo.findById.mockResolvedValue({ id: 'conv-1', contactId: 'contact-1' });
+        (deps.prisma as Record<string, unknown>).contact = {
+            findUnique: vi.fn().mockResolvedValue(null),
+        };
+        (deps.prisma as Record<string, unknown>).contactBehaviorSnapshot = {
+            findUnique: vi.fn().mockResolvedValue(null),
+        };
+        (deps.prisma as Record<string, unknown>).appointment = {
+            count: vi.fn().mockResolvedValue(futureAppointments),
+        };
+        return { service, deps };
+    }
+
+    it('regressão 2026-09-25: "reschedule" com fluxo BOOKING e sem agendamento futuro vira booking', async () => {
+        const { service, deps } = setup(0);
+        await service.processMessage({
+            ...baseParams,
+            contentText: 'Na verdade preciso que seja a tarde...',
+        });
+        expect(deps.promptBuilder.buildSystemSegments).toHaveBeenCalledWith(
+            expect.objectContaining({ intent: 'booking' }),
+        );
+        expect(deps.conversationStateRepo.upsert).toHaveBeenCalledWith(
+            'conv-1',
+            'tenant-1',
+            expect.objectContaining({ lastIntent: 'booking', pendingFlow: 'BOOKING' }),
+        );
+    });
+
+    it('com agendamento futuro, reschedule é mantido', async () => {
+        const { service, deps } = setup(1);
+        await service.processMessage({
+            ...baseParams,
+            contentText: 'Quero mudar meu horário de amanhã',
+        });
+        expect(deps.promptBuilder.buildSystemSegments).toHaveBeenCalledWith(
+            expect.objectContaining({ intent: 'reschedule' }),
+        );
+    });
+});

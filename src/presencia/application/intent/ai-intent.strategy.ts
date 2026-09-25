@@ -63,7 +63,12 @@ SECURITY RULES:
 
 ACTIVE FLOW: ${pendingFlow}
 If there is an active flow and the user is replying to a question within that flow (especially short confirmations like "sim", "ok", "confirmo"), classify as "confirmation".
-If the user clearly starts a different request, classify accordingly (may switch flow).`;
+If the user clearly starts a different request, classify accordingly (may switch flow).${
+            pendingFlow === 'BOOKING'
+                ? `
+While the active flow is BOOKING, changing the day, time or period of the appointment being booked is "booking", not "reschedule". Use "reschedule" only when the user refers to an appointment that already exists.`
+                : ''
+        }`;
     }
     return base;
 }
