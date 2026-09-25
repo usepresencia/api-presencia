@@ -4,8 +4,12 @@ import { PrismaService } from '@/shared/infrastructure/persistence/prisma.servic
 import { DOMAIN_EVENT_TOPIC, type IDomainEvent } from '@/presencia/domain/domain-event.types';
 import { GoogleCalendarService } from '@/integrations/google/google-calendar.service';
 import { GOOGLE_CALENDAR_CONNECTION_REPOSITORY } from '@/shared/infrastructure/persistence/agenda-persistence.module';
-import type { IGoogleCalendarConnectionRepository } from '@/shared/model/repositories/google-calendar.repository.interface';
+import type {
+    GoogleCalendarConnection,
+    IGoogleCalendarConnectionRepository,
+} from '@/shared/model/repositories/google-calendar.repository.interface';
 import { AppointmentPrismaRepository } from '@/shared/infrastructure/persistence/appointment.prisma.repository';
+import { AppointmentStatus } from '@/shared/model/value-objects/appointment-status.vo';
 
 // Eventos de agendamento refletidos no Google Calendar
 const SYNCED_EVENTS: ReadonlySet<IDomainEvent['type']> = new Set([
@@ -45,11 +49,20 @@ export class GoogleCalendarSyncListener {
             );
             if (!connection) return;
 
+            // Agendamento já cancelado no banco (eventos fora de ordem): nunca cria
+            // nem atualiza evento; só garante que nada dele fique no Google
+            const cancelled = apt.status === AppointmentStatus.cancelled;
+
             switch (event.type) {
                 case 'APPOINTMENT_CREATED':
+                    if (cancelled) return;
                     await this.googleCalendar.createEventFromAppointment(apt, connection);
                     return;
                 case 'APPOINTMENT_RESCHEDULED': {
+                    if (cancelled) {
+                        await this.deleteAllEvents(connection, apt.id);
+                        return;
+                    }
                     const eventId = await this.googleCalendar.findEventIdByAppointment(
                         connection,
                         apt.id,
@@ -65,14 +78,9 @@ export class GoogleCalendarSyncListener {
                     }
                     return;
                 }
-                case 'APPOINTMENT_CANCELLED': {
-                    const eventId = await this.googleCalendar.findEventIdByAppointment(
-                        connection,
-                        apt.id,
-                    );
-                    if (eventId) await this.googleCalendar.deleteEvent(connection, eventId);
+                case 'APPOINTMENT_CANCELLED':
+                    await this.deleteAllEvents(connection, apt.id);
                     return;
-                }
             }
         } catch (error) {
             this.logger.error(
@@ -80,6 +88,20 @@ export class GoogleCalendarSyncListener {
                     error instanceof Error ? error.message : String(error)
                 }`,
             );
+        }
+    }
+
+    /** Apaga todos os eventos do Google com a marca do agendamento. */
+    private async deleteAllEvents(
+        connection: GoogleCalendarConnection,
+        appointmentId: string,
+    ): Promise<void> {
+        const eventIds = await this.googleCalendar.findEventIdsByAppointment(
+            connection,
+            appointmentId,
+        );
+        for (const eventId of eventIds) {
+            await this.googleCalendar.deleteEvent(connection, eventId);
         }
     }
 

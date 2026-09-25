@@ -14,6 +14,9 @@ export const PRESENCIA_APPOINTMENT_PROPERTY = 'presenciaAppointmentId';
 // Fallback de 30min se não houver snapshot de duração
 const DEFAULT_EVENT_DURATION_MINUTES = 30;
 
+// Limite de segurança contra loop de paginação na busca por agendamento
+const MAX_LOOKUP_PAGES = 10;
+
 @Injectable()
 export class GoogleCalendarService {
     private readonly logger = new Logger(GoogleCalendarService.name);
@@ -109,6 +112,48 @@ export class GoogleCalendarService {
 
         const json = (await res.json()) as { items?: Array<{ id?: string }> };
         return json.items?.[0]?.id ?? null;
+    }
+
+    /**
+     * Lista todos os eventos com a marca do agendamento (pode haver mais de um, ex.:
+     * criado de novo após falha na busca). Falha HTTP loga warn e devolve o que já
+     * foi lido até então.
+     */
+    async findEventIdsByAppointment(
+        connection: GoogleCalendarConnection,
+        appointmentId: string,
+    ): Promise<string[]> {
+        const accessToken = await this.ensureAccessToken(connection);
+        const filter = encodeURIComponent(`${PRESENCIA_APPOINTMENT_PROPERTY}=${appointmentId}`);
+        const baseUrl = `${this.eventsUrl(connection)}?privateExtendedProperty=${filter}&showDeleted=false`;
+        const ids: string[] = [];
+        let pageToken: string | undefined;
+
+        for (let page = 0; page < MAX_LOOKUP_PAGES; page++) {
+            const url = pageToken
+                ? `${baseUrl}&pageToken=${encodeURIComponent(pageToken)}`
+                : baseUrl;
+            const res = await fetch(url, {
+                method: 'GET',
+                headers: { Authorization: `Bearer ${accessToken}` },
+            });
+            if (!res.ok) {
+                this.logger.warn(`Failed to list Google Calendar events: ${res.status}`);
+                return ids;
+            }
+
+            const json = (await res.json()) as {
+                items?: Array<{ id?: string }>;
+                nextPageToken?: string;
+            };
+            for (const item of json.items ?? []) {
+                if (item.id) ids.push(item.id);
+            }
+            if (!json.nextPageToken) break;
+            pageToken = json.nextPageToken;
+        }
+
+        return ids;
     }
 
     /** Atualiza início/fim do evento com o horário atual do agendamento. */

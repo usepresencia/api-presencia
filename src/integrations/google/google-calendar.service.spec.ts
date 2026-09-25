@@ -148,6 +148,35 @@ describe('GoogleCalendarService', () => {
         });
     });
 
+    describe('findEventIdsByAppointment', () => {
+        it('lista todos os eventos da marca do agendamento, paginando', async () => {
+            fetchMock
+                .mockResolvedValueOnce(
+                    jsonResponse(200, {
+                        items: [{ id: 'ev_1' }, { id: 'ev_2' }],
+                        nextPageToken: 'p2',
+                    }),
+                )
+                .mockResolvedValueOnce(jsonResponse(200, { items: [{ id: 'ev_3' }] }));
+
+            const ids = await service.findEventIdsByAppointment(connection(), 'apt_1');
+
+            expect(ids).toEqual(['ev_1', 'ev_2', 'ev_3']);
+            const firstUrl = fetchMock.mock.calls[0][0] as string;
+            expect(firstUrl).toBe(
+                'https://www.googleapis.com/calendar/v3/calendars/primary/events' +
+                    '?privateExtendedProperty=presenciaAppointmentId%3Dapt_1&showDeleted=false',
+            );
+            expect(fetchMock.mock.calls[1][0] as string).toBe(`${firstUrl}&pageToken=p2`);
+        });
+
+        it('devolve lista vazia e não lança quando a API falha', async () => {
+            fetchMock.mockResolvedValue(jsonResponse(500));
+
+            expect(await service.findEventIdsByAppointment(connection(), 'apt_1')).toEqual([]);
+        });
+    });
+
     describe('updateEventFromAppointment', () => {
         it('faz PATCH com o novo horário no instante real', async () => {
             fetchMock.mockResolvedValue(jsonResponse(200, { id: 'ev_1' }));

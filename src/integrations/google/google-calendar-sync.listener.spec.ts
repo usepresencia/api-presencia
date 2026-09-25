@@ -216,4 +216,50 @@ describe('GoogleCalendarSyncListener', () => {
         await expect(listener.handle(event('APPOINTMENT_CANCELLED'))).resolves.toBeUndefined();
         expect(errorSpy).toHaveBeenCalled();
     });
+
+    describe('agendamento relido já cancelado', () => {
+        beforeEach(() => {
+            prisma.appointment.findFirst.mockResolvedValue(appointmentRow({ status: 'cancelled' }));
+        });
+
+        it('APPOINTMENT_CREATED não cria evento', async () => {
+            await listener.handle(event('APPOINTMENT_CREATED'));
+
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('APPOINTMENT_RESCHEDULED apaga o evento em vez de atualizar', async () => {
+            fetchMock
+                .mockResolvedValueOnce(jsonResponse(200, { items: [{ id: 'ev_1' }] }))
+                .mockResolvedValueOnce(jsonResponse(204));
+
+            await listener.handle(event('APPOINTMENT_RESCHEDULED'));
+
+            expect(calls().map(c => c.method)).toEqual(['GET', 'DELETE']);
+            expect(calls()[1].url).toBe(`${EVENTS_URL}/ev_1`);
+        });
+
+        it('APPOINTMENT_RESCHEDULED sem evento não cria nada', async () => {
+            fetchMock.mockResolvedValueOnce(jsonResponse(200, { items: [] }));
+
+            await listener.handle(event('APPOINTMENT_RESCHEDULED'));
+
+            expect(calls().map(c => c.method)).toEqual(['GET']);
+        });
+    });
+
+    it('APPOINTMENT_CANCELLED apaga todos os eventos com a marca do agendamento', async () => {
+        fetchMock
+            .mockResolvedValueOnce(jsonResponse(200, { items: [{ id: 'ev_1' }, { id: 'ev_2' }] }))
+            .mockResolvedValue(jsonResponse(204));
+
+        await listener.handle(event('APPOINTMENT_CANCELLED'));
+
+        const [find, ...deletes] = calls();
+        expect(find.url).not.toContain('maxResults=1');
+        expect(deletes).toEqual([
+            { url: `${EVENTS_URL}/ev_1`, method: 'DELETE', body: undefined },
+            { url: `${EVENTS_URL}/ev_2`, method: 'DELETE', body: undefined },
+        ]);
+    });
 });
