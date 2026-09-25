@@ -85,6 +85,71 @@ export class GoogleCalendarService {
     }
 
     /**
+     * Acha o evento do Google criado para o agendamento (pela propriedade privada).
+     * Falha HTTP loga warn e devolve null.
+     */
+    async findEventIdByAppointment(
+        connection: GoogleCalendarConnection,
+        appointmentId: string,
+    ): Promise<string | null> {
+        const accessToken = await this.ensureAccessToken(connection);
+        const filter = encodeURIComponent(`${PRESENCIA_APPOINTMENT_PROPERTY}=${appointmentId}`);
+        const res = await fetch(
+            `${this.eventsUrl(connection)}?privateExtendedProperty=${filter}&showDeleted=false&maxResults=1`,
+            {
+                method: 'GET',
+                headers: { Authorization: `Bearer ${accessToken}` },
+            },
+        );
+
+        if (!res.ok) {
+            this.logger.warn(`Failed to find Google Calendar event: ${res.status}`);
+            return null;
+        }
+
+        const json = (await res.json()) as { items?: Array<{ id?: string }> };
+        return json.items?.[0]?.id ?? null;
+    }
+
+    /** Atualiza início/fim do evento com o horário atual do agendamento. */
+    async updateEventFromAppointment(
+        connection: GoogleCalendarConnection,
+        eventId: string,
+        appointment: AppointmentEntity,
+    ): Promise<void> {
+        const accessToken = await this.ensureAccessToken(connection);
+        const res = await fetch(`${this.eventsUrl(connection)}/${encodeURIComponent(eventId)}`, {
+            method: 'PATCH',
+            headers: {
+                Authorization: `Bearer ${accessToken}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(this.buildEventTiming(appointment)),
+        });
+
+        if (!res.ok) {
+            this.logger.warn(`Failed to update Google Calendar event: ${res.status}`);
+        }
+    }
+
+    /** Apaga o evento. 404/410 (já não existe) contam como sucesso. */
+    async deleteEvent(connection: GoogleCalendarConnection, eventId: string): Promise<void> {
+        const accessToken = await this.ensureAccessToken(connection);
+        const res = await fetch(`${this.eventsUrl(connection)}/${encodeURIComponent(eventId)}`, {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${accessToken}` },
+        });
+
+        if (!res.ok && res.status !== 404 && res.status !== 410) {
+            this.logger.warn(`Failed to delete Google Calendar event: ${res.status}`);
+        }
+    }
+
+    private eventsUrl(connection: GoogleCalendarConnection): string {
+        return `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(connection.calendarId)}/events`;
+    }
+
+    /**
      * Início e fim do evento no Google. O dateTime do agendamento é relógio de
      * parede de Brasília expresso como UTC; o Google espera o instante real.
      */

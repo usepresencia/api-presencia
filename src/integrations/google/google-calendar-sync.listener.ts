@@ -7,6 +7,13 @@ import { GOOGLE_CALENDAR_CONNECTION_REPOSITORY } from '@/shared/infrastructure/p
 import type { IGoogleCalendarConnectionRepository } from '@/shared/model/repositories/google-calendar.repository.interface';
 import { AppointmentPrismaRepository } from '@/shared/infrastructure/persistence/appointment.prisma.repository';
 
+// Eventos de agendamento refletidos no Google Calendar
+const SYNCED_EVENTS: ReadonlySet<IDomainEvent['type']> = new Set([
+    'APPOINTMENT_CREATED',
+    'APPOINTMENT_RESCHEDULED',
+    'APPOINTMENT_CANCELLED',
+]);
+
 @Injectable()
 export class GoogleCalendarSyncListener {
     private readonly logger = new Logger(GoogleCalendarSyncListener.name);
@@ -20,29 +27,56 @@ export class GoogleCalendarSyncListener {
 
     @OnEvent(DOMAIN_EVENT_TOPIC, { async: true })
     async handle(event: IDomainEvent): Promise<void> {
-        if (event.type !== 'APPOINTMENT_CREATED' || !event.appointmentId) return;
+        if (!SYNCED_EVENTS.has(event.type) || !event.appointmentId) return;
 
         try {
+            // Sempre relê o agendamento: a remarcação usa o dateTime atual do banco
             const aptRepo = new AppointmentPrismaRepository(this.prisma);
             const apt = await aptRepo.findByIdAndProfessionalProfileId(
                 event.appointmentId,
                 event.tenantId,
-                // professionalProfileId será resolvido via select direto abaixo
                 await this.resolveProfessionalProfileId(event.appointmentId),
             );
             if (!apt) return;
 
-            const professionalProfileId = apt.professionalProfileId;
             const connection = await this.connections.findByProfessionalProfileId(
                 event.tenantId,
-                professionalProfileId,
+                apt.professionalProfileId,
             );
             if (!connection) return;
 
-            await this.googleCalendar.createEventFromAppointment(apt, connection);
+            switch (event.type) {
+                case 'APPOINTMENT_CREATED':
+                    await this.googleCalendar.createEventFromAppointment(apt, connection);
+                    return;
+                case 'APPOINTMENT_RESCHEDULED': {
+                    const eventId = await this.googleCalendar.findEventIdByAppointment(
+                        connection,
+                        apt.id,
+                    );
+                    if (eventId) {
+                        await this.googleCalendar.updateEventFromAppointment(
+                            connection,
+                            eventId,
+                            apt,
+                        );
+                    } else {
+                        await this.googleCalendar.createEventFromAppointment(apt, connection);
+                    }
+                    return;
+                }
+                case 'APPOINTMENT_CANCELLED': {
+                    const eventId = await this.googleCalendar.findEventIdByAppointment(
+                        connection,
+                        apt.id,
+                    );
+                    if (eventId) await this.googleCalendar.deleteEvent(connection, eventId);
+                    return;
+                }
+            }
         } catch (error) {
             this.logger.error(
-                `Failed to sync appointment ${event.appointmentId} to Google Calendar: ${
+                `Failed to sync appointment ${event.appointmentId} (${event.type}) to Google Calendar: ${
                     error instanceof Error ? error.message : String(error)
                 }`,
             );
