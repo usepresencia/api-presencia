@@ -126,9 +126,16 @@ export class AvailabilitySlotsService {
 
         const now = agendaNow();
         if (date === now.toISOString().slice(0, 10)) {
-            const nowMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
-            standardStarts = standardStarts.filter(m => m >= nowMinutes);
-            quickFitStarts = quickFitStarts.filter(m => m >= nowMinutes);
+            // Em ms desde a meia-noite (não só minutos) pra não oferecer o minuto
+            // corrente quando ele já passou em segundos (ex.: 9h15m40s ainda
+            // deixava passar o início das 9h15).
+            const nowMsOfDay =
+                now.getUTCHours() * 3_600_000 +
+                now.getUTCMinutes() * 60_000 +
+                now.getUTCSeconds() * 1_000 +
+                now.getUTCMilliseconds();
+            standardStarts = standardStarts.filter(m => m * 60_000 >= nowMsOfDay);
+            quickFitStarts = quickFitStarts.filter(m => m * 60_000 >= nowMsOfDay);
         }
 
         if (this.config.get<boolean>('DEBUG_AVAILABILITY')) {
