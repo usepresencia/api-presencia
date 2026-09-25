@@ -6,6 +6,13 @@ import type {
     IGoogleCalendarConnectionRepository,
 } from '@/shared/model/repositories/google-calendar.repository.interface';
 import type { AppointmentEntity } from '@/shared/model/entities/appointment.entity';
+import { AGENDA_TIME_ZONE, agendaToInstant } from '@/shared/utils/agenda-clock';
+
+/** Propriedade privada gravada nos eventos criados a partir de agendamentos. */
+export const PRESENCIA_APPOINTMENT_PROPERTY = 'presenciaAppointmentId';
+
+// Fallback de 30min se não houver snapshot de duração
+const DEFAULT_EVENT_DURATION_MINUTES = 30;
 
 @Injectable()
 export class GoogleCalendarService {
@@ -48,14 +55,12 @@ export class GoogleCalendarService {
         connection: GoogleCalendarConnection,
     ): Promise<{ eventId: string } | null> {
         const accessToken = await this.ensureAccessToken(connection);
-        const start = appointment.dateTime.toISOString();
-        // Fallback de 30min se não houver snapshot de duração
-        const durationMinutes = appointment.serviceDurationSnapshot ?? 30;
-        const end = new Date(appointment.dateTime.getTime() + durationMinutes * 60 * 1000);
         const body = {
             summary: 'Atendimento Presencia',
-            start: { dateTime: start },
-            end: { dateTime: end.toISOString() },
+            ...this.buildEventTiming(appointment),
+            // Marca o evento como agendamento da Presencia: permite achar o evento ao
+            // remarcar/cancelar e evita reimportá-lo como bloqueio pelo webhook
+            extendedProperties: { private: { [PRESENCIA_APPOINTMENT_PROPERTY]: appointment.id } },
         };
 
         const res = await fetch(
@@ -77,6 +82,24 @@ export class GoogleCalendarService {
 
         const json = (await res.json()) as { id?: string };
         return json.id ? { eventId: json.id } : null;
+    }
+
+    /**
+     * Início e fim do evento no Google. O dateTime do agendamento é relógio de
+     * parede de Brasília expresso como UTC; o Google espera o instante real.
+     */
+    private buildEventTiming(appointment: AppointmentEntity): {
+        start: { dateTime: string; timeZone: string };
+        end: { dateTime: string; timeZone: string };
+    } {
+        const start = agendaToInstant(appointment.dateTime);
+        const durationMinutes =
+            appointment.serviceDurationSnapshot ?? DEFAULT_EVENT_DURATION_MINUTES;
+        const end = new Date(start.getTime() + durationMinutes * 60 * 1000);
+        return {
+            start: { dateTime: start.toISOString(), timeZone: AGENDA_TIME_ZONE },
+            end: { dateTime: end.toISOString(), timeZone: AGENDA_TIME_ZONE },
+        };
     }
 
     async startWatch(connection: GoogleCalendarConnection, callbackUrl: string): Promise<void> {
