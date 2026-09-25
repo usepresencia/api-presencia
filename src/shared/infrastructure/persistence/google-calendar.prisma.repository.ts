@@ -211,7 +211,8 @@ export class CalendarBlockPrismaRepository implements ICalendarBlockRepository {
                 professionalProfileId: params.professionalProfileId,
                 calendarId: params.calendarId,
                 source: 'google',
-                start: { gte: params.windowStart, lte: params.windowEnd },
+                // timeMax do Google é exclusivo
+                start: { gte: params.windowStart, lt: params.windowEnd },
                 externalEventId: { notIn: params.keepEventIds },
             },
         });

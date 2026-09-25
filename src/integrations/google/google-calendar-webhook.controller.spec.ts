@@ -105,7 +105,7 @@ describe('GoogleCalendarWebhookController', () => {
         },
     );
 
-    it('consulta com showDeleted=false e singleEvents=true', async () => {
+    it('consulta com showDeleted=false, singleEvents=true e maxResults=2500', async () => {
         fetchMock.mockResolvedValue(page([]));
 
         await controller.handle('chan_1', 'res_1');
@@ -116,6 +116,7 @@ describe('GoogleCalendarWebhookController', () => {
         );
         expect(url.searchParams.get('showDeleted')).toBe('false');
         expect(url.searchParams.get('singleEvents')).toBe('true');
+        expect(url.searchParams.get('maxResults')).toBe('2500');
         expect(url.searchParams.get('timeMin')).toBe('2026-09-24T15:00:00.000Z');
         expect(url.searchParams.get('timeMax')).toBe('2026-10-25T15:00:00.000Z');
         expect(url.searchParams.has('pageToken')).toBe(false);
@@ -221,5 +222,45 @@ describe('GoogleCalendarWebhookController', () => {
         await expect(controller.handle('chan_1', 'res_1')).resolves.toBeUndefined();
         expect(blocks.upsertBlock).not.toHaveBeenCalled();
         expect(blocks.deleteGoogleBlocksNotIn).not.toHaveBeenCalled();
+    });
+
+    it('serializa notificações concorrentes da mesma conexão', async () => {
+        const order: string[] = [];
+        let releaseFirst: (res: Response) => void = () => undefined;
+        fetchMock
+            .mockImplementationOnce(() => {
+                order.push('list-1');
+                return new Promise<Response>(resolve => {
+                    releaseFirst = resolve;
+                });
+            })
+            .mockImplementationOnce(() => {
+                order.push('list-2');
+                return Promise.resolve(page([]));
+            });
+        blocks.deleteGoogleBlocksNotIn.mockImplementation(() => {
+            order.push('delete');
+            return Promise.resolve(0);
+        });
+
+        const first = controller.handle('chan_1', 'res_1');
+        const second = controller.handle('chan_1', 'res_1');
+        // Dá tempo para a segunda execução tentar listar enquanto a primeira espera
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        expect(order).toEqual(['list-1']);
+
+        releaseFirst(page([]));
+        await Promise.all([first, second]);
+
+        expect(order).toEqual(['list-1', 'delete', 'list-2', 'delete']);
+    });
+
+    it('uma execução com falha não trava as próximas da mesma conexão', async () => {
+        fetchMock.mockRejectedValueOnce(new Error('network down')).mockResolvedValueOnce(page([]));
+
+        await controller.handle('chan_1', 'res_1');
+        await controller.handle('chan_1', 'res_1');
+
+        expect(blocks.deleteGoogleBlocksNotIn).toHaveBeenCalledTimes(1);
     });
 });

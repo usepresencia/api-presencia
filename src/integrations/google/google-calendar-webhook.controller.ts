@@ -29,12 +29,16 @@ interface TimedGoogleEvent {
     end: string;
 }
 
+// Maior página aceita pela API de eventos do Google
+const PAGE_SIZE = 2500;
 // Limite de segurança contra loop de paginação
 const MAX_PAGES = 50;
 
 @Controller('webhook/google/calendar')
 export class GoogleCalendarWebhookController {
     private readonly logger = new Logger(GoogleCalendarWebhookController.name);
+    // Última sincronização em andamento por conexão (lock em processo)
+    private readonly syncLocks = new Map<string, Promise<void>>();
 
     constructor(
         private readonly prisma: PrismaService,
@@ -63,6 +67,27 @@ export class GoogleCalendarWebhookController {
         if (!connection) return;
 
         const conn = connection as GoogleCalendarConnection;
+        await this.withConnectionLock(conn.id, () => this.syncBlocks(conn));
+    }
+
+    /**
+     * Serializa as sincronizações da mesma conexão (a API roda em um único
+     * container): sem isso, uma execução antiga poderia apagar o bloco que uma
+     * execução mais nova acabou de gravar.
+     */
+    private async withConnectionLock(key: string, fn: () => Promise<void>): Promise<void> {
+        const previous = this.syncLocks.get(key) ?? Promise.resolve();
+        const run = previous.then(fn);
+        const tail = run.catch(() => undefined);
+        this.syncLocks.set(key, tail);
+        try {
+            await run;
+        } finally {
+            if (this.syncLocks.get(key) === tail) this.syncLocks.delete(key);
+        }
+    }
+
+    private async syncBlocks(conn: GoogleCalendarConnection): Promise<void> {
         const now = new Date();
         const timeMin = new Date(now.getTime() - 24 * 60 * 60 * 1000);
         const timeMax = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
@@ -122,6 +147,7 @@ export class GoogleCalendarWebhookController {
                 timeMax: timeMax.toISOString(),
                 singleEvents: 'true',
                 showDeleted: 'false',
+                maxResults: String(PAGE_SIZE),
             });
             if (pageToken) params.set('pageToken', pageToken);
 

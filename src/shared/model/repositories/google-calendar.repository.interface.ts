@@ -63,7 +63,7 @@ export interface ICalendarBlockRepository {
 
     /**
      * Remove os bloqueios do Google do profissional + calendário cujo início cai em
-     * [windowStart, windowEnd] (relógio da agenda) e cujo evento não está em
+     * [windowStart, windowEnd) (relógio da agenda) e cujo evento não está em
      * keepEventIds. Devolve quantos foram removidos.
      */
     deleteGoogleBlocksNotIn(params: {
