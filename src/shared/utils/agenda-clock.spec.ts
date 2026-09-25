@@ -1,4 +1,4 @@
-import { agendaNow } from './agenda-clock';
+import { agendaNow, agendaToInstant } from './agenda-clock';
 
 describe('agendaNow', () => {
     it('converte o instante real UTC para o relogio de parede de Brasilia expresso como UTC', () => {
@@ -46,6 +46,54 @@ describe('agendaNow', () => {
             } else {
                 process.env.TZ = originalTz;
             }
+        }
+    });
+});
+
+describe('agendaToInstant', () => {
+    it('converte o relogio de parede de Brasilia (expresso como UTC) no instante real', () => {
+        const agendaDate = new Date('2026-09-29T15:00:00.000Z');
+
+        expect(agendaToInstant(agendaDate).toISOString()).toBe('2026-09-29T18:00:00.000Z');
+    });
+
+    it('lida com a virada de dia entre Brasilia e UTC', () => {
+        const agendaDate = new Date('2026-09-24T23:30:00.000Z');
+
+        expect(agendaToInstant(agendaDate).toISOString()).toBe('2026-09-25T02:30:00.000Z');
+    });
+
+    it('e o inverso de agendaNow (preserva os milissegundos do instante original)', () => {
+        const instant = new Date('2026-09-29T18:00:00.123Z');
+
+        expect(agendaToInstant(agendaNow(instant)).toISOString()).toBe(instant.toISOString());
+    });
+
+    it('independe do TZ do processo', () => {
+        const originalTz = process.env.TZ;
+        process.env.TZ = 'America/New_York';
+
+        try {
+            const agendaDate = new Date('2026-09-29T15:00:00.000Z');
+            expect(agendaToInstant(agendaDate).toISOString()).toBe('2026-09-29T18:00:00.000Z');
+        } finally {
+            if (originalTz === undefined) {
+                delete process.env.TZ;
+            } else {
+                process.env.TZ = originalTz;
+            }
+        }
+    });
+
+    it('usa o relogio fake corretamente quando o Date esta travado', () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+
+        try {
+            const agendaDate = new Date('2026-09-29T15:00:00.000Z');
+            expect(agendaToInstant(agendaDate).toISOString()).toBe('2026-09-29T18:00:00.000Z');
+        } finally {
+            vi.useRealTimers();
         }
     });
 });
