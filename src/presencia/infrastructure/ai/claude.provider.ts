@@ -64,6 +64,8 @@ export class ClaudeProvider implements IConversationalAiProvider {
             body.tools = this.toClaudeTools(options.tools);
             if (options.toolChoice === 'any') {
                 body.tool_choice = { type: 'any' };
+            } else if (typeof options.toolChoice === 'object') {
+                body.tool_choice = { type: 'tool', name: options.toolChoice.name };
             }
         }
 

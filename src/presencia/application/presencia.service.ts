@@ -114,8 +114,26 @@ function escapeReplyMarkerLines(text: string): string {
         .join('\n');
 }
 
-function buildGroundingRetryNote(claims: string[]): string {
+function buildGroundingRetryNote(claims: string[], actionTool?: string): string {
+    if (actionTool) {
+        return `Sua resposta anterior disse ${claims.join(', ')} sem executar a ação. Use a ferramenta ${actionTool} com os dados já combinados na conversa e só confirme ao cliente o que ela retornar.`;
+    }
     return `Sua resposta anterior citou ${claims.join(', ')} sem consultar as ferramentas. Consulte as ferramentas adequadas e use apenas os dados que elas retornarem.`;
+}
+
+/**
+ * Tool que conclui a ação afirmada ("agendei" → create_appointment). Na nova tentativa,
+ * `tool_choice: any` deixava o modelo cumprir a exigência com uma tool de leitura
+ * (list_services) e repetir a afirmação; a tool da ação é o que prova o que ele disse.
+ */
+function actionToolForClaims(actionClaims: string[]): string | undefined {
+    for (const claim of actionClaims) {
+        if (/^remar/.test(claim)) return 'reschedule_appointment';
+        if (/^(agend|marc|marq)/.test(claim)) return 'create_appointment';
+        if (/^confirm/.test(claim)) return 'confirm_appointment';
+        if (/^cancel/.test(claim)) return 'cancel_appointment';
+    }
+    return undefined;
 }
 
 /** Dados do turno compartilhados pelas tentativas de geração (ver runGenerationAttempt). */
@@ -139,7 +157,7 @@ interface GenerationContext {
 
 interface GenerationAttemptOptions {
     attempt: 1 | 2;
-    firstToolChoice: 'auto' | 'any';
+    firstToolChoice: 'auto' | 'any' | { name: string };
     /** Date.now() + TURN_TIMEOUT_MS, calculado uma vez por turno. */
     deadline: number;
     extraSystemNote?: string;
@@ -151,6 +169,8 @@ type GenerationAttemptOutcome =
     | {
           kind: 'ungrounded';
           ungroundedClaims: string[];
+          /** Subconjunto de ações afirmadas sem a tool de ação ("agendei", "cancelei"). */
+          actionClaims: string[];
           /** O que o fluxo devolve se o orquestrador decidir não escalar. */
           fallbackContent: string;
           /** Alguma tool de escrita teve sucesso nesta tentativa. */
@@ -770,11 +790,12 @@ export class PresenciaService {
                 return this.escalateUngrounded(ctx, first.fallbackContent);
             }
 
+            const actionTool = actionToolForClaims(first.actionClaims);
             const second = await this.runGenerationAttempt(ctx, {
                 attempt: 2,
-                firstToolChoice: 'any',
+                firstToolChoice: actionTool ? { name: actionTool } : 'any',
                 deadline,
-                extraSystemNote: buildGroundingRetryNote(first.ungroundedClaims),
+                extraSystemNote: buildGroundingRetryNote(first.ungroundedClaims, actionTool),
             });
             if (second.kind === 'reply') {
                 this.logGroundingRetry(ctx, 'recovered', first.ungroundedClaims);
@@ -891,9 +912,10 @@ export class PresenciaService {
             while (iterations < MAX_TOOL_ITERATIONS) {
                 iterations++;
                 const toolChoice = iterations === 1 ? opts.firstToolChoice : 'auto';
-                if (toolChoice === 'any') {
+                if (toolChoice !== 'auto') {
+                    const forced = typeof toolChoice === 'object' ? toolChoice.name : toolChoice;
                     this.logger.debug(
-                        `[TOOL_CHOICE_FORCED]: intent=${intent} attempt=${opts.attempt}`,
+                        `[TOOL_CHOICE_FORCED]: intent=${intent} attempt=${opts.attempt} tool=${forced}`,
                     );
                 }
                 const response = await this.aiProvider.chat({
@@ -1313,6 +1335,7 @@ export class PresenciaService {
                 return {
                     kind: 'ungrounded',
                     ungroundedClaims: allUngroundedClaims,
+                    actionClaims: actionGroundingResult.ungroundedClaims,
                     fallbackContent: buildFinalContent(),
                     wroteData: WRITE_TOOLS.some(name => attemptedToolNames.has(name)),
                 };

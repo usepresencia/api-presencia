@@ -451,3 +451,55 @@ describe('achados da revisão final', () => {
         expect(deps.llmMetrics.recordGroundingRetry).toHaveBeenCalledWith('tenant-1', 'skipped');
     });
 });
+
+describe('nova tentativa com a ferramenta da ação', () => {
+    it('regressão 2026-09-25: "agendei" sem create_appointment exige create_appointment na nova tentativa', async () => {
+        const { service, deps } = makeService({
+            intent: 'confirmation',
+            chat: [
+                { content: '', toolCalls: [toolCall('list_services')] },
+                { content: 'Prontinho, agendei pra terça às 15h!' },
+                {
+                    content: '',
+                    toolCalls: [
+                        toolCall('create_appointment', {
+                            professionalProfileId: 'p1',
+                            dateTime: '2026-09-29T18:00:00.000Z',
+                        }),
+                    ],
+                },
+                { content: 'Prontinho, agendei pra terça às 15h!' },
+            ],
+        });
+        deps.toolsExecutor.executeWithRetry.mockImplementation(async (tc: { name: string }) =>
+            tc.name === 'create_appointment'
+                ? {
+                      status: 'success',
+                      data: '{"id":"appt_1","success":true,"resumo":"Agendado para terça às 15h (29/09/2026)"}',
+                  }
+                : { status: 'success', data: '{"services":[]}' },
+        );
+        await expect(service.processMessage(baseParams)).resolves.toBe(
+            'Prontinho, agendei pra terça às 15h!',
+        );
+        const retryCall = deps.aiProvider.chat.mock.calls[2][0];
+        expect(retryCall.toolChoice).toEqual({ name: 'create_appointment' });
+        expect(retryCall.systemPrompt[retryCall.systemPrompt.length - 1].text).toContain(
+            'create_appointment',
+        );
+        expect(deps.llmMetrics.recordGroundingRetry).toHaveBeenCalledWith('tenant-1', 'recovered');
+    });
+
+    it.each([
+        ['Confirmei seu horário!', 'confirm_appointment'],
+        ['Cancelei pra você.', 'cancel_appointment'],
+        ['Remarquei pra amanhã.', 'reschedule_appointment'],
+    ])('"%s" exige %s', async (reply, tool) => {
+        const { service, deps } = makeService({
+            intent: 'greeting',
+            chat: [{ content: reply }, { content: reply }],
+        });
+        await service.processMessage(baseParams);
+        expect(deps.aiProvider.chat.mock.calls[1][0].toolChoice).toEqual({ name: tool });
+    });
+});

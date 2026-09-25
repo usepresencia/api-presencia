@@ -46,10 +46,10 @@ export interface ChatOptions {
     temperature?: number;
     maxTokens?: number;
     /**
-     * `any` obriga o modelo a chamar pelo menos uma tool nesta chamada.
-     * Ausente ou `auto`: o modelo decide (comportamento padrão).
+     * `any` obriga o modelo a chamar pelo menos uma tool nesta chamada; `{ name }`
+     * obriga a chamar aquela tool específica. Ausente ou `auto`: o modelo decide.
      */
-    toolChoice?: 'auto' | 'any';
+    toolChoice?: 'auto' | 'any' | { name: string };
 }
 
 export interface ChatResponse {

@@ -62,6 +62,19 @@ describe('ClaudeProvider.chat tool_choice', () => {
         expect(create.mock.calls[0][0].tool_choice).toEqual({ type: 'any' });
     });
 
+    it('envia tool_choice de uma tool específica quando pedido pelo nome', async () => {
+        const { provider, create } = makeProvider();
+        await provider.chat({
+            messages: [{ role: 'user', content: 'oi' }],
+            tools,
+            toolChoice: { name: 'list_services' },
+        });
+        expect(create.mock.calls[0][0].tool_choice).toEqual({
+            type: 'tool',
+            name: 'list_services',
+        });
+    });
+
     it('não envia tool_choice por padrão nem com auto', async () => {
         const { provider, create } = makeProvider();
         await provider.chat({ messages: [{ role: 'user', content: 'oi' }], tools });
