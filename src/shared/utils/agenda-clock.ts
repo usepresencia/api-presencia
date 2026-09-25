@@ -35,6 +35,18 @@ export function agendaNow(now: Date = new Date()): Date {
 }
 
 /**
+ * Inicio do dia de agenda (00:00 no relogio de parede de Brasilia expresso como
+ * UTC) para a data informada. Espera uma data ja em representacao de agenda
+ * (ex.: o retorno de agendaNow ou um Appointment.dateTime), nunca um instante
+ * real puro (new Date()/Date.now()). Nao muta a data recebida.
+ */
+export function startOfAgendaDay(date: Date): Date {
+    const start = new Date(date);
+    start.setUTCHours(0, 0, 0, 0);
+    return start;
+}
+
+/**
  * Converte um horario da agenda (relogio de parede de Brasilia expresso como UTC)
  * no instante real correspondente. Inverso de agendaNow: agendaToInstant(agendaNow(x))
  * devolve x. O offset do fuso e calculado via Intl (nunca fixo), para acompanhar
