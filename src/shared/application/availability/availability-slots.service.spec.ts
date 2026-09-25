@@ -102,3 +102,101 @@ describe('AvailabilitySlotsService: descarta horários passados no dia de hoje',
         ]);
     });
 });
+
+describe('AvailabilitySlotsService: limites do dia de agenda independentes do fuso do processo', () => {
+    const withTz = async (tz: string, fn: () => Promise<void>) => {
+        const originalTz = process.env.TZ;
+        process.env.TZ = tz;
+        try {
+            await fn();
+        } finally {
+            if (originalTz === undefined) {
+                delete process.env.TZ;
+            } else {
+                process.env.TZ = originalTz;
+            }
+        }
+    };
+
+    it('inclui um agendamento tarde no dia mesmo com o processo no fuso de Tóquio (UTC+9)', async () => {
+        await withTz('Asia/Tokyo', async () => {
+            const appointments = [
+                {
+                    dateTime: new Date('2026-09-29T19:00:00.000Z'), // 16h em Brasília
+                    status: 'confirmed',
+                    serviceDurationSnapshot: 30,
+                },
+            ];
+            const prisma = {
+                professionalAvailability: {
+                    findMany: vi.fn().mockResolvedValue([{ startTime: '19:00', endTime: '20:00' }]),
+                },
+            };
+            const appointmentRepo = {
+                // Emula o filtro dateFrom/dateTo que o Prisma faria de verdade,
+                // pra expor o bug de limites de dia calculados no fuso do processo.
+                findManyByProfessionalProfileId: vi.fn(
+                    async (_t: string, _p: string, filters?: { dateFrom?: Date; dateTo?: Date }) =>
+                        appointments.filter(a => {
+                            if (
+                                filters?.dateFrom &&
+                                a.dateTime.getTime() < filters.dateFrom.getTime()
+                            )
+                                return false;
+                            if (filters?.dateTo && a.dateTime.getTime() > filters.dateTo.getTime())
+                                return false;
+                            return true;
+                        }),
+                ),
+            };
+            const service = new AvailabilitySlotsService(
+                prisma as never,
+                { get: vi.fn().mockReturnValue(false) } as never,
+                {
+                    findById: vi.fn().mockResolvedValue({ tenantId: 't1', allowOverrun: false }),
+                } as never,
+                appointmentRepo as never,
+                { findByIdAndProfessionalId: vi.fn().mockResolvedValue(undefined) } as never,
+                { listBlocksInRange: vi.fn().mockResolvedValue([]) } as never,
+            );
+
+            const result = await service.getAvailableSlots('t1', 'p1', '2026-09-29');
+
+            expect(result.standardStarts).toEqual(['2026-09-29T19:30:00.000Z']);
+        });
+    });
+
+    it('getTotalHoursInRange não infla o intervalo de um único dia no fuso de Tóquio (UTC+9)', async () => {
+        await withTz('Asia/Tokyo', async () => {
+            // Uma janela de 1h por dia da semana, pra isolar o bug de contar dias
+            // a mais (o desalinhamento de dayOfWeek não afeta a soma aqui).
+            const rows = [0, 1, 2, 3, 4, 5, 6].map(dayOfWeek => ({
+                dayOfWeek,
+                startTime: '09:00',
+                endTime: '10:00',
+            }));
+            const prisma = {
+                professionalAvailability: { findMany: vi.fn().mockResolvedValue(rows) },
+            };
+            const service = new AvailabilitySlotsService(
+                prisma as never,
+                { get: vi.fn().mockReturnValue(false) } as never,
+                {
+                    findById: vi.fn().mockResolvedValue({ tenantId: 't1', allowOverrun: false }),
+                } as never,
+                { findManyByProfessionalProfileId: vi.fn().mockResolvedValue([]) } as never,
+                { findByIdAndProfessionalId: vi.fn().mockResolvedValue(undefined) } as never,
+                { listBlocksInRange: vi.fn().mockResolvedValue([]) } as never,
+            );
+
+            const hours = await service.getTotalHoursInRange(
+                't1',
+                'p1',
+                new Date('2026-09-29T00:00:00.000Z'),
+                new Date('2026-09-29T23:59:59.999Z'),
+            );
+
+            expect(hours).toBe(1);
+        });
+    });
+});
