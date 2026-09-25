@@ -7,6 +7,21 @@ import { DomainEventEmitterService } from '../events/domain-event-emitter.servic
 import { USER_NOTIFICATION_PREFERENCES_REPOSITORY } from '@/shared/infrastructure/persistence/agenda-persistence.module';
 import type { IUserNotificationPreferencesRepository } from '@/shared/model/repositories/user-notification-preferences.repository.interface';
 import { agendaNow, agendaToInstant } from '@/shared/utils/agenda-clock';
+import type { TriggerStatus } from '../../domain/trigger.types';
+
+/**
+ * Estados terminais de TriggerTask (nem PENDING nem RUNNING): uma tarefa nesse
+ * estado nao vai mais ser processada pra essa idempotencyKey a menos que seja
+ * reativada explicitamente.
+ */
+const TERMINAL_TRIGGER_STATUSES: readonly TriggerStatus[] = [
+    'DONE',
+    'FAILED',
+    'CANCELLED',
+    'SKIPPED',
+    'SUPPRESSED',
+    'EXPIRED',
+];
 
 type CancellationReason =
     | 'appointment_cancelled'
@@ -151,27 +166,37 @@ export class TriggerEvaluationListener {
         }
 
         for (const task of tasks) {
-            await this.upsertTriggerTask(task);
+            await this.upsertTriggerTask(task, 'created');
         }
     }
 
     /**
      * Cria a tarefa se a idempotencyKey ainda nao existir. Se ja existir uma
-     * linha CANCELLED (por exemplo, cancelada pelo proprio reagendamento antes
-     * de recalcular os lembretes), reativa essa linha pro novo horario em vez
-     * de pular pra sempre: a idempotencyKey e unica, entao create() nunca
-     * criaria outra. Pra PENDING/DONE/etc mantem o comportamento atual (pula),
-     * pra nao reenviar um lembrete que ja foi disparado pro mesmo agendamento.
+     * linha, o que fazer depende de por que estamos chamando isso:
+     *
+     * - mode 'created': so acontece uma vez por agendamento, entao so faz
+     *   sentido reativar uma linha CANCELLED (ex: o agendamento foi cancelado
+     *   e recriado com o mesmo id via alguma reconciliacao). PENDING/DONE/etc
+     *   ficam como estao, pra nao reenviar um lembrete ja disparado.
+     * - mode 'rescheduled': o horario do agendamento mudou, entao a linha
+     *   antiga (parede ou terminal) nao serve mais pro novo horario. Qualquer
+     *   estado terminal (CANCELLED, DONE, FAILED, SKIPPED, SUPPRESSED,
+     *   EXPIRED) e reativado pro novo horario, e uma linha ainda PENDING tem
+     *   o scheduledFor/payload atualizado pro novo horario em vez de manter o
+     *   antigo. RUNNING fica intocada: esta sendo processada agora mesmo.
      */
-    private async upsertTriggerTask(task: {
-        tenantId: string;
-        contactId: string | null;
-        appointmentId: string;
-        type: TriggerType;
-        scheduledFor: Date;
-        idempotencyKey: string;
-        payload: object;
-    }): Promise<void> {
+    private async upsertTriggerTask(
+        task: {
+            tenantId: string;
+            contactId: string | null;
+            appointmentId: string;
+            type: TriggerType;
+            scheduledFor: Date;
+            idempotencyKey: string;
+            payload: object;
+        },
+        mode: 'created' | 'rescheduled',
+    ): Promise<void> {
         const existing = await this.prisma.triggerTask.findUnique({
             where: { idempotencyKey: task.idempotencyKey },
         });
@@ -181,7 +206,13 @@ export class TriggerEvaluationListener {
             return;
         }
 
-        if (existing.status === 'CANCELLED') {
+        const shouldReactivate =
+            existing.status === 'CANCELLED' ||
+            (mode === 'rescheduled' &&
+                (existing.status === 'PENDING' ||
+                    TERMINAL_TRIGGER_STATUSES.includes(existing.status as TriggerStatus)));
+
+        if (shouldReactivate) {
             await this.prisma.triggerTask.update({
                 where: { idempotencyKey: task.idempotencyKey },
                 data: {
@@ -398,7 +429,7 @@ export class TriggerEvaluationListener {
         }
 
         for (const task of tasks) {
-            await this.upsertTriggerTask(task);
+            await this.upsertTriggerTask(task, 'rescheduled');
         }
     }
 }

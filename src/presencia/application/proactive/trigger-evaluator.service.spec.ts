@@ -167,6 +167,36 @@ describe('TriggerEvaluationListener', () => {
                 expect(types).toContain('REMINDER_2H');
                 expect(types).not.toContain('REMINDER_24H');
             });
+
+            it('não recria nem reativa a linha REMINDER_24H já DONE (lembrete já enviado pra esse agendamento)', async () => {
+                vi.useFakeTimers({ toFake: ['Date'] });
+                vi.setSystemTime(new Date('2026-09-25T12:00:00.000Z'));
+                mockPrisma.triggerTask.update = vi.fn().mockResolvedValue({});
+                mockPrisma.triggerTask.findUnique = vi.fn().mockImplementation((args: any) => {
+                    if (args.where.idempotencyKey === 'REMINDER_24H:apt-1') {
+                        return Promise.resolve({
+                            id: 'task-24h',
+                            status: 'DONE',
+                            idempotencyKey: 'REMINDER_24H:apt-1',
+                        });
+                    }
+                    return Promise.resolve(null);
+                });
+
+                const event = {
+                    type: 'APPOINTMENT_CREATED',
+                    tenantId: 'tenant-1',
+                    appointmentId: 'apt-1',
+                    payload: { dateTime: '2026-09-29T15:00:00.000Z' },
+                };
+                await listener.handle(event as any);
+
+                expect(mockPrisma.triggerTask.update).not.toHaveBeenCalled();
+                const createdKeys = mockPrisma.triggerTask.create.mock.calls.map(
+                    (call: any) => call[0].data.idempotencyKey,
+                );
+                expect(createdKeys).not.toContain('REMINDER_24H:apt-1');
+            });
         });
 
         describe('APPOINTMENT_COMPLETED - POST_VISIT_FEEDBACK no instante real correto', () => {
@@ -310,6 +340,72 @@ describe('TriggerEvaluationListener', () => {
                     (call: any) => call[0].data.idempotencyKey,
                 );
                 expect(createdKeys).not.toContain('REMINDER_24H:apt-1');
+            });
+
+            it('reativa (update para PENDING) a linha REMINDER_24H que estava DONE de um agendamento anterior: o horário mudou, então o lembrete antigo já enviado não vale mais pro novo horário', async () => {
+                mockPrisma.triggerTask.findUnique = vi.fn().mockImplementation((args: any) => {
+                    if (args.where.idempotencyKey === 'REMINDER_24H:apt-1') {
+                        return Promise.resolve({
+                            id: 'task-24h',
+                            status: 'DONE',
+                            idempotencyKey: 'REMINDER_24H:apt-1',
+                        });
+                    }
+                    return Promise.resolve(null);
+                });
+
+                const event = {
+                    type: 'APPOINTMENT_RESCHEDULED',
+                    tenantId: 'tenant-1',
+                    appointmentId: 'apt-1',
+                    payload: { newDateTime: '2026-09-29T15:00:00.000Z' },
+                };
+                await listener.handle(event as any);
+
+                expect(mockPrisma.triggerTask.update).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        where: { idempotencyKey: 'REMINDER_24H:apt-1' },
+                        data: expect.objectContaining({
+                            status: 'PENDING',
+                            scheduledFor: new Date('2026-09-28T18:00:00.000Z'),
+                            attempts: 0,
+                            lastError: null,
+                            executedAt: null,
+                        }),
+                    }),
+                );
+            });
+
+            it('atualiza o scheduledFor da linha REMINDER_24H que ainda está PENDING pro horário antigo, em vez de pular por já existir', async () => {
+                mockPrisma.triggerTask.findUnique = vi.fn().mockImplementation((args: any) => {
+                    if (args.where.idempotencyKey === 'REMINDER_24H:apt-1') {
+                        return Promise.resolve({
+                            id: 'task-24h',
+                            status: 'PENDING',
+                            idempotencyKey: 'REMINDER_24H:apt-1',
+                            scheduledFor: new Date('2026-09-24T18:00:00.000Z'),
+                        });
+                    }
+                    return Promise.resolve(null);
+                });
+
+                const event = {
+                    type: 'APPOINTMENT_RESCHEDULED',
+                    tenantId: 'tenant-1',
+                    appointmentId: 'apt-1',
+                    payload: { newDateTime: '2026-09-29T15:00:00.000Z' },
+                };
+                await listener.handle(event as any);
+
+                expect(mockPrisma.triggerTask.update).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        where: { idempotencyKey: 'REMINDER_24H:apt-1' },
+                        data: expect.objectContaining({
+                            status: 'PENDING',
+                            scheduledFor: new Date('2026-09-28T18:00:00.000Z'),
+                        }),
+                    }),
+                );
             });
         });
 
