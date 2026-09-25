@@ -6,6 +6,8 @@ import { ToolExecutionErrorConverterService } from '../helpers/tool-execution-er
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { BasicsToolsProvider } from '../../infrastructure/tools/basics-tools.provider';
 import { AdvancedToolsProvider } from '../../infrastructure/tools/advanced-tools.provider';
+import { ConversationStateManagerService } from '../conversation-state-manager.service';
+import { slotDurationFor } from '../../domain/session-order';
 
 export interface ToolsContext {
     tenantId: string;
@@ -22,6 +24,7 @@ export class ToolsRegistryService {
         private readonly prisma: PrismaService,
         private readonly llmSecurityMetrics: LlmSecurityMetricsService,
         private readonly errorConverter: ToolExecutionErrorConverterService,
+        private readonly stateManager: ConversationStateManagerService,
     ) {}
 
     /**
@@ -69,14 +72,26 @@ export class ToolsRegistryService {
                 case 'list_services':
                     content = await this.basicsTools.listServices(context.tenantId);
                     break;
-                case 'get_available_slots':
+                case 'get_available_slots': {
+                    const serviceId = args?.serviceId as string | undefined;
+                    // Sem serviceId, a busca usa a duração da ordem da sessão: coleta +
+                    // lavagem ocupam só os 15 min da coleta.
+                    let durationMinutes: number | undefined;
+                    if (!serviceId?.trim() && context.conversationId) {
+                        const order = await this.stateManager.getOrder(context.conversationId);
+                        if (order && order.items.length > 0) {
+                            durationMinutes = slotDurationFor(order);
+                        }
+                    }
                     content = await this.basicsTools.getAvailableSlots(
                         context.tenantId,
                         args?.professionalProfileId as string,
                         args?.date as string,
-                        args?.serviceId as string | undefined,
+                        serviceId,
+                        durationMinutes,
                     );
                     break;
+                }
                 case 'get_professional_profile':
                     content = await this.basicsTools.getProfessionalProfile(
                         context.tenantId,

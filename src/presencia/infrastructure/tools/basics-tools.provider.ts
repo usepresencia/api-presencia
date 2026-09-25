@@ -171,6 +171,7 @@ export class BasicsToolsProvider {
         professionalProfileId: string,
         dateStr: string,
         serviceId?: string,
+        durationMinutes?: number,
     ): Promise<string> {
         this.logger.debug(
             `[TOOL_AVAILABLE_SLOTS]: Getting slots for professional ${professionalProfileId} on ${dateStr}`,
@@ -189,11 +190,19 @@ export class BasicsToolsProvider {
             if ('errorJson' in professional) {
                 return professional.errorJson;
             }
+            const trimmedServiceId = serviceId?.trim();
+            const options =
+                trimmedServiceId || durationMinutes != null
+                    ? {
+                          ...(trimmedServiceId ? { serviceId: trimmedServiceId } : {}),
+                          ...(durationMinutes != null ? { durationMinutes } : {}),
+                      }
+                    : undefined;
             const slots = await this.availabilitySlotsService.getAvailableSlots(
                 tenantId,
                 professional.id,
                 date,
-                serviceId?.trim() ? { serviceId: serviceId.trim() } : undefined,
+                options,
             );
             return JSON.stringify(slots);
         } catch (error) {
