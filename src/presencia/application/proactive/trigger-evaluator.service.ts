@@ -151,12 +151,48 @@ export class TriggerEvaluationListener {
         }
 
         for (const task of tasks) {
-            const exists = await this.prisma.triggerTask.findUnique({
+            await this.upsertTriggerTask(task);
+        }
+    }
+
+    /**
+     * Cria a tarefa se a idempotencyKey ainda nao existir. Se ja existir uma
+     * linha CANCELLED (por exemplo, cancelada pelo proprio reagendamento antes
+     * de recalcular os lembretes), reativa essa linha pro novo horario em vez
+     * de pular pra sempre: a idempotencyKey e unica, entao create() nunca
+     * criaria outra. Pra PENDING/DONE/etc mantem o comportamento atual (pula),
+     * pra nao reenviar um lembrete que ja foi disparado pro mesmo agendamento.
+     */
+    private async upsertTriggerTask(task: {
+        tenantId: string;
+        contactId: string | null;
+        appointmentId: string;
+        type: TriggerType;
+        scheduledFor: Date;
+        idempotencyKey: string;
+        payload: object;
+    }): Promise<void> {
+        const existing = await this.prisma.triggerTask.findUnique({
+            where: { idempotencyKey: task.idempotencyKey },
+        });
+
+        if (!existing) {
+            await this.prisma.triggerTask.create({ data: task });
+            return;
+        }
+
+        if (existing.status === 'CANCELLED') {
+            await this.prisma.triggerTask.update({
                 where: { idempotencyKey: task.idempotencyKey },
+                data: {
+                    status: 'PENDING',
+                    scheduledFor: task.scheduledFor,
+                    payload: task.payload,
+                    attempts: 0,
+                    lastError: null,
+                    executedAt: null,
+                },
             });
-            if (!exists) {
-                await this.prisma.triggerTask.create({ data: task });
-            }
         }
     }
 
@@ -355,12 +391,7 @@ export class TriggerEvaluationListener {
         }
 
         for (const task of tasks) {
-            const exists = await this.prisma.triggerTask.findUnique({
-                where: { idempotencyKey: task.idempotencyKey },
-            });
-            if (!exists) {
-                await this.prisma.triggerTask.create({ data: task });
-            }
+            await this.upsertTriggerTask(task);
         }
     }
 }

@@ -227,6 +227,67 @@ describe('TriggerEvaluationListener', () => {
             });
         });
 
+        describe('APPOINTMENT_RESCHEDULED - reativa tarefas canceladas em vez de nunca recriar o lembrete', () => {
+            beforeEach(() => {
+                mockPrisma.contactBehaviorSnapshot = {
+                    findUnique: vi.fn().mockResolvedValue(null),
+                };
+                mockPrisma.triggerTask.create = vi.fn().mockResolvedValue({});
+                mockPrisma.triggerTask.update = vi.fn().mockResolvedValue({});
+                vi.useFakeTimers({ toFake: ['Date'] });
+                vi.setSystemTime(new Date('2026-09-25T12:00:00.000Z'));
+            });
+
+            afterEach(() => {
+                vi.useRealTimers();
+            });
+
+            it('reativa (update para PENDING) a linha REMINDER_24H que o próprio cancelPendingTasksForAppointment acabou de marcar CANCELLED, em vez de pular a criação por já existir uma linha com o mesmo idempotencyKey', async () => {
+                // O reagendamento primeiro cancela as tarefas PENDING (mesmo
+                // idempotencyKey de sempre) e só depois tenta recriar: o
+                // findUnique acha essa linha CANCELLED, não null.
+                mockPrisma.triggerTask.findUnique = vi.fn().mockImplementation((args: any) => {
+                    if (args.where.idempotencyKey === 'REMINDER_24H:apt-1') {
+                        return Promise.resolve({
+                            id: 'task-24h',
+                            status: 'CANCELLED',
+                            idempotencyKey: 'REMINDER_24H:apt-1',
+                        });
+                    }
+                    return Promise.resolve(null);
+                });
+
+                const event = {
+                    type: 'APPOINTMENT_RESCHEDULED',
+                    tenantId: 'tenant-1',
+                    appointmentId: 'apt-1',
+                    payload: { newDateTime: '2026-09-29T15:00:00.000Z' },
+                };
+                await listener.handle(event as any);
+
+                expect(mockPrisma.triggerTask.update).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        where: { idempotencyKey: 'REMINDER_24H:apt-1' },
+                        data: expect.objectContaining({
+                            status: 'PENDING',
+                            scheduledFor: new Date('2026-09-28T18:00:00.000Z'),
+                            attempts: 0,
+                            lastError: null,
+                            executedAt: null,
+                        }),
+                    }),
+                );
+
+                // Prova que o comportamento antigo (só "existe? então pula")
+                // deixaria esse agendamento remarcado pra sempre sem lembrete:
+                // nada cria uma nova linha pra essa chave.
+                const createdKeys = mockPrisma.triggerTask.create.mock.calls.map(
+                    (call: any) => call[0].data.idempotencyKey,
+                );
+                expect(createdKeys).not.toContain('REMINDER_24H:apt-1');
+            });
+        });
+
         describe('APPOINTMENT_RESCHEDULED - comparação com o relógio de Brasília', () => {
             beforeEach(() => {
                 // 18h UTC = 15h em Brasília.
