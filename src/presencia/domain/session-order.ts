@@ -148,9 +148,30 @@ export function refreshFromCatalog(
             changes.push(`${item.name} não está mais disponível`);
             continue;
         }
+        // V1: um profissional por ordem. Serviço que mudou de profissional sai da ordem.
+        if (
+            order.professionalProfileId &&
+            current.professionalProfileId !== order.professionalProfileId
+        ) {
+            changes.push(`${item.name} agora é atendido por outro profissional`);
+            continue;
+        }
         if (current.price !== item.price) {
             changes.push(
                 `${item.name} mudou de ${formatCurrencyBRL(item.price)} para ${formatCurrencyBRL(current.price)}`,
+            );
+        }
+        // Duração e ocupação de agenda mudam o horário a reservar: o cliente precisa saber.
+        if (current.durationMinutes !== item.durationMinutes) {
+            changes.push(
+                `${item.name} mudou de duração: de ${item.durationMinutes} para ${current.durationMinutes} min`,
+            );
+        }
+        if (current.occupiesSchedule !== item.occupiesSchedule) {
+            changes.push(
+                current.occupiesSchedule
+                    ? `${item.name} agora ocupa agenda`
+                    : `${item.name} agora não ocupa agenda`,
             );
         }
         items.push({

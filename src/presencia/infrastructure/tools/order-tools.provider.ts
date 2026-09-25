@@ -170,12 +170,13 @@ export class OrderToolsProvider {
             });
         }
 
-        const professionalProfileId = order.professionalProfileId as string;
-        const dateTime = new Date(order.dateTime as string);
+        // Sem mudanças relevantes, grava a partir da ordem já atualizada pelo catálogo.
+        const professionalProfileId = refreshed.professionalProfileId as string;
+        const dateTime = new Date(refreshed.dateTime as string);
         if (dateTime < new Date()) {
             return JSON.stringify({ success: false, error: 'Horário no passado; escolha outro' });
         }
-        const slotDuration = slotDurationFor(order);
+        const slotDuration = slotDurationFor(refreshed);
         const slots = await this.availabilitySlotsService.getAvailableSlots(
             context.tenantId,
             professionalProfileId,
@@ -186,7 +187,7 @@ export class OrderToolsProvider {
             return this.slotTaken();
         }
 
-        const snapshots = aggregateSnapshots(order);
+        const snapshots = aggregateSnapshots(refreshed);
         const professional = await this.professionalRepo.findById(professionalProfileId, {
             includeServices: false,
         });
@@ -197,14 +198,14 @@ export class OrderToolsProvider {
             professionalProfileId,
             serviceId: snapshots.serviceId,
             dateTime,
-            notes: order.notes,
-            addressSnapshot: order.address,
+            notes: refreshed.notes,
+            addressSnapshot: refreshed.address,
             totalPrice: snapshots.totalPrice,
             serviceNameSnapshot: snapshots.serviceNameSnapshot,
             serviceDurationSnapshot: snapshots.serviceDurationSnapshot,
             servicePriceSnapshot: snapshots.servicePriceSnapshot,
             professionalNameSnapshot: professional?.displayName ?? null,
-            items: toAppointmentItems(order),
+            items: toAppointmentItems(refreshed),
         });
 
         let id: string;
@@ -239,14 +240,14 @@ export class OrderToolsProvider {
         });
         await this.stateManager.clearOrder(context.conversationId);
         this.logger.debug(
-            `[TOOL_SUBMIT_ORDER]: Appointment created: ${id} (${order.items.length} itens)`,
+            `[TOOL_SUBMIT_ORDER]: Appointment created: ${id} (${refreshed.items.length} itens)`,
         );
 
         return JSON.stringify({
             success: true,
             id,
             resumo: formatAppointmentSummary(dateTime),
-            order: presentOrder(order),
+            order: presentOrder(refreshed),
         });
     }
 

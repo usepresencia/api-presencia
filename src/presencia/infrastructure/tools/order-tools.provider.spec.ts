@@ -212,6 +212,42 @@ describe('OrderToolsProvider.submitOrder', () => {
         expect(p.appointmentRepo.save).not.toHaveBeenCalled();
     });
 
+    it('ordem com occupiesSchedule desatualizado: avisa, atualiza e não grava', async () => {
+        const p = makeProvider();
+        await readyOrder(p);
+        // Coleta deixou de ocupar agenda depois de entrar na ordem.
+        p.serviceRepo.findManyByTenantId.mockResolvedValue([
+            { ...SERVICES[0], occupiesSchedule: false },
+            SERVICES[1],
+        ]);
+
+        const result = JSON.parse(await p.provider.submitOrder(context));
+
+        expect(result.success).toBe(false);
+        expect(result.changes).toEqual(['Coleta ou entrega agora não ocupa agenda']);
+        expect(p.current()?.items[0].occupiesSchedule).toBe(false);
+        expect(p.availability.getAvailableSlots).not.toHaveBeenCalled();
+        expect(p.appointmentRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('sem mudança relevante, grava a partir da ordem atualizada pelo catálogo', async () => {
+        const p = makeProvider();
+        await readyOrder(p);
+        // Renomear não é mudança a avisar, mas o agendamento sai com o nome atual.
+        p.serviceRepo.findManyByTenantId.mockResolvedValue([
+            { ...SERVICES[0], name: 'Coleta' },
+            SERVICES[1],
+        ]);
+
+        const result = JSON.parse(await p.provider.submitOrder(context));
+
+        expect(result.success).toBe(true);
+        const entity = p.appointmentRepo.save.mock.calls[0][0];
+        expect(entity.serviceNameSnapshot).toBe('Coleta + Lavagem de Edredom Casal');
+        expect(entity.items[0].nameSnapshot).toBe('Coleta');
+        expect(result.order.itens[0].nome).toBe('Coleta');
+    });
+
     it('colisão no banco (P2002) vira mensagem de horário ocupado e mantém a ordem', async () => {
         const p = makeProvider();
         await readyOrder(p);

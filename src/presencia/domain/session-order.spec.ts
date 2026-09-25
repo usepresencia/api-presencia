@@ -146,6 +146,40 @@ describe('session-order', () => {
         expect(refreshFromCatalog(withItems(COLETA), [COLETA]).changes).toEqual([]);
     });
 
+    it('refreshFromCatalog reporta mudança de duração', () => {
+        const { order, changes } = refreshFromCatalog(withItems(COLETA), [
+            { ...COLETA, durationMinutes: 30 },
+        ]);
+        expect(order.items[0].durationMinutes).toBe(30);
+        expect(changes).toEqual(['Coleta ou entrega mudou de duração: de 15 para 30 min']);
+    });
+
+    it('refreshFromCatalog reporta quando o serviço passa a ocupar ou deixa de ocupar agenda', () => {
+        const passouAOcupar = refreshFromCatalog(withItems(LAVAGEM), [
+            { ...LAVAGEM, occupiesSchedule: true },
+        ]);
+        expect(passouAOcupar.order.items[0].occupiesSchedule).toBe(true);
+        expect(passouAOcupar.changes).toEqual(['Lavagem de Edredom Casal agora ocupa agenda']);
+
+        const deixouDeOcupar = refreshFromCatalog(withItems(COLETA), [
+            { ...COLETA, occupiesSchedule: false },
+        ]);
+        expect(deixouDeOcupar.order.items[0].occupiesSchedule).toBe(false);
+        expect(deixouDeOcupar.changes).toEqual(['Coleta ou entrega agora não ocupa agenda']);
+    });
+
+    it('refreshFromCatalog remove serviço que passou para outro profissional', () => {
+        const { order, changes } = refreshFromCatalog(withItems(COLETA, LAVAGEM), [
+            COLETA,
+            { ...LAVAGEM, professionalProfileId: 'p2' },
+        ]);
+        expect(order.items.map(i => i.serviceId)).toEqual(['s-coleta']);
+        expect(order.professionalProfileId).toBe('p1');
+        expect(changes).toEqual([
+            'Lavagem de Edredom Casal agora é atendido por outro profissional',
+        ]);
+    });
+
     it('isSessionOrder reconhece só ordens válidas', () => {
         expect(isSessionOrder(withItems(COLETA))).toBe(true);
         expect(isSessionOrder({ items: 'x' })).toBe(false);
