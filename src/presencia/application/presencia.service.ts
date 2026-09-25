@@ -611,12 +611,21 @@ export class PresenciaService {
                 .slice(-5)
                 .map(m => this.textRedaction.redactAll(`${m.sender}: ${m.contentText}`));
 
-            const intent = await this.intentDetector.detect({
+            const detectedIntent = await this.intentDetector.detect({
                 conversationId,
                 lastUserMessage: redactedContent, // BUG 2.5: usar versão redacted
                 recentMessages: redactedRecentMessages,
                 pendingFlow: convState?.pendingFlow ?? null,
             });
+
+            const conversation = await this.conversationRepo.findById(conversationId);
+            const contactId = conversation?.contactId ?? undefined;
+
+            const intent = await this.adjustIntentForActiveFlow(
+                detectedIntent,
+                convState?.pendingFlow ?? null,
+                contactId,
+            );
 
             // updateConversationState já upsertou o novo unknownStreak — reusar
             // o valor de retorno evita reconsultar a mesma linha que acabou de
@@ -627,9 +636,6 @@ export class PresenciaService {
                 intent,
                 convState,
             );
-
-            const conversation = await this.conversationRepo.findById(conversationId);
-            const contactId = conversation?.contactId ?? undefined;
 
             // Check for escalation trigger: repeated off-topic (unknownStreak threshold)
             // Pergunta de identidade ("você é robô?") nunca deve cair no fallback técnico
@@ -1439,6 +1445,37 @@ export class PresenciaService {
             policy: ctx.policy,
         });
         return outcome.escalated ? (outcome.message ?? '') : fallbackContent;
+    }
+
+    /**
+     * Dentro de um agendamento novo (fluxo BOOKING), o classificador às vezes lê
+     * "preciso que seja à tarde" como `reschedule`. Remarcar só faz sentido com um
+     * agendamento futuro do contato; sem ele, é ajuste do agendamento em andamento.
+     */
+    private async adjustIntentForActiveFlow(
+        intent: Intent,
+        pendingFlow: string | null,
+        contactId: string | undefined,
+    ): Promise<Intent> {
+        if (intent !== 'reschedule' || pendingFlow !== 'BOOKING') {
+            return intent;
+        }
+        const futureAppointments = contactId
+            ? await this.prisma.appointment.count({
+                  where: {
+                      contactId,
+                      status: { in: ['pending', 'confirmed'] },
+                      dateTime: { gt: new Date() },
+                  },
+              })
+            : 0;
+        if (futureAppointments > 0) {
+            return intent;
+        }
+        this.logger.debug(
+            `[INTENT_ADJUSTED]: reschedule -> booking (fluxo BOOKING sem agendamento futuro)`,
+        );
+        return 'booking';
     }
 
     private async updateConversationState(

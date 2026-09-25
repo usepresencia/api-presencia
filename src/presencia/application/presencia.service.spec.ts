@@ -532,3 +532,54 @@ describe('catálogo do tenant', () => {
         );
     });
 });
+
+describe('intenção dentro de um agendamento novo', () => {
+    function setup(futureAppointments: number) {
+        const { service, deps } = makeService({
+            intent: 'reschedule',
+            chat: [{ content: 'Entendi, prefere à tarde.' }],
+        });
+        deps.conversationStateRepo.findByConversationId.mockResolvedValue({
+            pendingFlow: 'BOOKING',
+            unknownStreak: 0,
+        });
+        deps.conversationRepo.findById.mockResolvedValue({ id: 'conv-1', contactId: 'contact-1' });
+        (deps.prisma as Record<string, unknown>).contact = {
+            findUnique: vi.fn().mockResolvedValue(null),
+        };
+        (deps.prisma as Record<string, unknown>).contactBehaviorSnapshot = {
+            findUnique: vi.fn().mockResolvedValue(null),
+        };
+        (deps.prisma as Record<string, unknown>).appointment = {
+            count: vi.fn().mockResolvedValue(futureAppointments),
+        };
+        return { service, deps };
+    }
+
+    it('regressão 2026-09-25: "reschedule" com fluxo BOOKING e sem agendamento futuro vira booking', async () => {
+        const { service, deps } = setup(0);
+        await service.processMessage({
+            ...baseParams,
+            contentText: 'Na verdade preciso que seja a tarde...',
+        });
+        expect(deps.promptBuilder.buildSystemSegments).toHaveBeenCalledWith(
+            expect.objectContaining({ intent: 'booking' }),
+        );
+        expect(deps.conversationStateRepo.upsert).toHaveBeenCalledWith(
+            'conv-1',
+            'tenant-1',
+            expect.objectContaining({ lastIntent: 'booking', pendingFlow: 'BOOKING' }),
+        );
+    });
+
+    it('com agendamento futuro, reschedule é mantido', async () => {
+        const { service, deps } = setup(1);
+        await service.processMessage({
+            ...baseParams,
+            contentText: 'Quero mudar meu horário de amanhã',
+        });
+        expect(deps.promptBuilder.buildSystemSegments).toHaveBeenCalledWith(
+            expect.objectContaining({ intent: 'reschedule' }),
+        );
+    });
+});
