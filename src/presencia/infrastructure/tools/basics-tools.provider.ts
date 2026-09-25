@@ -780,7 +780,8 @@ export class BasicsToolsProvider {
     }
 
     /**
-     * Helper: Emit flow completed and clear pending flow
+     * Helper: emite FLOW_COMPLETED. A limpeza do pendingFlow acontece no
+     * FlowCompletedListener, que reage a este evento.
      */
     private async emitFlowCompletedAndClearPendingFlow(
         context: ToolsContext,

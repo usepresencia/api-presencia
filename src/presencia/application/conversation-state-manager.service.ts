@@ -265,6 +265,32 @@ export class ConversationStateManagerService {
     }
 
     /**
+     * Limpa o pendingFlow da conversa quando o fluxo termina (agendar, remarcar
+     * ou cancelar). Chamado pelo FlowCompletedListener ao reagir a FLOW_COMPLETED.
+     *
+     * @param conversationId - ID da conversa
+     * @param tenantId - ID do tenant
+     */
+    async clearPendingFlow(conversationId: string, tenantId: string): Promise<void> {
+        try {
+            const state = await this.stateRepo.findByConversationId(conversationId);
+            if (!state) {
+                return;
+            }
+
+            await this.stateRepo.upsert(conversationId, tenantId, { pendingFlow: null });
+
+            this.logger.debug(
+                `[STATE_MANAGER] pendingFlow cleared for conversation ${conversationId}`,
+            );
+        } catch (error) {
+            this.logger.error(
+                `[STATE_MANAGER_ERROR] Failed to clear pending flow: ${error instanceof Error ? error.message : String(error)}`,
+            );
+        }
+    }
+
+    /**
      * Limpa estados antigos (24h de inatividade)
      *
      * Chamado periodicamente pelo scheduler para manter banco limpo.
