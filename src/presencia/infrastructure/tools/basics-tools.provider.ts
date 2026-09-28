@@ -29,18 +29,19 @@ export interface ToolsContext {
     conversationId?: string;
 }
 
-/** Fuso dos negócios atendidos hoje (todos no Brasil); o servidor roda em UTC. */
-const BUSINESS_TIME_ZONE = 'America/Sao_Paulo';
-
 /**
- * Resumo em pt-BR do horário agendado ("Agendado para terça às 15h (29/09/2026)").
- * Sem ele, a IA confirmava "agendei pra terça às 15h" sem nenhum respaldo no tool
- * result ({ id, success }) e o grounding bloqueava um agendamento que deu certo.
+ * A agenda grava o horário de relógio do negócio como se fosse UTC
+ * ("2026-09-29T15:00:00.000Z" é 15h no estabelecimento; ver
+ * AvailabilitySlotsService.minutesToIsoDate). Por isso formatamos em UTC, sem
+ * converter para o fuso do negócio.
  */
-function formatAppointmentSummary(dateTime: Date): string {
+const AGENDA_WALL_CLOCK_TIME_ZONE = 'UTC';
+
+/** Partes do horário da agenda (relógio do negócio) em pt-BR. */
+function agendaDateTimeParts(dateTime: Date | string) {
     const parts = Object.fromEntries(
         new Intl.DateTimeFormat('pt-BR', {
-            timeZone: BUSINESS_TIME_ZONE,
+            timeZone: AGENDA_WALL_CLOCK_TIME_ZONE,
             weekday: 'long',
             day: '2-digit',
             month: '2-digit',
@@ -49,13 +50,36 @@ function formatAppointmentSummary(dateTime: Date): string {
             minute: '2-digit',
             hourCycle: 'h23',
         })
-            .formatToParts(dateTime)
+            .formatToParts(new Date(dateTime))
             .map(p => [p.type, p.value]),
     );
-    const weekday = parts.weekday.replace(/-feira$/, '');
     const hour = String(Number(parts.hour));
-    const time = parts.minute === '00' ? `${hour}h` : `${hour}h${parts.minute}`;
-    return `Agendado para ${weekday} às ${time} (${parts.day}/${parts.month}/${parts.year})`;
+    return {
+        weekday: parts.weekday.replace(/-feira$/, ''),
+        day: parts.day,
+        month: parts.month,
+        year: parts.year,
+        time: parts.minute === '00' ? `${hour}h` : `${hour}h${parts.minute}`,
+    };
+}
+
+/**
+ * Resumo em pt-BR do horário agendado ("Agendado para terça às 15h (29/09/2026)").
+ * Sem ele, a IA confirmava "agendei pra terça às 15h" sem nenhum respaldo no tool
+ * result ({ id, success }) e o grounding bloqueava um agendamento que deu certo.
+ */
+export function formatAppointmentSummary(dateTime: Date): string {
+    const p = agendaDateTimeParts(dateTime);
+    return `Agendado para ${p.weekday} às ${p.time} (${p.day}/${p.month}/${p.year})`;
+}
+
+/**
+ * Horário curto e legível da agenda ("terça 29/09 às 15h"), usado no prompt
+ * para a IA não repetir o ISO cru ao cliente.
+ */
+export function formatAgendaDateTime(dateTime: Date | string): string {
+    const p = agendaDateTimeParts(dateTime);
+    return `${p.weekday} ${p.day}/${p.month} às ${p.time}`;
 }
 
 const LIST_APPOINTMENTS_FOR_TENANT_PORT = Symbol('IListAppointmentsForTenantPort');
@@ -171,6 +195,7 @@ export class BasicsToolsProvider {
         professionalProfileId: string,
         dateStr: string,
         serviceId?: string,
+        durationMinutes?: number,
     ): Promise<string> {
         this.logger.debug(
             `[TOOL_AVAILABLE_SLOTS]: Getting slots for professional ${professionalProfileId} on ${dateStr}`,
@@ -189,11 +214,19 @@ export class BasicsToolsProvider {
             if ('errorJson' in professional) {
                 return professional.errorJson;
             }
+            const trimmedServiceId = serviceId?.trim();
+            const options =
+                trimmedServiceId || durationMinutes != null
+                    ? {
+                          ...(trimmedServiceId ? { serviceId: trimmedServiceId } : {}),
+                          ...(durationMinutes != null ? { durationMinutes } : {}),
+                      }
+                    : undefined;
             const slots = await this.availabilitySlotsService.getAvailableSlots(
                 tenantId,
                 professional.id,
                 date,
-                serviceId?.trim() ? { serviceId: serviceId.trim() } : undefined,
+                options,
             );
             return JSON.stringify(slots);
         } catch (error) {

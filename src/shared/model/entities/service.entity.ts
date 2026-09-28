@@ -2,7 +2,8 @@ import { Money } from '@/shared/model/value-objects/money.vo';
 
 /**
  * Domain entity: Service (service offered by a professional).
- * Rules: non-empty name; positive duration; non-negative price; tenantId required.
+ * Rules: non-empty name; positive duration; non-negative price; tenantId required;
+ * occupiesSchedule=false means the service is a deadline (ex.: lavagem), not agenda time.
  */
 export class ServiceEntity {
     private constructor(
@@ -14,6 +15,7 @@ export class ServiceEntity {
         public readonly durationMinutes: number,
         public readonly price: Money,
         public readonly imageUrl: string | null,
+        public readonly occupiesSchedule: boolean = true,
     ) {}
 
     static create(params: {
@@ -25,6 +27,7 @@ export class ServiceEntity {
         durationMinutes: number;
         price: number;
         imageUrl?: string | null;
+        occupiesSchedule?: boolean;
     }): ServiceEntity {
         const name = params.name?.trim();
         if (!name) throw new Error('Nome do serviço é obrigatório');
@@ -41,6 +44,7 @@ export class ServiceEntity {
             params.durationMinutes,
             price,
             params.imageUrl ?? null,
+            params.occupiesSchedule ?? true,
         );
     }
 
@@ -53,6 +57,7 @@ export class ServiceEntity {
         durationMinutes: number;
         price: number;
         imageUrl: string | null;
+        occupiesSchedule?: boolean;
     }): ServiceEntity {
         return new ServiceEntity(
             data.id,
@@ -63,6 +68,7 @@ export class ServiceEntity {
             data.durationMinutes,
             Money.create(Number(data.price)),
             data.imageUrl,
+            data.occupiesSchedule ?? true,
         );
     }
 

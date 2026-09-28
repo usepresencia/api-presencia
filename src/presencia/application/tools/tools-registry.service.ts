@@ -6,6 +6,9 @@ import { ToolExecutionErrorConverterService } from '../helpers/tool-execution-er
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { BasicsToolsProvider } from '../../infrastructure/tools/basics-tools.provider';
 import { AdvancedToolsProvider } from '../../infrastructure/tools/advanced-tools.provider';
+import { OrderToolsProvider } from '../../infrastructure/tools/order-tools.provider';
+import { ConversationStateManagerService } from '../conversation-state-manager.service';
+import { slotDurationFor } from '../../domain/session-order';
 
 export interface ToolsContext {
     tenantId: string;
@@ -22,6 +25,8 @@ export class ToolsRegistryService {
         private readonly prisma: PrismaService,
         private readonly llmSecurityMetrics: LlmSecurityMetricsService,
         private readonly errorConverter: ToolExecutionErrorConverterService,
+        private readonly stateManager: ConversationStateManagerService,
+        private readonly orderTools: OrderToolsProvider,
     ) {}
 
     /**
@@ -69,14 +74,28 @@ export class ToolsRegistryService {
                 case 'list_services':
                     content = await this.basicsTools.listServices(context.tenantId);
                     break;
-                case 'get_available_slots':
+                case 'get_available_slots': {
+                    let serviceId = args?.serviceId as string | undefined;
+                    // Com ordem aberta, a busca sempre usa a duração da ordem da sessão
+                    // (coleta + lavagem ocupam só os 15 min da coleta) e ignora o
+                    // serviceId que a IA mandar: um serviceId de lavagem buscaria 2 dias.
+                    let durationMinutes: number | undefined;
+                    if (context.conversationId) {
+                        const order = await this.stateManager.getOrder(context.conversationId);
+                        if (order && order.items.length > 0) {
+                            durationMinutes = slotDurationFor(order);
+                            serviceId = undefined;
+                        }
+                    }
                     content = await this.basicsTools.getAvailableSlots(
                         context.tenantId,
                         args?.professionalProfileId as string,
                         args?.date as string,
-                        args?.serviceId as string | undefined,
+                        serviceId,
+                        durationMinutes,
                     );
                     break;
+                }
                 case 'get_professional_profile':
                     content = await this.basicsTools.getProfessionalProfile(
                         context.tenantId,
@@ -126,6 +145,32 @@ export class ToolsRegistryService {
                         context.contactId ?? '',
                         args?.name as string,
                     );
+                    break;
+                case 'add_order_item':
+                    content = await this.orderTools.addOrderItem(
+                        args as { serviceId: string; quantity?: number },
+                        context,
+                    );
+                    break;
+                case 'remove_order_item':
+                    content = await this.orderTools.removeOrderItem(
+                        args as { serviceId: string },
+                        context,
+                    );
+                    break;
+                case 'set_order_details':
+                    content = await this.orderTools.setOrderDetails(
+                        args as {
+                            dateTime?: string;
+                            address?: string;
+                            notes?: string;
+                            professionalProfileId?: string;
+                        },
+                        context,
+                    );
+                    break;
+                case 'submit_order':
+                    content = await this.orderTools.submitOrder(context);
                     break;
                 // Advanced Tools
                 case 'get_appointment_details':

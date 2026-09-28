@@ -1,4 +1,8 @@
-import { BasicsToolsProvider } from './basics-tools.provider';
+import {
+    BasicsToolsProvider,
+    formatAgendaDateTime,
+    formatAppointmentSummary,
+} from './basics-tools.provider';
 
 describe('BasicsToolsProvider.createAppointment', () => {
     let appointmentRepo: { save: ReturnType<typeof vi.fn> };
@@ -271,7 +275,7 @@ describe('BasicsToolsProvider.createAppointment: resumo do que foi agendado', ()
     });
     afterEach(() => vi.useRealTimers());
 
-    it('devolve dia da semana e horário no fuso de Brasília, para a IA confirmar com respaldo', async () => {
+    it('devolve dia da semana e horário gravado (relógio do negócio em UTC), para a IA confirmar com respaldo', async () => {
         const provider = new BasicsToolsProvider(
             { save: vi.fn().mockResolvedValue('appt_1') } as never,
             { findByIdAndProfessionalId: vi.fn() } as never,
@@ -292,7 +296,7 @@ describe('BasicsToolsProvider.createAppointment: resumo do que foi agendado', ()
         const result = JSON.parse(
             await provider.createAppointment(
                 'tenant_1',
-                { professionalProfileId: 'prof_1', dateTime: '2026-09-29T18:00:00.000Z' },
+                { professionalProfileId: 'prof_1', dateTime: '2026-09-29T15:00:00.000Z' },
                 { tenantId: 'tenant_1', contactId: 'contact_1' },
             ),
         );
@@ -321,10 +325,39 @@ describe('BasicsToolsProvider.createAppointment: resumo do que foi agendado', ()
         const result = JSON.parse(
             await provider.createAppointment(
                 'tenant_1',
-                { professionalProfileId: 'prof_1', dateTime: '2026-09-28T12:30:00.000Z' },
+                { professionalProfileId: 'prof_1', dateTime: '2026-09-28T09:30:00.000Z' },
                 { tenantId: 'tenant_1', contactId: 'contact_1' },
             ),
         );
         expect(result.resumo).toBe('Agendado para segunda às 9h30 (28/09/2026)');
+    });
+});
+
+describe('formatAppointmentSummary: horário gravado é o relógio do negócio', () => {
+    it('15:00Z vira 15h, sem converter fuso', () => {
+        expect(formatAppointmentSummary(new Date('2026-09-29T15:00:00.000Z'))).toBe(
+            'Agendado para terça às 15h (29/09/2026)',
+        );
+    });
+
+    it('fim do dia não vira o dia seguinte nem o anterior', () => {
+        expect(formatAppointmentSummary(new Date('2026-09-29T23:30:00.000Z'))).toBe(
+            'Agendado para terça às 23h30 (29/09/2026)',
+        );
+        expect(formatAppointmentSummary(new Date('2026-09-29T01:00:00.000Z'))).toBe(
+            'Agendado para terça às 1h (29/09/2026)',
+        );
+    });
+});
+
+describe('formatAgendaDateTime: horário curto para o prompt', () => {
+    it('15:00Z vira "terça 29/09 às 15h"', () => {
+        expect(formatAgendaDateTime('2026-09-29T15:00:00.000Z')).toBe('terça 29/09 às 15h');
+    });
+
+    it('mantém os minutos', () => {
+        expect(formatAgendaDateTime(new Date('2026-09-28T09:30:00.000Z'))).toBe(
+            'segunda 28/09 às 9h30',
+        );
     });
 });

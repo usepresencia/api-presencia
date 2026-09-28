@@ -5,6 +5,10 @@ import type { PersonalityProfile } from '../config/personality.types';
 import type { Intent } from '../domain/intent-strategy';
 import type { BehaviorPolicy } from '../domain/behavior.types';
 import type { SystemSegment } from '../domain/conversational-ai.provider';
+import type { SessionOrder } from '../domain/session-order';
+import { missingFields, orderTotal } from '../domain/session-order';
+import { formatCurrencyBRL } from '@/shared/utils/currency.util';
+import { formatAgendaDateTime } from '../infrastructure/tools/basics-tools.provider';
 
 export type FlowStatus = 'ACTIVE' | 'EXPIRED_OR_UNAVAILABLE' | null;
 
@@ -27,6 +31,8 @@ export interface CatalogEntry {
     price: string;
     professionalProfileId: string;
     professionalName: string;
+    /** Se falso, o serviço não ocupa horário de agenda (ex.: lavagens com prazo de entrega). */
+    occupiesSchedule: boolean;
 }
 
 export interface PromptBuilderInput {
@@ -46,6 +52,9 @@ export interface PromptBuilderInput {
 
     /** Catálogo do tenant; sem ele a IA só via os ids no turno em que chamava list_services. */
     catalog?: CatalogEntry[];
+
+    /** Ordem de serviço aberta na sessão (ver session-order.ts). */
+    order?: SessionOrder | null;
 
     burstWindow?: Array<{
         index: number;
@@ -99,6 +108,7 @@ export class PresenciaPromptBuilderService {
 
             const dynamicSections = [
                 this.buildCurrentDateTimeSection(),
+                this.buildOrderSection(input.order),
                 this.buildClientContextSection(input.clientName, input.intent),
                 this.buildBehaviorPolicySection(input.behaviorPolicy, input.behaviorContext),
                 this.buildConsultiveToolStrategySection(input.intent, input.pendingFlow),
@@ -160,13 +170,45 @@ export class PresenciaPromptBuilderService {
         }
         const lines = catalog.map(
             c =>
-                `- ${c.name}: serviceId=${c.serviceId}, professionalProfileId=${c.professionalProfileId} (${c.professionalName}), ${c.durationMinutes} min, ${c.price}`,
+                `- ${c.name}: serviceId=${c.serviceId}, professionalProfileId=${c.professionalProfileId} (${c.professionalName}), ${
+                    c.occupiesSchedule
+                        ? `${c.durationMinutes} min de agenda`
+                        : 'prazo de entrega, não ocupa agenda'
+                }, ${c.price}`,
         );
         return `# CATÁLOGO DE SERVIÇOS
 
-Use exatamente estes ids ao chamar get_available_slots, get_professional_profile e create_appointment. Nunca invente ids.
+Use exatamente estes ids ao chamar get_available_slots, get_professional_profile, add_order_item e submit_order. Nunca invente ids.
 
 ${lines.join('\n')}`;
+    }
+
+    /**
+     * Ordem de serviço aberta, montada pelo backend a partir da sessão. É o que
+     * impede a IA de "esquecer" um serviço pedido quando o histórico é resumido.
+     */
+    private buildOrderSection(order: SessionOrder | null | undefined): string {
+        if (!order || order.items.length === 0) {
+            return '';
+        }
+        const lines = order.items.map(
+            i =>
+                `- ${i.quantity}x ${i.name}, ${formatCurrencyBRL(i.price)}, ${
+                    i.occupiesSchedule
+                        ? `ocupa ${i.durationMinutes} min de agenda`
+                        : 'prazo de entrega, não ocupa agenda'
+                }`,
+        );
+        const missing = missingFields(order);
+        const next =
+            missing.length > 0
+                ? `Falta: ${missing.join(', ')}.`
+                : 'Falta: nada. Recapitule a ordem inteira ao cliente e chame submit_order quando ele confirmar.';
+        return `# ORDEM ATUAL
+
+${lines.join('\n')}
+Total: ${formatCurrencyBRL(orderTotal(order))} | Horário: ${order.dateTime ? formatAgendaDateTime(order.dateTime) : 'a definir'} | Endereço: ${order.address ?? 'não informado'}
+${next}`;
     }
 
     /**
@@ -422,7 +464,7 @@ REGRA: Nunca mencione erros de sistema ao cliente. Se update_contact_name() falh
 
 Ao receber uma intenção de agendamento ou remarcação, siga esta ordem:
 
-1. SERVIÇO: Identifique o serviço desejado na mensagem. Se ambíguo, use list_services() e pergunte.
+1. SERVIÇOS: Identifique cada serviço que o cliente pediu e coloque cada um na ordem com add_order_item(). Se o cliente pedir mais de um (ex.: coleta e lavagem), todos entram. Se ambíguo, use list_services() e pergunte.
 2. PROFISSIONAL: Se o tenant tem apenas um profissional ou o cliente já indicou, use-o. Caso contrário, pergunte.
 3. PREFERÊNCIA: Pergunte se o cliente tem algum dia em mente, de forma natural — "tem algum dia melhor pra você?" ou similar. NUNCA ofereça "manhã, tarde ou noite" como categorias: ninguém fala assim no dia a dia, é uma pergunta de formulário, não de conversa. Se o cliente já disser que topa qualquer horário (ex.: "qualquer horário", "tanto faz", "pode ser a qualquer hora"), trate isso como resposta à preferência — não repita a pergunta.
 4. CONSULTA:
@@ -430,7 +472,7 @@ Ao receber uma intenção de agendamento ou remarcação, siga esta ordem:
    - Sem preferência de dia (ou "qualquer horário") → chame get_available_slots() para 2-3 dias úteis próximos
    - Sem vaga no dia pedido → ofereça o próximo dia com vaga
 5. APRESENTAÇÃO: Ofereça UM horário concreto por vez, escolhido dentre os que get_available_slots() retornou e alinhado ao que o cliente disse (ex.: "Consigo [dia] às [horário], pode ser?"). É assim que uma pessoa agenda: ela sugere, não lê a agenda em voz alta. Nunca liste vários horários, nunca pergunte "qual horário você prefere?" e nunca descreva faixas ("tenho das [abertura] às [fechamento]"). Se o cliente recusar, ofereça outro horário, também um só, levando em conta o motivo da recusa (ex.: pediu mais tarde, sugira um mais tarde).
-6. CONFIRMAÇÃO: Após a escolha, confirme e crie o agendamento
+6. CONFIRMAÇÃO: Grave o horário escolhido com set_order_details() (e o endereço, quando o serviço precisar). Recapitule a ordem inteira, com todos os serviços e o total, e só chame submit_order() depois que o cliente confirmar.
 
 REGRAS:
 - Entenda a preferência ANTES de consultar a agenda

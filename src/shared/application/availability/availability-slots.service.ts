@@ -56,7 +56,7 @@ export class AvailabilitySlotsService {
         tenantId: string,
         professionalProfileId: string,
         date: string,
-        options?: { serviceId?: string },
+        options?: { serviceId?: string; durationMinutes?: number },
     ): Promise<AvailableSlotsResult> {
         const profile = await this.professionalRepo.findById(professionalProfileId, {
             includeServices: false,
@@ -78,12 +78,19 @@ export class AvailabilitySlotsService {
         if (!availabilityRows.length) return { standardStarts: [], quickFitStarts: [] };
 
         let durationMinutes = DEFAULT_SERVICE_DURATION_MINUTES;
-        if (options?.serviceId) {
+        if (options?.durationMinutes != null) {
+            // Duração somada de uma ordem com vários serviços (ver session-order.ts).
+            durationMinutes = options.durationMinutes;
+        } else if (options?.serviceId) {
             const service = await this.serviceRepo.findByIdAndProfessionalId(
                 options.serviceId,
                 professionalProfileId,
             );
-            if (service) durationMinutes = service.durationMinutes;
+            // Serviço que não ocupa agenda (ex.: lavagem) tem prazo de entrega, não
+            // duração de atendimento: busca com a duração padrão.
+            if (service && service.occupiesSchedule !== false) {
+                durationMinutes = service.durationMinutes;
+            }
         }
 
         const workWindows = this.buildWorkWindows(

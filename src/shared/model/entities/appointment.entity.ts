@@ -6,6 +6,17 @@ import {
 } from '@/shared/model/value-objects/appointment-status.vo';
 import { Money } from '@/shared/model/value-objects/money.vo';
 
+/** Snapshot de um serviço lançado num agendamento (ver AppointmentItem no schema). */
+export interface AppointmentItemSnapshot {
+    serviceId: string | null;
+    nameSnapshot: string;
+    priceSnapshot: number;
+    durationSnapshot: number;
+    occupiesSchedule: boolean;
+    quantity: number;
+    position: number;
+}
+
 /**
  * Domain entity: Appointment.
  * Rules: only pending/confirmed can be cancelled; only finalized can be reviewed; future dateTime on create; tenantId required.
@@ -28,6 +39,7 @@ export class AppointmentEntity {
         public readonly servicePriceSnapshot: number | null = null,
         public readonly serviceNameSnapshot: string | null = null,
         public readonly professionalNameSnapshot: string | null = null,
+        public readonly items: AppointmentItemSnapshot[] = [],
     ) {}
 
     static create(params: {
@@ -47,6 +59,7 @@ export class AppointmentEntity {
         serviceDurationSnapshot?: number | null;
         servicePriceSnapshot?: number | null;
         professionalNameSnapshot?: string | null;
+        items?: AppointmentItemSnapshot[];
     }): AppointmentEntity {
         if (!params.tenantId) throw new Error('TenantId é obrigatório');
         if (params.dateTime < new Date()) {
@@ -70,6 +83,7 @@ export class AppointmentEntity {
             params.servicePriceSnapshot != null ? params.servicePriceSnapshot : null,
             params.serviceNameSnapshot ?? null,
             params.professionalNameSnapshot ?? null,
+            params.items ?? [],
         );
     }
 

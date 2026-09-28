@@ -273,14 +273,14 @@ export class FactualGroundingService {
      * Verifica claims de AÇÃO CONCLUÍDA (extraídas por `extractActionClaims`).
      *
      * Diferente de `groundResponse`, aqui não é feita busca textual — uma claim
-     * como "agendei" nunca vai aparecer literalmente no JSON de `create_appointment`
+     * como "agendei" nunca vai aparecer literalmente no JSON de `submit_order`
      * (`{"id":"...","success":true}`), e texto de um turno anterior (ex.: a IA
      * sugeriu um horário) nunca prova que a ação foi executada agora. O único
      * respaldo válido é a tool de ação correspondente ter rodado com sucesso
      * NESTE turno.
      *
      * @param actionClaims - Claims extraídas por extractActionClaims()
-     * @param actionToolSucceeded - true se create_appointment/confirm_appointment/
+     * @param actionToolSucceeded - true se submit_order/confirm_appointment/
      *   cancel_appointment/reschedule_appointment rodou com sucesso neste turno
      */
     groundActionClaims(actionClaims: string[], actionToolSucceeded: boolean): GroundingResult {

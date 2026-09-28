@@ -1,4 +1,5 @@
 import { ToolsRegistryService } from './tools-registry.service';
+import { emptyOrder } from '../../domain/session-order';
 
 describe('ToolsRegistryService — precedência de contactId', () => {
     let basicsTools: {
@@ -28,6 +29,8 @@ describe('ToolsRegistryService — precedência de contactId', () => {
             {} as never, // prisma
             llmSecurityMetrics as never,
             errorConverter as never,
+            { getOrder: vi.fn().mockResolvedValue(null) } as never,
+            {} as never,
         );
     });
 
@@ -106,5 +109,111 @@ describe('ToolsRegistryService — precedência de contactId', () => {
         );
 
         expect(advancedTools.getContactAppointmentHistory).toHaveBeenCalledWith('contact_real');
+    });
+});
+
+describe('ToolsRegistryService: get_available_slots com ordem', () => {
+    function makeRegistry(order: unknown) {
+        const basicsTools = { getAvailableSlots: vi.fn().mockResolvedValue('{}') };
+        const stateManager = { getOrder: vi.fn().mockResolvedValue(order) };
+        const registry = new ToolsRegistryService(
+            basicsTools as never,
+            {} as never,
+            {} as never,
+            { recordToolCall: vi.fn() } as never,
+            {} as never,
+            stateManager as never,
+            {} as never,
+        );
+        return { registry, basicsTools };
+    }
+
+    const call = (args: Record<string, unknown>) => ({
+        id: 'c1',
+        name: 'get_available_slots',
+        arguments: { professionalProfileId: 'p1', date: '2026-09-29', ...args },
+    });
+    const context = { tenantId: 't1', contactId: 'c1', conversationId: 'conv-1' };
+    const order = {
+        ...emptyOrder(),
+        professionalProfileId: 'p1',
+        items: [
+            {
+                serviceId: 's1',
+                name: 'Coleta',
+                price: 10,
+                durationMinutes: 15,
+                occupiesSchedule: true,
+                quantity: 1,
+            },
+            {
+                serviceId: 's2',
+                name: 'Lavagem',
+                price: 40,
+                durationMinutes: 2880,
+                occupiesSchedule: false,
+                quantity: 1,
+            },
+        ],
+    };
+
+    it('sem serviceId e com ordem, usa a duração somada dos itens que ocupam agenda', async () => {
+        const { registry, basicsTools } = makeRegistry(order);
+        await registry.execute(call({}), context);
+        expect(basicsTools.getAvailableSlots).toHaveBeenCalledWith(
+            't1',
+            'p1',
+            '2026-09-29',
+            undefined,
+            15,
+        );
+    });
+
+    it('com ordem, ignora o serviceId e usa a duração da ordem', async () => {
+        const { registry, basicsTools } = makeRegistry(order);
+        await registry.execute(call({ serviceId: 's2' }), context);
+        expect(basicsTools.getAvailableSlots).toHaveBeenCalledWith(
+            't1',
+            'p1',
+            '2026-09-29',
+            undefined,
+            15,
+        );
+    });
+
+    it('sem ordem, mantém o serviceId', async () => {
+        const { registry, basicsTools } = makeRegistry(null);
+        await registry.execute(call({ serviceId: 's1' }), context);
+        expect(basicsTools.getAvailableSlots).toHaveBeenCalledWith(
+            't1',
+            'p1',
+            '2026-09-29',
+            's1',
+            undefined,
+        );
+    });
+
+    it('com ordem vazia, mantém o serviceId', async () => {
+        const { registry, basicsTools } = makeRegistry(emptyOrder());
+        await registry.execute(call({ serviceId: 's1' }), context);
+        expect(basicsTools.getAvailableSlots).toHaveBeenCalledWith(
+            't1',
+            'p1',
+            '2026-09-29',
+            's1',
+            undefined,
+        );
+    });
+
+    it('sem ordem, não passa duração', async () => {
+        const { registry, basicsTools } = makeRegistry(null);
+        await registry.execute(call({}), context);
+        expect(basicsTools.getAvailableSlots).toHaveBeenCalledWith(
+            't1',
+            'p1',
+            '2026-09-29',
+            undefined,
+            undefined,
+        );
     });
 });

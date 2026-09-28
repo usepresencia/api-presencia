@@ -328,7 +328,7 @@ describe('autocorreção por nova tentativa', () => {
         const { service, deps } = makeService({
             intent: 'booking',
             chat: [
-                { content: '', toolCalls: [toolCall('create_appointment')] },
+                { content: '', toolCalls: [toolCall('submit_order')] },
                 { content: 'Agendado! Fica R$ 99,00.' },
                 { content: 'não deveria ser usado' },
             ],
@@ -431,7 +431,7 @@ describe('achados da revisão final', () => {
         const { service, deps } = makeService({
             intent: 'booking',
             chat: [
-                { content: '', toolCalls: [toolCall('create_appointment')] },
+                { content: '', toolCalls: [toolCall('submit_order')] },
                 { content: 'Fica R$ 99,00.' },
                 { content: 'não deveria ser usado' },
             ],
@@ -453,7 +453,7 @@ describe('achados da revisão final', () => {
 });
 
 describe('nova tentativa com a ferramenta da ação', () => {
-    it('regressão 2026-09-25: "agendei" sem create_appointment exige create_appointment na nova tentativa', async () => {
+    it('regressão 2026-09-25: "agendei" sem submit_order exige submit_order na nova tentativa', async () => {
         const { service, deps } = makeService({
             intent: 'confirmation',
             chat: [
@@ -462,9 +462,9 @@ describe('nova tentativa com a ferramenta da ação', () => {
                 {
                     content: '',
                     toolCalls: [
-                        toolCall('create_appointment', {
+                        toolCall('submit_order', {
                             professionalProfileId: 'p1',
-                            dateTime: '2026-09-29T18:00:00.000Z',
+                            dateTime: '2026-09-29T15:00:00.000Z',
                         }),
                     ],
                 },
@@ -472,7 +472,7 @@ describe('nova tentativa com a ferramenta da ação', () => {
             ],
         });
         deps.toolsExecutor.executeWithRetry.mockImplementation(async (tc: { name: string }) =>
-            tc.name === 'create_appointment'
+            tc.name === 'submit_order'
                 ? {
                       status: 'success',
                       data: '{"id":"appt_1","success":true,"resumo":"Agendado para terça às 15h (29/09/2026)"}',
@@ -483,11 +483,28 @@ describe('nova tentativa com a ferramenta da ação', () => {
             'Prontinho, agendei pra terça às 15h!',
         );
         const retryCall = deps.aiProvider.chat.mock.calls[2][0];
-        expect(retryCall.toolChoice).toEqual({ name: 'create_appointment' });
+        expect(retryCall.toolChoice).toEqual({ name: 'submit_order' });
         expect(retryCall.systemPrompt[retryCall.systemPrompt.length - 1].text).toContain(
-            'create_appointment',
+            'submit_order',
         );
         expect(deps.llmMetrics.recordGroundingRetry).toHaveBeenCalledWith('tenant-1', 'recovered');
+    });
+
+    it('submit_order recusado não respalda "agendei"', async () => {
+        const { service, deps } = makeService({
+            intent: 'confirmation',
+            chat: [
+                { content: '', toolCalls: [toolCall('submit_order')] },
+                { content: 'Prontinho, agendei!' },
+                { content: 'não deveria ser usado' },
+            ],
+        });
+        deps.toolsExecutor.executeWithRetry.mockResolvedValue({
+            status: 'success',
+            data: '{"success":false,"error":"Horário já ocupado"}',
+        });
+        await expect(service.processMessage(baseParams)).resolves.toBe('ESCALATION_REPLY');
+        expect(deps.llmMetrics.recordGroundingRetry).toHaveBeenCalledWith('tenant-1', 'skipped');
     });
 
     it.each([
@@ -515,6 +532,7 @@ describe('catálogo do tenant', () => {
                 price: 'R$ 50,00',
                 professionalProfileId: 'prof_1',
                 professionalName: 'Coleta',
+                occupiesSchedule: true,
             },
         ];
         deps.tenantContextService.getTenantContext.mockResolvedValue({

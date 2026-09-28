@@ -115,6 +115,38 @@ export class ConversationStatePrismaRepository implements IConversationStateRepo
         `;
     }
 
+    async setPendingDataKey(
+        conversationId: string,
+        tenantId: string,
+        key: string,
+        value: unknown,
+    ): Promise<void> {
+        await this.prisma.conversationState.upsert({
+            where: { conversationId },
+            create: { conversationId, tenantId },
+            update: {},
+        });
+        await this.prisma.$executeRaw`
+            UPDATE "ConversationState"
+            SET "pendingData" = jsonb_set(
+                COALESCE("pendingData", '{}'),
+                ARRAY[${key}::text],
+                ${JSON.stringify(value)}::jsonb
+            ),
+            "updatedAt" = NOW()
+            WHERE "conversationId" = ${conversationId}
+        `;
+    }
+
+    async removePendingDataKey(conversationId: string, key: string): Promise<void> {
+        await this.prisma.$executeRaw`
+            UPDATE "ConversationState"
+            SET "pendingData" = COALESCE("pendingData", '{}') - ${key}::text,
+            "updatedAt" = NOW()
+            WHERE "conversationId" = ${conversationId}
+        `;
+    }
+
     async deleteOlderThan(cutoffDate: Date, tenantId?: string): Promise<number> {
         const whereClause: any = { updatedAt: { lt: cutoffDate } };
         if (tenantId) {
