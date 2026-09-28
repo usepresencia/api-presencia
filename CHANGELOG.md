@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.60](https://github.com/usepresencia/api-presencia/compare/v0.0.59...v0.0.60) (2026-09-28)
+
+### Features
+
+- **agenda:** itens do agendamento e servicos que nao ocupam agenda ([d6a3b89](https://github.com/usepresencia/api-presencia/commit/d6a3b89fd038adbb71b3b36d028020181c000d0d))
+- **presencia:** busca de horarios usa a duracao da ordem de servico ([36a6daf](https://github.com/usepresencia/api-presencia/commit/36a6daf33cba3e12d77cefbf662f689ff17e5959))
+- **presencia:** ordem de servico e catalogo no prompt ([97c0e46](https://github.com/usepresencia/api-presencia/commit/97c0e46e9bdd538338b948114530ee32c161af6c))
+- **presencia:** ordem de servico persistida na sessao da conversa ([df064b4](https://github.com/usepresencia/api-presencia/commit/df064b405a6782b79b651797539d836db33afdd2))
+- **presencia:** regras da ordem de servico na sessao ([9b24430](https://github.com/usepresencia/api-presencia/commit/9b2443056fcb7e886fcf8f54fe9b3a2c303097c1))
+- **presencia:** submit_order lanca a ordem como agendamento com itens ([f69de92](https://github.com/usepresencia/api-presencia/commit/f69de92f4b704fe5ec5aa1fcee62932add443ea8))
+- **presencia:** submit_order vira o unico caminho de agendamento da ia ([fe7f1f4](https://github.com/usepresencia/api-presencia/commit/fe7f1f4b9f0c4ef83307b399c655c6c7c94c30de))
+- **presencia:** tools para montar a ordem de servico ([2fc5167](https://github.com/usepresencia/api-presencia/commit/2fc516744b3299e779f0b18a9b5e1f611e42dabf))
+
+### Bug Fixes
+
+- **presencia:** busca de horarios com ordem aberta usa sempre a duracao da ordem ([cee60ab](https://github.com/usepresencia/api-presencia/commit/cee60abb3659d9e8dfea5dc02962407d665e0f7b))
+- **presencia:** ordem atual mostra o horario legivel no prompt ([dbc3c25](https://github.com/usepresencia/api-presencia/commit/dbc3c255e86c334531bc098eadca8735cbe6dc27))
+- **presencia:** resumo do agendamento usa o horario gravado sem converter fuso ([24bad5e](https://github.com/usepresencia/api-presencia/commit/24bad5e0e5a669dec4c7d14f48ecca4cade5d538))
+- **presencia:** set_order_details valida profissional e horario sem fuso explicito ([cd854cc](https://github.com/usepresencia/api-presencia/commit/cd854cc5752bcb2c586443231f92ceb2f13049c7))
+- **presencia:** submit_order avisa mudancas no catalogo e grava a ordem atualizada ([0f8796b](https://github.com/usepresencia/api-presencia/commit/0f8796bf4ad7bcc3ba46d79e4c5782db5da882d1))
+- **presencia:** submit_order devolve sucesso mesmo se limpar a ordem falhar apos gravar ([770608f](https://github.com/usepresencia/api-presencia/commit/770608fe8021865679b7d7a778fc6a765f2b1cec))
+
 ### [0.0.59](https://github.com/usepresencia/api-presencia/compare/v0.0.58...v0.0.59) (2026-09-28)
 
 ### Bug Fixes
