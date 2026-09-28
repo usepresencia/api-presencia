@@ -148,6 +148,36 @@ describe('OrderToolsProvider: montar a ordem', () => {
         expect(past.success).toBe(false);
     });
 
+    it('set_order_details aceita horário do mesmo dia ainda não passado em Brasília, mesmo já tendo passado em UTC', async () => {
+        const { provider, current } = makeProvider();
+        // 18h UTC = 15h em Brasília.
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-09-25T18:00:00.000Z'));
+        try {
+            const result = JSON.parse(
+                await provider.setOrderDetails({ dateTime: '2026-09-25T17:00:00.000Z' }, context),
+            );
+            expect(result.success).toBe(true);
+            expect(current()?.dateTime).toBe('2026-09-25T17:00:00.000Z');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('set_order_details recusa horário já passado em Brasília', async () => {
+        const { provider } = makeProvider();
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-09-25T18:00:00.000Z'));
+        try {
+            const result = JSON.parse(
+                await provider.setOrderDetails({ dateTime: '2026-09-25T14:00:00.000Z' }, context),
+            );
+            expect(result.success).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('set_order_details aceita dateTime com Z', async () => {
         const { provider, current } = makeProvider();
         await provider.setOrderDetails({ dateTime: '2099-09-29T15:00:00.000Z' }, context);
@@ -253,6 +283,54 @@ describe('OrderToolsProvider.submitOrder', () => {
         expect(p.emitter.emit).toHaveBeenCalledWith(
             expect.objectContaining({ type: 'APPOINTMENT_CREATED' }),
         );
+    });
+
+    it('grava horário do mesmo dia ainda não passado em Brasília, mesmo já tendo passado em UTC', async () => {
+        // 18h UTC = 15h em Brasília.
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-09-25T18:00:00.000Z'));
+        try {
+            const p = makeProvider({ freeStarts: ['2026-09-25T17:00:00.000Z'] });
+            await p.provider.addOrderItem({ serviceId: 's-coleta' }, context);
+            await p.provider.addOrderItem({ serviceId: 's-lavagem' }, context);
+            await p.provider.setOrderDetails(
+                { dateTime: '2026-09-25T17:00:00.000Z', address: 'Rua A, 1' },
+                context,
+            );
+
+            const result = JSON.parse(await p.provider.submitOrder(context));
+
+            expect(result.success).toBe(true);
+            expect(p.appointmentRepo.save).toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('recusa horário já passado em Brasília mesmo vindo direto da ordem', async () => {
+        // 18h UTC = 15h em Brasília; 14h em Brasília já passou.
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-09-25T18:00:00.000Z'));
+        try {
+            const p = makeProvider({ freeStarts: ['2026-09-25T14:00:00.000Z'] });
+            await p.provider.addOrderItem({ serviceId: 's-coleta' }, context);
+            await p.provider.addOrderItem({ serviceId: 's-lavagem' }, context);
+            // set_order_details já recusaria isso; escrevemos direto no estado pra
+            // testar a checagem de submitOrder isoladamente.
+            const order = await p.stateManager.getOrder(context.conversationId);
+            await p.stateManager.saveOrder(context.conversationId, context.tenantId, {
+                ...order,
+                dateTime: '2026-09-25T14:00:00.000Z',
+                address: 'Rua A, 1',
+            } as never);
+
+            const result = JSON.parse(await p.provider.submitOrder(context));
+
+            expect(result.success).toBe(false);
+            expect(p.appointmentRepo.save).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('recusa horário que deixou de estar livre e mantém a ordem', async () => {

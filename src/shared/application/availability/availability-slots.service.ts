@@ -4,6 +4,7 @@ import type { IProfessionalRepository } from '@/shared/model/repositories/profes
 import type { IAppointmentRepository } from '@/shared/model/repositories/appointment.repository.interface';
 import type { IServiceRepository } from '@/shared/model/repositories/service.repository.interface';
 import { AppointmentStatus } from '@/shared/model/value-objects/appointment-status.vo';
+import { agendaNow } from '@/shared/utils/agenda-clock';
 import {
     APPOINTMENT_REPOSITORY,
     PROFESSIONAL_REPOSITORY,
@@ -65,11 +66,14 @@ export class AvailabilitySlotsService {
             return { standardStarts: [], quickFitStarts: [] };
         }
 
-        const d = new Date(date + 'T12:00:00');
+        // 'date' e um dia de agenda (Brasilia gravada como UTC): 'Z' explicito
+        // evita depender do fuso do processo pra achar o dia da semana e os
+        // limites do dia.
+        const d = new Date(date + 'T12:00:00.000Z');
         if (Number.isNaN(d.getTime())) return { standardStarts: [], quickFitStarts: [] };
-        const dayOfWeek = d.getDay();
-        const dayStart = new Date(date + 'T00:00:00');
-        const dayEnd = new Date(date + 'T23:59:59.999');
+        const dayOfWeek = d.getUTCDay();
+        const dayStart = new Date(date + 'T00:00:00.000Z');
+        const dayEnd = new Date(date + 'T23:59:59.999Z');
         if (Number.isNaN(dayStart.getTime())) return { standardStarts: [], quickFitStarts: [] };
 
         const availabilityRows = await this.prisma.professionalAvailability.findMany({
@@ -116,12 +120,26 @@ export class AvailabilitySlotsService {
         const busyWindows = this.buildBusyWindows(appointments, calendarBlocks, date);
         const freeWindows = subtractIntervals(workWithOverrun, busyWindows);
 
-        const standardStarts = generateStarts(freeWindows, durationMinutes, DISPLAY_SLOT_MINUTES);
-        const quickFitStarts = generateStarts(
+        let standardStarts = generateStarts(freeWindows, durationMinutes, DISPLAY_SLOT_MINUTES);
+        let quickFitStarts = generateStarts(
             freeWindows,
             durationMinutes,
             COMPUTE_GRANULARITY_MINUTES,
         );
+
+        const now = agendaNow();
+        if (date === now.toISOString().slice(0, 10)) {
+            // Em ms desde a meia-noite (não só minutos) pra não oferecer o minuto
+            // corrente quando ele já passou em segundos (ex.: 9h15m40s ainda
+            // deixava passar o início das 9h15).
+            const nowMsOfDay =
+                now.getUTCHours() * 3_600_000 +
+                now.getUTCMinutes() * 60_000 +
+                now.getUTCSeconds() * 1_000 +
+                now.getUTCMilliseconds();
+            standardStarts = standardStarts.filter(m => m * 60_000 >= nowMsOfDay);
+            quickFitStarts = quickFitStarts.filter(m => m * 60_000 >= nowMsOfDay);
+        }
 
         if (this.config.get<boolean>('DEBUG_AVAILABILITY')) {
             this.logger.debug('[DEBUG_AVAILABILITY]', {
@@ -203,10 +221,12 @@ export class AvailabilitySlotsService {
         });
         if (!profile || profile.tenantId !== tenantId) return 0;
 
+        // dateFrom/dateTo sao dias de agenda (Brasilia gravada como UTC): setUTCHours
+        // evita depender do fuso do processo pra achar os limites do dia.
         const start = new Date(dateFrom);
-        start.setHours(0, 0, 0, 0);
+        start.setUTCHours(0, 0, 0, 0);
         const end = new Date(dateTo);
-        end.setHours(23, 59, 59, 999);
+        end.setUTCHours(23, 59, 59, 999);
         if (start.getTime() > end.getTime()) return 0;
 
         const allRows = await this.prisma.professionalAvailability.findMany({
@@ -224,7 +244,9 @@ export class AvailabilitySlotsService {
         let totalMinutes = 0;
         const current = new Date(start);
         while (current.getTime() <= end.getTime()) {
-            const dayOfWeek = current.getDay();
+            // getUTCDay/dateStr em UTC: current representa um dia de agenda, e
+            // getDay() local desalinharia o dia da semana do fuso do processo.
+            const dayOfWeek = current.getUTCDay();
             const dateStr = current.toISOString().slice(0, 10);
             const rows = rowsByDay.get(dayOfWeek) ?? [];
             for (const row of rows) {
@@ -233,7 +255,7 @@ export class AvailabilitySlotsService {
                 if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) continue;
                 totalMinutes += (endDate.getTime() - startDate.getTime()) / (60 * 1000);
             }
-            current.setDate(current.getDate() + 1);
+            current.setUTCDate(current.getUTCDate() + 1);
         }
         return totalMinutes / 60;
     }

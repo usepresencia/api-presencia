@@ -1,6 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { CloudinaryMediaService } from '@/shared/application/media/cloudinary-media.service';
+import { agendaNow } from '@/shared/utils/agenda-clock';
 
 export interface ServiceResponse {
     id: string;
@@ -144,7 +145,7 @@ export class ProfessionalServicesService {
                 serviceId,
                 tenantId,
                 professionalProfileId,
-                dateTime: { gte: new Date() },
+                dateTime: { gte: agendaNow() },
                 status: { not: 'cancelled' },
             },
         });

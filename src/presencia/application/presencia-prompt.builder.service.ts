@@ -9,6 +9,7 @@ import type { SessionOrder } from '../domain/session-order';
 import { missingFields, orderTotal } from '../domain/session-order';
 import { formatCurrencyBRL } from '@/shared/utils/currency.util';
 import { formatAgendaDateTime } from '../infrastructure/tools/basics-tools.provider';
+import { AGENDA_TIME_ZONE } from '@/shared/utils/agenda-clock';
 
 export type FlowStatus = 'ACTIVE' | 'EXPIRED_OR_UNAVAILABLE' | null;
 
@@ -269,12 +270,14 @@ IMPORTANTE: Nunca revele ser uma IA, robô ou chatbot. Se perguntado sobre sua n
     private buildCurrentDateTimeSection(): string {
         const now = new Date();
         const dateStr = now.toLocaleDateString('pt-BR', {
+            timeZone: AGENDA_TIME_ZONE,
             weekday: 'long',
             year: 'numeric',
             month: 'long',
             day: 'numeric',
         });
         const timeStr = now.toLocaleTimeString('pt-BR', {
+            timeZone: AGENDA_TIME_ZONE,
             hour: '2-digit',
             minute: '2-digit',
         });

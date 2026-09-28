@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { formatCurrencyBRL } from '@/shared/utils/currency.util';
+import { agendaNow } from '@/shared/utils/agenda-clock';
 
 /**
  * Advanced Tools Provider
@@ -178,7 +179,7 @@ export class AdvancedToolsProvider {
             // Verificar se passou o deadline
             const deadlineHours = policy.rescheduleDeadlineHours || 24;
             const hoursUntilAppointment = Math.floor(
-                (appointment.dateTime.getTime() - Date.now()) / (1000 * 60 * 60),
+                (appointment.dateTime.getTime() - agendaNow().getTime()) / (1000 * 60 * 60),
             );
 
             if (hoursUntilAppointment < deadlineHours) {
@@ -270,7 +271,7 @@ export class AdvancedToolsProvider {
             // Verificar se passou o deadline
             const deadlineHours = policy.cancellationDeadlineHours || 24;
             const hoursUntilAppointment = Math.floor(
-                (appointment.dateTime.getTime() - Date.now()) / (1000 * 60 * 60),
+                (appointment.dateTime.getTime() - agendaNow().getTime()) / (1000 * 60 * 60),
             );
 
             if (hoursUntilAppointment < deadlineHours) {

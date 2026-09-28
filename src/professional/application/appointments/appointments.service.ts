@@ -24,6 +24,7 @@ import type { CreateProfessionalAppointmentDto } from '@/professional/presentati
 import { ProfessionalContactsService } from '@/professional/application/contacts/contacts.service';
 import { AppointmentNotificationService } from '@/shared/application/notifications/appointment-notification.service';
 import { DomainEventEmitterService } from '@/presencia/application/events/domain-event-emitter.service';
+import { agendaNow, startOfAgendaDay } from '@/shared/utils/agenda-clock';
 
 export interface ProfessionalAppointmentCardDto {
     id: string;
@@ -143,13 +144,15 @@ export class ProfessionalAppointmentsService {
         }
 
         const dateTime = new Date(dto.dateTime);
-        if (dateTime.getTime() < Date.now()) {
+        if (dateTime.getTime() < agendaNow().getTime()) {
             throw new BadRequestException('Agendamento não pode ser no passado');
         }
 
         const dateStr = dto.dateTime.slice(0, 10);
-        const dayStart = new Date(dateStr + 'T00:00:00');
-        const dayEnd = new Date(dateStr + 'T23:59:59.999');
+        // Limites do dia de agenda em UTC explicito: dateStr e um dia de agenda
+        // (Brasilia gravada como UTC), entao 'Z' evita depender do fuso do processo.
+        const dayStart = new Date(dateStr + 'T00:00:00.000Z');
+        const dayEnd = new Date(dateStr + 'T23:59:59.999Z');
         const sameDayAppointments = await this.appointmentRepo.findManyByProfessionalProfileId(
             tenantId,
             professionalProfileId,
@@ -258,7 +261,7 @@ export class ProfessionalAppointmentsService {
         };
 
         const hasPeriod = dateFrom != null && dateTo != null;
-        const now = new Date();
+        const now = agendaNow();
 
         if (hasPeriod) {
             result.availableHours = await this.availabilitySlotsService.getTotalHoursInRange(
@@ -352,10 +355,13 @@ export class ProfessionalAppointmentsService {
         professionalProfileId: string,
         limit = STATS_ARRAY_MAX,
     ): Promise<ProfessionalAppointmentStatsItemDto[]> {
-        const now = new Date();
-        const startOfToday = new Date(now);
-        startOfToday.setHours(0, 0, 0, 0);
-        const endOfNextMonth = new Date(now.getFullYear(), now.getMonth() + 2, 0, 23, 59, 59, 999);
+        const now = agendaNow();
+        const startOfToday = startOfAgendaDay(now);
+        // Ultimo dia do mes que vem, no relogio de agenda: mes+2 dia 0 = ultimo
+        // dia de mes+1. Getters/Date.UTC em UTC pra nao depender do fuso do processo.
+        const endOfNextMonth = new Date(
+            Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 2, 0, 23, 59, 59, 999),
+        );
 
         const list = await this.appointmentRepo.findManyByProfessionalProfileId(
             tenantId,
@@ -385,10 +391,9 @@ export class ProfessionalAppointmentsService {
         professionalProfileId: string,
         limit = STATS_ARRAY_MAX,
     ): Promise<ProfessionalAppointmentStatsItemDto[]> {
-        const now = new Date();
-        const startOfDaysAgo30 = new Date(now);
-        startOfDaysAgo30.setDate(startOfDaysAgo30.getDate() - 30);
-        startOfDaysAgo30.setHours(0, 0, 0, 0);
+        const now = agendaNow();
+        const startOfDaysAgo30 = startOfAgendaDay(now);
+        startOfDaysAgo30.setUTCDate(startOfDaysAgo30.getUTCDate() - 30);
 
         const list = await this.appointmentRepo.findManyByProfessionalProfileId(
             tenantId,
