@@ -87,6 +87,50 @@ describe('BasicsToolsProvider.createAppointment', () => {
         );
         expect(appointmentRepo.save).not.toHaveBeenCalled();
     });
+
+    describe('comparação com o relógio de Brasília', () => {
+        beforeEach(() => {
+            // 18h UTC = 15h em Brasília.
+            vi.useFakeTimers({ toFake: ['Date'] });
+            vi.setSystemTime(new Date('2026-09-25T18:00:00.000Z'));
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it('aceita horário do mesmo dia ainda não passado em Brasília, mesmo já tendo passado em UTC', async () => {
+            const result = await provider.createAppointment(
+                'tenant_1',
+                {
+                    contactId: 'contact_1',
+                    professionalProfileId: 'prof_1',
+                    dateTime: '2026-09-25T17:00:00.000Z',
+                },
+                { tenantId: 'tenant_1' },
+            );
+
+            expect(JSON.parse(result)).not.toHaveProperty('error');
+            expect(appointmentRepo.save).toHaveBeenCalled();
+        });
+
+        it('recusa horário já passado em Brasília', async () => {
+            const result = await provider.createAppointment(
+                'tenant_1',
+                {
+                    contactId: 'contact_1',
+                    professionalProfileId: 'prof_1',
+                    dateTime: '2026-09-25T14:00:00.000Z',
+                },
+                { tenantId: 'tenant_1' },
+            );
+
+            expect(JSON.parse(result)).toEqual(
+                expect.objectContaining({ error: expect.stringContaining('passado') }),
+            );
+            expect(appointmentRepo.save).not.toHaveBeenCalled();
+        });
+    });
 });
 
 describe('BasicsToolsProvider.listServices', () => {
@@ -270,7 +314,7 @@ describe('BasicsToolsProvider: validação do professionalProfileId', () => {
 
 describe('BasicsToolsProvider.createAppointment: resumo do que foi agendado', () => {
     beforeEach(() => {
-        vi.useFakeTimers();
+        vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date('2026-09-01T12:00:00.000Z'));
     });
     afterEach(() => vi.useRealTimers());
@@ -359,5 +403,65 @@ describe('formatAgendaDateTime: horário curto para o prompt', () => {
         expect(formatAgendaDateTime(new Date('2026-09-28T09:30:00.000Z'))).toBe(
             'segunda 28/09 às 9h30',
         );
+    });
+});
+
+describe('BasicsToolsProvider.rescheduleAppointment: comparação com o relógio de Brasília', () => {
+    let appointmentRepo: {
+        findById: ReturnType<typeof vi.fn>;
+        updateDateTime: ReturnType<typeof vi.fn>;
+    };
+    let provider: BasicsToolsProvider;
+
+    beforeEach(() => {
+        appointmentRepo = {
+            findById: vi.fn().mockResolvedValue({
+                status: 'pending',
+                dateTime: new Date('2026-09-20T15:00:00.000Z'),
+            }),
+            updateDateTime: vi.fn().mockResolvedValue(undefined),
+        };
+
+        provider = new BasicsToolsProvider(
+            appointmentRepo as never,
+            {} as never, // serviceRepo
+            {} as never, // reviewRepo
+            {} as never, // professionalRepo
+            {} as never, // availabilitySlotsService
+            {} as never, // listAppointmentsPort
+            {} as never, // prisma
+            {} as never, // appointmentNotifications
+            { emit: vi.fn() } as never, // domainEventEmitter
+        );
+
+        // 18h UTC = 15h em Brasília.
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-09-25T18:00:00.000Z'));
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('aceita horário do mesmo dia ainda não passado em Brasília, mesmo já tendo passado em UTC', async () => {
+        const result = await provider.rescheduleAppointment(
+            { appointmentId: 'apt_1', dateTime: '2026-09-25T17:00:00.000Z' },
+            { tenantId: 'tenant_1', contactId: 'contact_1' },
+        );
+
+        expect(JSON.parse(result)).toEqual(expect.objectContaining({ success: true }));
+        expect(appointmentRepo.updateDateTime).toHaveBeenCalled();
+    });
+
+    it('recusa horário já passado em Brasília', async () => {
+        const result = await provider.rescheduleAppointment(
+            { appointmentId: 'apt_1', dateTime: '2026-09-25T14:00:00.000Z' },
+            { tenantId: 'tenant_1', contactId: 'contact_1' },
+        );
+
+        expect(JSON.parse(result)).toEqual(
+            expect.objectContaining({ error: expect.stringContaining('future') }),
+        );
+        expect(appointmentRepo.updateDateTime).not.toHaveBeenCalled();
     });
 });

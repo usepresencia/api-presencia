@@ -4,6 +4,7 @@ import type { IProfessionalRepository } from '@/shared/model/repositories/profes
 import type { IAppointmentRepository } from '@/shared/model/repositories/appointment.repository.interface';
 import type { IServiceRepository } from '@/shared/model/repositories/service.repository.interface';
 import { AppointmentStatus } from '@/shared/model/value-objects/appointment-status.vo';
+import { agendaNow } from '@/shared/utils/agenda-clock';
 import {
     APPOINTMENT_REPOSITORY,
     PROFESSIONAL_REPOSITORY,
@@ -116,12 +117,26 @@ export class AvailabilitySlotsService {
         const busyWindows = this.buildBusyWindows(appointments, calendarBlocks, date);
         const freeWindows = subtractIntervals(workWithOverrun, busyWindows);
 
-        const standardStarts = generateStarts(freeWindows, durationMinutes, DISPLAY_SLOT_MINUTES);
-        const quickFitStarts = generateStarts(
+        let standardStarts = generateStarts(freeWindows, durationMinutes, DISPLAY_SLOT_MINUTES);
+        let quickFitStarts = generateStarts(
             freeWindows,
             durationMinutes,
             COMPUTE_GRANULARITY_MINUTES,
         );
+
+        const now = agendaNow();
+        if (date === now.toISOString().slice(0, 10)) {
+            // Em ms desde a meia-noite (não só minutos) pra não oferecer o minuto
+            // corrente quando ele já passou em segundos (ex.: 9h15m40s ainda
+            // deixava passar o início das 9h15).
+            const nowMsOfDay =
+                now.getUTCHours() * 3_600_000 +
+                now.getUTCMinutes() * 60_000 +
+                now.getUTCSeconds() * 1_000 +
+                now.getUTCMilliseconds();
+            standardStarts = standardStarts.filter(m => m * 60_000 >= nowMsOfDay);
+            quickFitStarts = quickFitStarts.filter(m => m * 60_000 >= nowMsOfDay);
+        }
 
         if (this.config.get<boolean>('DEBUG_AVAILABILITY')) {
             this.logger.debug('[DEBUG_AVAILABILITY]', {

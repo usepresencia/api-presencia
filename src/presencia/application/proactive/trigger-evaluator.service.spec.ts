@@ -16,6 +16,8 @@ describe('TriggerEvaluationListener', () => {
             },
             triggerTask: {
                 createMany: vi.fn().mockResolvedValue({ count: 0 }),
+                findMany: vi.fn().mockResolvedValue([]),
+                updateMany: vi.fn().mockResolvedValue({ count: 0 }),
             },
         };
 
@@ -102,6 +104,40 @@ describe('TriggerEvaluationListener', () => {
             };
             await listener.handle(event as any);
             // Should respect preferences
+        });
+
+        describe('APPOINTMENT_RESCHEDULED - comparação com o relógio de Brasília', () => {
+            beforeEach(() => {
+                // 18h UTC = 15h em Brasília.
+                vi.useFakeTimers({ toFake: ['Date'] });
+                vi.setSystemTime(new Date('2026-09-25T18:00:00.000Z'));
+            });
+
+            afterEach(() => {
+                vi.useRealTimers();
+            });
+
+            it('segue processando reagendamento pra horário do mesmo dia ainda não passado em Brasília', async () => {
+                const event = {
+                    type: 'APPOINTMENT_RESCHEDULED',
+                    tenantId: 'tenant-1',
+                    appointmentId: 'apt-1',
+                    payload: { newDateTime: '2026-09-25T17:00:00.000Z' },
+                };
+                await listener.handle(event as any);
+                expect(mockPrisma.appointment.findUnique).toHaveBeenCalled();
+            });
+
+            it('não cria lembretes pra reagendamento já passado em Brasília', async () => {
+                const event = {
+                    type: 'APPOINTMENT_RESCHEDULED',
+                    tenantId: 'tenant-1',
+                    appointmentId: 'apt-1',
+                    payload: { newDateTime: '2026-09-25T14:00:00.000Z' },
+                };
+                await listener.handle(event as any);
+                expect(mockPrisma.appointment.findUnique).not.toHaveBeenCalled();
+            });
         });
     });
 });

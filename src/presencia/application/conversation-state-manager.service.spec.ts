@@ -189,6 +189,67 @@ describe('ConversationStateManagerService', () => {
         });
     });
 
+    describe('clearPendingFlow', () => {
+        it('limpa pendingFlow quando o estado existe', async () => {
+            const repo = makeRepo();
+            const service = new ConversationStateManagerService(repo);
+
+            await service.clearPendingFlow('conv-1', 'tenant-1');
+
+            expect(repo.upsert).toHaveBeenCalledWith('conv-1', 'tenant-1', {
+                pendingFlow: null,
+            });
+        });
+
+        it('é no-op quando o estado não existe', async () => {
+            const repo = makeRepo({
+                findByConversationId: vi.fn().mockResolvedValue(null),
+            });
+            const service = new ConversationStateManagerService(repo);
+
+            await service.clearPendingFlow('conv-1', 'tenant-1');
+
+            expect(repo.upsert).not.toHaveBeenCalled();
+        });
+
+        it('não propaga erro do repo, engole e loga', async () => {
+            const repo = makeRepo({
+                findByConversationId: vi.fn().mockRejectedValue(new Error('db fora')),
+            });
+            const service = new ConversationStateManagerService(repo);
+
+            await expect(service.clearPendingFlow('conv-1', 'tenant-1')).resolves.toBeUndefined();
+        });
+
+        it('com expectedFlow informado, não limpa se o pendingFlow atual já mudou (fluxo mais novo)', async () => {
+            const repo = makeRepo({
+                findByConversationId: vi
+                    .fn()
+                    .mockResolvedValue(makeState({ pendingFlow: 'RESCHEDULE' })),
+            });
+            const service = new ConversationStateManagerService(repo);
+
+            await service.clearPendingFlow('conv-1', 'tenant-1', 'BOOKING');
+
+            expect(repo.upsert).not.toHaveBeenCalled();
+        });
+
+        it('com expectedFlow informado, limpa quando bate com o pendingFlow atual', async () => {
+            const repo = makeRepo({
+                findByConversationId: vi
+                    .fn()
+                    .mockResolvedValue(makeState({ pendingFlow: 'BOOKING' })),
+            });
+            const service = new ConversationStateManagerService(repo);
+
+            await service.clearPendingFlow('conv-1', 'tenant-1', 'BOOKING');
+
+            expect(repo.upsert).toHaveBeenCalledWith('conv-1', 'tenant-1', {
+                pendingFlow: null,
+            });
+        });
+    });
+
     describe('markEscalated', () => {
         it('persiste escalation reason no pendingData', async () => {
             const repo = makeRepo();

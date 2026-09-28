@@ -5,6 +5,7 @@ import type { IAppointmentRepository } from '@/shared/model/repositories/appoint
 import type { AppointmentStatusType } from '@/shared/model/value-objects/appointment-status.vo';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { STATUS_MAP } from '@/shared/infrastructure/persistence/appointment-status.mapper';
+import { agendaNow } from '@/shared/utils/agenda-clock';
 
 type AppointmentRow = {
     id: string;
@@ -45,7 +46,7 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
             where: {
                 contactId,
                 status: { in: [PrismaStatus.pending, PrismaStatus.confirmed] },
-                dateTime: { gte: new Date() },
+                dateTime: { gte: agendaNow() },
             },
             orderBy: { dateTime: 'asc' },
             include: { professionalProfile: true, service: true },
@@ -148,7 +149,7 @@ export class AppointmentPrismaRepository implements IAppointmentRepository {
                 tenantId,
                 professionalProfileId,
                 status: { in: [PrismaStatus.pending, PrismaStatus.confirmed] },
-                dateTime: { gte: new Date() },
+                dateTime: { gte: agendaNow() },
             },
             orderBy: { dateTime: 'asc' },
             include: { professionalProfile: true, service: true, contact: true },

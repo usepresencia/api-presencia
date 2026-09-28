@@ -6,6 +6,7 @@ import { DOMAIN_EVENT_TOPIC, type IDomainEvent } from '../../domain/domain-event
 import { DomainEventEmitterService } from '../events/domain-event-emitter.service';
 import { USER_NOTIFICATION_PREFERENCES_REPOSITORY } from '@/shared/infrastructure/persistence/agenda-persistence.module';
 import type { IUserNotificationPreferencesRepository } from '@/shared/model/repositories/user-notification-preferences.repository.interface';
+import { agendaNow } from '@/shared/utils/agenda-clock';
 
 type CancellationReason =
     | 'appointment_cancelled'
@@ -268,7 +269,7 @@ export class TriggerEvaluationListener {
         await this.cancelPendingTasksForAppointment(appointmentId, 'appointment_rescheduled');
 
         const appointmentDate = new Date(newDateTime);
-        if (isNaN(appointmentDate.getTime()) || appointmentDate <= new Date()) return;
+        if (isNaN(appointmentDate.getTime()) || appointmentDate <= agendaNow()) return;
 
         const appointment = await this.prisma.appointment.findUnique({
             where: { id: appointmentId },

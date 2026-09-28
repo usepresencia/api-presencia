@@ -24,6 +24,7 @@ import type { CreateProfessionalAppointmentDto } from '@/professional/presentati
 import { ProfessionalContactsService } from '@/professional/application/contacts/contacts.service';
 import { AppointmentNotificationService } from '@/shared/application/notifications/appointment-notification.service';
 import { DomainEventEmitterService } from '@/presencia/application/events/domain-event-emitter.service';
+import { agendaNow } from '@/shared/utils/agenda-clock';
 
 export interface ProfessionalAppointmentCardDto {
     id: string;
@@ -143,7 +144,7 @@ export class ProfessionalAppointmentsService {
         }
 
         const dateTime = new Date(dto.dateTime);
-        if (dateTime.getTime() < Date.now()) {
+        if (dateTime.getTime() < agendaNow().getTime()) {
             throw new BadRequestException('Agendamento não pode ser no passado');
         }
 

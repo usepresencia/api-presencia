@@ -30,6 +30,7 @@ import { DomainEventEmitterService } from './application/events/domain-event-emi
 import { DomainEventPersistenceListener } from './application/events/domain-event-persistence.listener';
 import { ContactLifecycleListener } from './application/events/contact-lifecycle.listener';
 import { AutomationActivityListener } from './application/events/automation-activity.listener';
+import { FlowCompletedListener } from './application/events/flow-completed.listener';
 import { ScoreCalculatorService } from './application/behavioral/score-calculator.service';
 import { BehaviorSnapshotListener } from './application/behavioral/snapshot-updater.service';
 import { TriggerEvaluationListener } from './application/proactive/trigger-evaluator.service';
@@ -248,6 +249,7 @@ const CONVERSATION_STATE_REPOSITORY = Symbol('IConversationStateRepository');
         DomainEventPersistenceListener,
         ContactLifecycleListener,
         AutomationActivityListener,
+        FlowCompletedListener,
         ScoreCalculatorService,
         BehaviorSnapshotListener,
         TriggerEvaluationListener,

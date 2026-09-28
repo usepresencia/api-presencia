@@ -5,6 +5,7 @@ import {
     canReviewAppointment,
 } from '@/shared/model/value-objects/appointment-status.vo';
 import { Money } from '@/shared/model/value-objects/money.vo';
+import { agendaNow } from '@/shared/utils/agenda-clock';
 
 /** Snapshot de um serviço lançado num agendamento (ver AppointmentItem no schema). */
 export interface AppointmentItemSnapshot {
@@ -62,7 +63,7 @@ export class AppointmentEntity {
         items?: AppointmentItemSnapshot[];
     }): AppointmentEntity {
         if (!params.tenantId) throw new Error('TenantId é obrigatório');
-        if (params.dateTime < new Date()) {
+        if (params.dateTime < agendaNow()) {
             throw new Error('Agendamento não pode ser no passado');
         }
         const price = params.totalPrice != null ? Money.create(params.totalPrice) : null;
@@ -140,6 +141,6 @@ export class AppointmentEntity {
     }
 
     isPast(): boolean {
-        return this.dateTime < new Date();
+        return this.dateTime < agendaNow();
     }
 }

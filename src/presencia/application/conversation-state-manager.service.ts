@@ -2,6 +2,7 @@ import { Injectable, Logger, Inject } from '@nestjs/common';
 import type {
     IConversationStateRepository,
     ConversationPendingData,
+    ConversationFlow,
 } from '../domain/conversation-state.types';
 import type { TurnAccumulator } from './turn-accumulator';
 import { isSessionOrder, type SessionOrder } from '../domain/session-order';
@@ -260,6 +261,49 @@ export class ConversationStateManagerService {
         } catch (error) {
             this.logger.error(
                 `[STATE_MANAGER_ERROR] Failed to clear state: ${error instanceof Error ? error.message : String(error)}`,
+            );
+        }
+    }
+
+    /**
+     * Limpa o pendingFlow da conversa quando o fluxo termina (agendar, remarcar
+     * ou cancelar). Chamado pelo FlowCompletedListener ao reagir a FLOW_COMPLETED.
+     *
+     * Se `expectedFlow` for informado, só limpa quando o pendingFlow atual da
+     * conversa ainda for esse mesmo fluxo: um FLOW_COMPLETED que chega atrasado
+     * (ex.: processado depois que o próximo turno já iniciou outro fluxo) não pode
+     * apagar um pendingFlow mais novo.
+     *
+     * @param conversationId - ID da conversa
+     * @param tenantId - ID do tenant
+     * @param expectedFlow - fluxo que se espera estar pendente antes de limpar
+     */
+    async clearPendingFlow(
+        conversationId: string,
+        tenantId: string,
+        expectedFlow?: ConversationFlow,
+    ): Promise<void> {
+        try {
+            const state = await this.stateRepo.findByConversationId(conversationId);
+            if (!state) {
+                return;
+            }
+
+            if (expectedFlow !== undefined && state.pendingFlow !== expectedFlow) {
+                this.logger.debug(
+                    `[STATE_MANAGER] pendingFlow not cleared for conversation ${conversationId}: expected ${expectedFlow}, current is ${state.pendingFlow}`,
+                );
+                return;
+            }
+
+            await this.stateRepo.upsert(conversationId, tenantId, { pendingFlow: null });
+
+            this.logger.debug(
+                `[STATE_MANAGER] pendingFlow cleared for conversation ${conversationId}`,
+            );
+        } catch (error) {
+            this.logger.error(
+                `[STATE_MANAGER_ERROR] Failed to clear pending flow: ${error instanceof Error ? error.message : String(error)}`,
             );
         }
     }
