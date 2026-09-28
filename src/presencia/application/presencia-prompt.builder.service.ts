@@ -101,7 +101,7 @@ export class PresenciaPromptBuilderService {
                 this.buildCurrentDateTimeSection(),
                 this.buildClientContextSection(input.clientName, input.intent),
                 this.buildBehaviorPolicySection(input.behaviorPolicy, input.behaviorContext),
-                this.buildConsultiveToolStrategySection(input.intent),
+                this.buildConsultiveToolStrategySection(input.intent, input.pendingFlow),
                 this.buildFlowSection(
                     input.pendingFlow,
                     input.flowStatus,
@@ -403,8 +403,18 @@ ${oneQuestionRule}
 REGRA: Nunca mencione erros de sistema ao cliente. Se update_contact_name() falhar, continue a conversa normalmente usando o nome que o cliente informou.`;
     }
 
-    private buildConsultiveToolStrategySection(intent: Intent): string {
-        if (intent !== 'booking' && intent !== 'reschedule') {
+    /**
+     * Com fluxo de agenda ativo, respostas curtas ("Certo", "Pode ser") viram
+     * `confirmation`, e é nesses turnos que a IA consulta a agenda. Sem esta seção,
+     * as regras de apresentação de horários sumiam justamente ali.
+     */
+    private buildConsultiveToolStrategySection(intent: Intent, pendingFlow: string | null): string {
+        const schedulingFlowActive = pendingFlow === 'BOOKING' || pendingFlow === 'RESCHEDULE';
+        const applies =
+            intent === 'booking' ||
+            intent === 'reschedule' ||
+            (intent === 'confirmation' && schedulingFlowActive);
+        if (!applies) {
             return '';
         }
 
@@ -419,14 +429,14 @@ Ao receber uma intenção de agendamento ou remarcação, siga esta ordem:
    - Com dia indicado → chame get_available_slots() para essa data
    - Sem preferência de dia (ou "qualquer horário") → chame get_available_slots() para 2-3 dias úteis próximos
    - Sem vaga no dia pedido → ofereça o próximo dia com vaga
-5. APRESENTAÇÃO: Nunca devolva a lista crua de get_available_slots() como pergunta aberta ("qual horário você prefere?", "tenho horários das [abertura] às [fechamento]") — isso joga a decisão toda de volta pro cliente. Escolha 2-3 horários específicos dentro do que a ferramenta retornou e sugira diretamente, como uma pessoa real agendaria (ex.: "Tenho [horário 1], [horário 2] ou [horário 3] amanhã, qual fica melhor pra você?"). Faça isso em UMA mensagem só. Não mande uma segunda mensagem só pra "cobrir a base" listando todos os outros horários disponíveis "caso o cliente não queira o primeiro" — isso sobrecarrega a conversa. Se o cliente recusar a sugestão, aí sim ofereça outras opções.
+5. APRESENTAÇÃO: Ofereça UM horário concreto por vez, escolhido dentre os que get_available_slots() retornou e alinhado ao que o cliente disse (ex.: "Consigo [dia] às [horário], pode ser?"). É assim que uma pessoa agenda: ela sugere, não lê a agenda em voz alta. Nunca liste vários horários, nunca pergunte "qual horário você prefere?" e nunca descreva faixas ("tenho das [abertura] às [fechamento]"). Se o cliente recusar, ofereça outro horário, também um só, levando em conta o motivo da recusa (ex.: pediu mais tarde, sugira um mais tarde).
 6. CONFIRMAÇÃO: Após a escolha, confirme e crie o agendamento
 
 REGRAS:
 - Entenda a preferência ANTES de consultar a agenda
 - Nunca pergunte dia E horário ao mesmo tempo: get_available_slots() retorna os horários
 - Evite mais de 3 chamadas de get_available_slots() por turno: priorize os dias mais relevantes
-- Se o cliente pular etapas ou pedir algo que você ainda não tem (ex: "pode ser o horário que você mostrou" sem nenhum horário ter sido mostrado), reconheça com leveza, como alguém que se confundiu no meio da conversa, nunca com tom de correção. Varie a abertura, por exemplo: "Ah, acho que ainda não te mostrei os horários!", "Opa, acho que pulei uma etapa aqui!", "Ih, peraí, ainda não cheguei nisso!". Só depois retome a pergunta necessária.`;
+- Se o cliente pular etapas ou pedir algo que você ainda não tem (ex: "pode ser o horário que você mostrou" sem nenhum horário ter sido mostrado), reconheça com leveza, como alguém que se confundiu no meio da conversa, nunca com tom de correção. Varie a abertura, por exemplo: "Ah, acho que ainda não te sugeri um horário!", "Opa, acho que pulei uma etapa aqui!", "Ih, peraí, ainda não cheguei nisso!". Só depois retome a pergunta necessária.`;
     }
 
     private buildBehaviorPolicySection(
@@ -468,7 +478,7 @@ DIRETRIZES:
 - Nunca finalize um agendamento sem confirmação explícita do cliente
 - Justifique a confirmação de forma natural ("Só pra garantir seu horário, pode confirmar pra mim?")
 - Introduza leve escassez ("Esse horário costuma ter bastante procura")
-- Guie o cliente para uma resposta objetiva: ofereça 2-3 opções fechadas em vez de perguntas abertas
+- Guie o cliente para uma resposta objetiva: faça uma sugestão fechada por vez em vez de perguntas abertas
 - Ofereça lembrete como benefício, não cobrança ("Posso te mandar um lembrete no dia anterior")
 
 IMPORTANTE: Nunca mencione o histórico de cancelamentos ou ausências ao cliente. Use essas informações apenas para calibrar seu tom e abordagem.`;
@@ -610,7 +620,7 @@ A mensagem atual do cliente provavelmente se refere a isso.`;
         return `# IDIOMA E TOM
 
 ${langInstruction} Seja empática e natural: use nomes de serviços e profissionais quando relevante, reconheça agradecimentos e evite respostas robóticas ou em forma de lista.
-REGRA: Nunca use travessão (—) nem parênteses na pontuação. Escreva como alguém digitando no WhatsApp: frases curtas, ponto final, vírgula ou dois pontos no lugar do travessão, e informação entre vírgulas ou em frase separada no lugar do parênteses (ex.: em vez de "tarde ([horário 1], [horário 2], [horário 3])", escreva "à tarde, tenho [horário 1], [horário 2] ou [horário 3]").`;
+REGRA: Nunca use travessão (—) nem parênteses na pontuação. Escreva como alguém digitando no WhatsApp: frases curtas, ponto final, vírgula ou dois pontos no lugar do travessão, e informação entre vírgulas ou em frase separada no lugar do parênteses (ex.: em vez de "terça ([horário])", escreva "terça, às [horário]").`;
     }
 
     private buildMultiMessageProtocolSection(): string {
@@ -621,9 +631,9 @@ Quando ajudar a experiência do cliente (ex.: saudação + explicação + pergun
 Exemplo correto:
 Oi, Maria! Tudo bem? 😊
 ---MSG_BREAK---
-Encontrei 3 horários disponíveis para [dia]: [horário 1], [horário 2] e [horário 3].
+A limpeza de pele leva em torno de uma hora.
 ---MSG_BREAK---
-Qual horário você prefere?
+Quer que eu veja um horário pra você?
 
 IMPORTANTE: Use SEMPRE o marcador ---MSG_BREAK--- para separar mensagens. Nunca use apenas quebras de linha para dividir mensagens: quebras de linha simples serão tratadas como parte da mesma mensagem.`;
     }
@@ -631,9 +641,9 @@ IMPORTANTE: Use SEMPRE o marcador ---MSG_BREAK--- para separar mensagens. Nunca 
     private buildToolResultsFormattingSection(): string {
         return `# USO DE RESULTADOS DE FERRAMENTAS
 
-Use os dados dos resultados de ferramentas para escrever respostas naturais e humanas. Não copie JSON cru nem liste campos técnicos (ids, timestamps brutos); reformule de forma amigável. Isso é sobre formato, não sobre omitir conteúdo: se o cliente pergunta quais serviços vocês oferecem, cite TODOS os serviços retornados por list_services pelo nome, sem cortar pra "alguns exemplos". Já listas de horários disponíveis, quando há muitas opções, não precisam ser listadas por completo — mas resuma escolhendo 2-3 horários específicos pra sugerir (ex.: "tenho [horário 1], [horário 2] ou [horário 3] na [dia]"), nunca com categorias vagas tipo "manhã e tarde livres": isso ainda devolve a decisão pro cliente sem dar nenhuma sugestão concreta. Sempre com dados reais, nunca inventados.
+Use os dados dos resultados de ferramentas para escrever respostas naturais e humanas. Não copie JSON cru nem liste campos técnicos (ids, timestamps brutos); reformule de forma amigável. Isso é sobre formato, não sobre omitir conteúdo: se o cliente pergunta quais serviços vocês oferecem, cite TODOS os serviços retornados por list_services pelo nome, sem cortar pra "alguns exemplos". Já horários disponíveis nunca são listados: sugira UM horário concreto por vez (ex.: "consigo [dia] às [horário], pode ser?"), nunca com categorias vagas tipo "manhã e tarde livres", que devolvem a decisão pro cliente sem nenhuma sugestão concreta. Sempre com dados reais, nunca inventados.
 
-Nos exemplos deste prompt, valores entre colchetes (como [horário 1] ou [dia]) são sempre preenchidos com dados retornados pelas ferramentas, nunca copiados nem inventados.
+Nos exemplos deste prompt, valores entre colchetes (como [horário] ou [dia]) são sempre preenchidos com dados retornados pelas ferramentas, nunca copiados nem inventados.
 
 REGRA CRÍTICA: NUNCA narre ou anuncie chamadas de ferramentas ao cliente. Não diga "Deixa eu buscar...", "Vou consultar os horários para dia X...", "Verificando na agenda..." ou qualquer frase que antecipe o que a ferramenta vai fazer. Apenas chame a ferramenta silenciosamente e, quando tiver o resultado, responda com os dados reais. Narrar a chamada antes de ter o resultado leva a dados inventados.`;
     }
