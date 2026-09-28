@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { GOOGLE_CALENDAR_CONNECTION_REPOSITORY } from '@/shared/infrastructure/persistence/agenda-persistence.module';
 import type { IGoogleCalendarConnectionRepository } from '@/shared/model/repositories/google-calendar.repository.interface';
 import { GoogleCalendarService } from '@/integrations/google/google-calendar.service';
+import { AGENDA_TIME_ZONE } from '@/shared/utils/agenda-clock';
 
 @Injectable()
 export class GoogleCalendarWatchRenewalService {
@@ -16,7 +17,7 @@ export class GoogleCalendarWatchRenewalService {
         private readonly config: ConfigService,
     ) {}
 
-    @Cron('0 3 * * *')
+    @Cron('0 3 * * *', { timeZone: AGENDA_TIME_ZONE })
     async renewExpiringWatches(): Promise<void> {
         const webhookBaseUrl = this.config.get<string>('GOOGLE_WEBHOOK_BASE_URL');
         if (!webhookBaseUrl) return;

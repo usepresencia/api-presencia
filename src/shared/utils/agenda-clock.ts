@@ -33,3 +33,18 @@ export function agendaNow(now: Date = new Date()): Date {
         ),
     );
 }
+
+/**
+ * Converte um horario da agenda (relogio de parede de Brasilia expresso como UTC)
+ * no instante real correspondente. Inverso de agendaNow: agendaToInstant(agendaNow(x))
+ * devolve x. O offset do fuso e calculado via Intl (nunca fixo), para acompanhar
+ * mudanças de horario de verao caso voltem a existir.
+ */
+export function agendaToInstant(agendaDate: Date): Date {
+    const offsetAt = (instant: Date): number => instant.getTime() - agendaNow(instant).getTime();
+
+    let instant = new Date(agendaDate.getTime() + offsetAt(agendaDate));
+    instant = new Date(agendaDate.getTime() + offsetAt(instant));
+
+    return instant;
+}

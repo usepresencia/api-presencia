@@ -133,9 +133,19 @@ export class OutboundOrchestratorService {
             return { serviceName: 'agendamento', date: '', time: '' };
         }
 
+        // dt e horario de agenda (relogio de parede de Brasilia gravado como UTC),
+        // entao formatamos com timeZone: 'UTC' pra nao depender do fuso do servidor.
         const dt = appointment.dateTime;
-        const date = dt.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-        const time = dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        const date = dt.toLocaleDateString('pt-BR', {
+            day: '2-digit',
+            month: '2-digit',
+            timeZone: 'UTC',
+        });
+        const time = dt.toLocaleTimeString('pt-BR', {
+            hour: '2-digit',
+            minute: '2-digit',
+            timeZone: 'UTC',
+        });
         const serviceName = appointment.service?.name ?? 'agendamento';
 
         return { serviceName, date, time };

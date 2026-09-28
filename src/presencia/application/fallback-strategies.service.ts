@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { ToolCall } from '../domain/tools.types';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { AvailabilitySlotsService } from '@/shared/application/availability/availability-slots.service';
+import { agendaNow } from '@/shared/utils/agenda-clock';
 
 /**
  * FallbackStrategiesService
@@ -238,7 +239,7 @@ export class FallbackStrategiesService {
         this.logger.debug(`[FALLBACK_DATE_TOO_FAR]: Offering maximum allowed date`);
 
         const maxAdvanceDays = context.policy?.operational?.maxAdvanceBookingDays || 90;
-        const maxDate = new Date(Date.now() + maxAdvanceDays * 24 * 60 * 60 * 1000);
+        const maxDate = new Date(agendaNow().getTime() + maxAdvanceDays * 24 * 60 * 60 * 1000);
 
         return {
             status: 'fallback_date_limit_exceeded',
@@ -266,12 +267,14 @@ export class FallbackStrategiesService {
                 'Gostaria de agendar para depois desse horário?',
             alternatives: [
                 {
-                    dateTime: new Date(Date.now() + minAdvanceHours * 60 * 60 * 1000).toISOString(),
+                    dateTime: new Date(
+                        agendaNow().getTime() + minAdvanceHours * 60 * 60 * 1000,
+                    ).toISOString(),
                     label: `Em ${minAdvanceHours} horas`,
                 },
                 {
                     dateTime: new Date(
-                        Date.now() + (minAdvanceHours + 24) * 60 * 60 * 1000,
+                        agendaNow().getTime() + (minAdvanceHours + 24) * 60 * 60 * 1000,
                     ).toISOString(),
                     label: 'No dia seguinte',
                 },
