@@ -2,6 +2,45 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.61](https://github.com/usepresencia/api-presencia/compare/v0.0.60...v0.0.61) (2026-09-28)
+
+### Features
+
+- **agenda:** adiciona agendaToInstant, inverso de agendaNow ([eb1c5f1](https://github.com/usepresencia/api-presencia/commit/eb1c5f17c751d2eaa57890d6b24c01c039fef254))
+- **agenda:** adiciona helper agendaNow para relogio de brasilia ([cd1696a](https://github.com/usepresencia/api-presencia/commit/cd1696a282cdb3e5c128e244d586c954629f0506))
+- **google:** atualiza e apaga o evento ao remarcar ou cancelar ([49a09e0](https://github.com/usepresencia/api-presencia/commit/49a09e010f2cef60d74e3160ef6a6098387ce948))
+
+### Bug Fixes
+
+- **agenda:** busca de horarios considera segundos ao descartar o minuto atual ([d74fcf6](https://github.com/usepresencia/api-presencia/commit/d74fcf6951649c86dda97f7339965bf229d00734))
+- **agenda:** busca de horarios descarta inicios ja passados no dia de hoje ([d3290f2](https://github.com/usepresencia/api-presencia/commit/d3290f2d256e82e7d36ce333abe5715f5bb8a544))
+- **agenda:** card do whatsapp conta agendamentos e conversas do dia em Brasilia ([1685dce](https://github.com/usepresencia/api-presencia/commit/1685dcee910f428480d22fc06413b4f4e6fbffa9))
+- **agenda:** compara horarios com o relogio de brasilia ([de630f0](https://github.com/usepresencia/api-presencia/commit/de630f0f9b419a7f704c0fe8ddc2395a93bb32b4))
+- **agenda:** disponibilidade calcula limites de dia sem depender do fuso do processo ([270cb2a](https://github.com/usepresencia/api-presencia/commit/270cb2a0d3a6f813443be9a4e9e610a08dc1b2a7))
+- **agenda:** fake timers dos testes novos so travam o Date ([56e764b](https://github.com/usepresencia/api-presencia/commit/56e764b91af8219079ac55a199ccb33cbb7f5d05))
+- **agenda:** painel do profissional calcula hoje e periodos no relogio de brasilia ([fd43b00](https://github.com/usepresencia/api-presencia/commit/fd43b0087308ca9e50177579a2b8136c3be54e5b))
+- **agenda:** restaura TZ do teste sem virar a string undefined ([2020058](https://github.com/usepresencia/api-presencia/commit/202005828e6dd4e836b4347b061f171778b1e139))
+- **google:** eventos exportados no horario de brasilia com marca do agendamento ([ef7729b](https://github.com/usepresencia/api-presencia/commit/ef7729bfeb764eea0d9a6e9f58ddcdd8ae665cec))
+- **google:** importa bloqueios no relogio da agenda e remove os que sumiram ([ccbe46c](https://github.com/usepresencia/api-presencia/commit/ccbe46c5046957d06a1f0387fc164b7ceb23cbdb))
+- **google:** nao recria evento de agendamento cancelado e apaga todos os eventos dele ([bf6ab71](https://github.com/usepresencia/api-presencia/commit/bf6ab717fd3ec2074ca17c30efc4d22641a55f1e))
+- **google:** webhook serializa por conexao, pagina com 2500 e janela exclusiva no fim ([7ff6c61](https://github.com/usepresencia/api-presencia/commit/7ff6c61973f39c8ae19fbe452caaf02e4b3c5d73))
+- **presencia:** congela o relogio do teste do prompt com offset explicito ([c68a727](https://github.com/usepresencia/api-presencia/commit/c68a727dc100962cc9395101c0631dcf55a65b0c))
+- **presencia:** criacao de agendamento nunca reativa lembrete cancelado ([afc15b5](https://github.com/usepresencia/api-presencia/commit/afc15b57f114056525a923348cb3f301f71e8449))
+- **presencia:** data e hora do prompt usa o fuso de brasilia ([b752cbd](https://github.com/usepresencia/api-presencia/commit/b752cbd01948d419ec740e38080ccdb336b8bf30))
+- **presencia:** executor de lembretes pega a tarefa de forma atomica e nao sobrescreve remarcacao ([fa553d3](https://github.com/usepresencia/api-presencia/commit/fa553d3b404d80cea7c3119e9f9a74920f9741fa))
+- **presencia:** executor devolve a tarefa a pendente quando a checagem de pulo falha ([5611605](https://github.com/usepresencia/api-presencia/commit/56116058990bed143d839702bf88e771f2b9b958))
+- **presencia:** feedback pos-visita nao agenda tarefa ja expirada em finalizacao tardia ([be66306](https://github.com/usepresencia/api-presencia/commit/be66306742742d54f7a3237deb4b1ac24df7b835))
+- **presencia:** lembretes agendados a partir do instante real do agendamento ([df13df2](https://github.com/usepresencia/api-presencia/commit/df13df2e4176f64dde86adc06a596b47f1dacec1))
+- **presencia:** limpa o fluxo pendente quando agendar, remarcar ou cancelar ([9b27136](https://github.com/usepresencia/api-presencia/commit/9b27136b51780327c6a81311410b03b7b3709b15))
+- **presencia:** prazos de remarcacao e cancelamento usam o relogio da agenda ([2a1e52c](https://github.com/usepresencia/api-presencia/commit/2a1e52cdf30ea340c245631609cd8821bcb2a726))
+- **presencia:** reagendamento reativa lembretes terminais e atualiza os ainda pendentes ([9913458](https://github.com/usepresencia/api-presencia/commit/9913458fa030c12348d04f9b9e1b31f8237cc2b0))
+- **presencia:** reativa lembretes cancelados ao reagendar em vez de perde-los ([0c3fcbf](https://github.com/usepresencia/api-presencia/commit/0c3fcbfaacaae227ba363b3d82059c6ff633db8b))
+- **presencia:** remove travessao de testes adicionados nesta branch ([dc6e23e](https://github.com/usepresencia/api-presencia/commit/dc6e23ed73940ac943f7d1dce1d9151ca2e8aebb))
+- **presencia:** so limpa pendingFlow se ainda for o fluxo esperado ([13a8600](https://github.com/usepresencia/api-presencia/commit/13a8600b6954b0f66f270dbcb722e0b8d9ddc088))
+- **presencia:** texto do lembrete formata data e hora em UTC ([6412679](https://github.com/usepresencia/api-presencia/commit/6412679217ebba8dd0755313d9589dd04102e2d3))
+- **presencia:** trigger executor pula lembretes de agendamento cancelado ([1aa3a06](https://github.com/usepresencia/api-presencia/commit/1aa3a069d83baa9fe25b75cff53ec02bb082ee93))
+- **schedule:** crons de horario fixo rodam no fuso de Brasilia ([326b615](https://github.com/usepresencia/api-presencia/commit/326b615612d41960d3f6877f8661fef9df359486))
+
 ### [0.0.60](https://github.com/usepresencia/api-presencia/compare/v0.0.59...v0.0.60) (2026-09-28)
 
 ### Features
