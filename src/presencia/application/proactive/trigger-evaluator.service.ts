@@ -180,11 +180,16 @@ export class TriggerEvaluationListener {
      *   mesmo agendamento, e reativar uma linha CANCELLED aqui poderia trazer
      *   de volta lembretes de um agendamento que foi cancelado.
      * - mode 'rescheduled': o horario do agendamento mudou, entao a linha
-     *   antiga (parede ou terminal) nao serve mais pro novo horario. Qualquer
-     *   estado terminal (CANCELLED, DONE, FAILED, SKIPPED, SUPPRESSED,
-     *   EXPIRED) e reativado pro novo horario, e uma linha ainda PENDING tem
-     *   o scheduledFor/payload atualizado pro novo horario em vez de manter o
-     *   antigo. RUNNING fica intocada: esta sendo processada agora mesmo.
+     *   antiga (parede, terminal ou RUNNING) nao serve mais pro novo horario.
+     *   Qualquer estado terminal (CANCELLED, DONE, FAILED, SKIPPED,
+     *   SUPPRESSED, EXPIRED) e reativado pro novo horario, uma linha ainda
+     *   PENDING tem o scheduledFor/payload atualizado pro novo horario em vez
+     *   de manter o antigo, e uma linha RUNNING (envio em andamento agora
+     *   mesmo) tambem e reativada: o executor so grava o resultado desse
+     *   envio de forma condicional a { status: 'RUNNING', scheduledFor: valor
+     *   antigo }, entao esse update muda o scheduledFor, o executor perde a
+     *   condicao quando for gravar o resultado, e o envio velho nao
+     *   sobrescreve o novo agendamento.
      */
     private async upsertTriggerTask(
         task: {
@@ -210,6 +215,7 @@ export class TriggerEvaluationListener {
         const shouldReactivate =
             mode === 'rescheduled' &&
             (existing.status === 'PENDING' ||
+                existing.status === 'RUNNING' ||
                 TERMINAL_TRIGGER_STATUSES.includes(existing.status as TriggerStatus));
 
         if (shouldReactivate) {

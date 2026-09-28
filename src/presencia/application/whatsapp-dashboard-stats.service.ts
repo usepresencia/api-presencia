@@ -11,6 +11,7 @@
 import { Injectable } from '@nestjs/common';
 import { MetricsService } from './observability/metrics.service';
 import { calcPercentDelta } from './percent-delta.util';
+import { agendaNow, agendaToInstant, startOfAgendaDay } from '@/shared/utils/agenda-clock';
 
 export interface WhatsAppDashboardStats {
     conversationsToday: number;
@@ -33,11 +34,16 @@ export class WhatsAppDashboardStatsService {
         const cached = this.cache.get(tenantId);
         if (cached && cached.expiresAt > Date.now()) return cached.data;
 
+        // "Hoje" e o dia de agenda em Brasília, nao o dia UTC do servidor. As
+        // colunas filtradas (occurredAt/updatedAt/createdAt) sao instantes reais,
+        // entao os limites do dia de agenda sao convertidos de volta pra instante
+        // real (agendaToInstant) antes de virar bound de query.
         const now = new Date();
-        const startOfToday = new Date(now);
-        startOfToday.setHours(0, 0, 0, 0);
-        const startOfYesterday = new Date(startOfToday);
-        startOfYesterday.setDate(startOfYesterday.getDate() - 1);
+        const startOfTodayAgenda = startOfAgendaDay(agendaNow(now));
+        const startOfToday = agendaToInstant(startOfTodayAgenda);
+        const startOfYesterdayAgenda = new Date(startOfTodayAgenda);
+        startOfYesterdayAgenda.setUTCDate(startOfYesterdayAgenda.getUTCDate() - 1);
+        const startOfYesterday = agendaToInstant(startOfYesterdayAgenda);
         const endOfYesterday = new Date(startOfToday.getTime() - 1);
 
         const [todayMetrics, yesterdayMetrics, todayResponse, yesterdayResponse] =

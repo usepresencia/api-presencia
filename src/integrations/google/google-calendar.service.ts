@@ -6,6 +6,16 @@ import type {
     IGoogleCalendarConnectionRepository,
 } from '@/shared/model/repositories/google-calendar.repository.interface';
 import type { AppointmentEntity } from '@/shared/model/entities/appointment.entity';
+import { AGENDA_TIME_ZONE, agendaToInstant } from '@/shared/utils/agenda-clock';
+
+/** Propriedade privada gravada nos eventos criados a partir de agendamentos. */
+export const PRESENCIA_APPOINTMENT_PROPERTY = 'presenciaAppointmentId';
+
+// Fallback de 30min se não houver snapshot de duração
+const DEFAULT_EVENT_DURATION_MINUTES = 30;
+
+// Limite de segurança contra loop de paginação na busca por agendamento
+const MAX_LOOKUP_PAGES = 10;
 
 @Injectable()
 export class GoogleCalendarService {
@@ -48,14 +58,12 @@ export class GoogleCalendarService {
         connection: GoogleCalendarConnection,
     ): Promise<{ eventId: string } | null> {
         const accessToken = await this.ensureAccessToken(connection);
-        const start = appointment.dateTime.toISOString();
-        // Fallback de 30min se não houver snapshot de duração
-        const durationMinutes = appointment.serviceDurationSnapshot ?? 30;
-        const end = new Date(appointment.dateTime.getTime() + durationMinutes * 60 * 1000);
         const body = {
             summary: 'Atendimento Presencia',
-            start: { dateTime: start },
-            end: { dateTime: end.toISOString() },
+            ...this.buildEventTiming(appointment),
+            // Marca o evento como agendamento da Presencia: permite achar o evento ao
+            // remarcar/cancelar e evita reimportá-lo como bloqueio pelo webhook
+            extendedProperties: { private: { [PRESENCIA_APPOINTMENT_PROPERTY]: appointment.id } },
         };
 
         const res = await fetch(
@@ -77,6 +85,131 @@ export class GoogleCalendarService {
 
         const json = (await res.json()) as { id?: string };
         return json.id ? { eventId: json.id } : null;
+    }
+
+    /**
+     * Acha o evento do Google criado para o agendamento (pela propriedade privada).
+     * Falha HTTP loga warn e devolve null.
+     */
+    async findEventIdByAppointment(
+        connection: GoogleCalendarConnection,
+        appointmentId: string,
+    ): Promise<string | null> {
+        const accessToken = await this.ensureAccessToken(connection);
+        const filter = encodeURIComponent(`${PRESENCIA_APPOINTMENT_PROPERTY}=${appointmentId}`);
+        const res = await fetch(
+            `${this.eventsUrl(connection)}?privateExtendedProperty=${filter}&showDeleted=false&maxResults=1`,
+            {
+                method: 'GET',
+                headers: { Authorization: `Bearer ${accessToken}` },
+            },
+        );
+
+        if (!res.ok) {
+            this.logger.warn(`Failed to find Google Calendar event: ${res.status}`);
+            return null;
+        }
+
+        const json = (await res.json()) as { items?: Array<{ id?: string }> };
+        return json.items?.[0]?.id ?? null;
+    }
+
+    /**
+     * Lista todos os eventos com a marca do agendamento (pode haver mais de um, ex.:
+     * criado de novo após falha na busca). Falha HTTP loga warn e devolve o que já
+     * foi lido até então.
+     */
+    async findEventIdsByAppointment(
+        connection: GoogleCalendarConnection,
+        appointmentId: string,
+    ): Promise<string[]> {
+        const accessToken = await this.ensureAccessToken(connection);
+        const filter = encodeURIComponent(`${PRESENCIA_APPOINTMENT_PROPERTY}=${appointmentId}`);
+        const baseUrl = `${this.eventsUrl(connection)}?privateExtendedProperty=${filter}&showDeleted=false`;
+        const ids: string[] = [];
+        let pageToken: string | undefined;
+
+        for (let page = 0; page < MAX_LOOKUP_PAGES; page++) {
+            const url = pageToken
+                ? `${baseUrl}&pageToken=${encodeURIComponent(pageToken)}`
+                : baseUrl;
+            const res = await fetch(url, {
+                method: 'GET',
+                headers: { Authorization: `Bearer ${accessToken}` },
+            });
+            if (!res.ok) {
+                this.logger.warn(`Failed to list Google Calendar events: ${res.status}`);
+                return ids;
+            }
+
+            const json = (await res.json()) as {
+                items?: Array<{ id?: string }>;
+                nextPageToken?: string;
+            };
+            for (const item of json.items ?? []) {
+                if (item.id) ids.push(item.id);
+            }
+            if (!json.nextPageToken) break;
+            pageToken = json.nextPageToken;
+        }
+
+        return ids;
+    }
+
+    /** Atualiza início/fim do evento com o horário atual do agendamento. */
+    async updateEventFromAppointment(
+        connection: GoogleCalendarConnection,
+        eventId: string,
+        appointment: AppointmentEntity,
+    ): Promise<void> {
+        const accessToken = await this.ensureAccessToken(connection);
+        const res = await fetch(`${this.eventsUrl(connection)}/${encodeURIComponent(eventId)}`, {
+            method: 'PATCH',
+            headers: {
+                Authorization: `Bearer ${accessToken}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(this.buildEventTiming(appointment)),
+        });
+
+        if (!res.ok) {
+            this.logger.warn(`Failed to update Google Calendar event: ${res.status}`);
+        }
+    }
+
+    /** Apaga o evento. 404/410 (já não existe) contam como sucesso. */
+    async deleteEvent(connection: GoogleCalendarConnection, eventId: string): Promise<void> {
+        const accessToken = await this.ensureAccessToken(connection);
+        const res = await fetch(`${this.eventsUrl(connection)}/${encodeURIComponent(eventId)}`, {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${accessToken}` },
+        });
+
+        if (!res.ok && res.status !== 404 && res.status !== 410) {
+            this.logger.warn(`Failed to delete Google Calendar event: ${res.status}`);
+        }
+    }
+
+    private eventsUrl(connection: GoogleCalendarConnection): string {
+        return `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(connection.calendarId)}/events`;
+    }
+
+    /**
+     * Início e fim do evento no Google. O dateTime do agendamento é relógio de
+     * parede de Brasília expresso como UTC; o Google espera o instante real.
+     */
+    private buildEventTiming(appointment: AppointmentEntity): {
+        start: { dateTime: string; timeZone: string };
+        end: { dateTime: string; timeZone: string };
+    } {
+        const start = agendaToInstant(appointment.dateTime);
+        const durationMinutes =
+            appointment.serviceDurationSnapshot ?? DEFAULT_EVENT_DURATION_MINUTES;
+        const end = new Date(start.getTime() + durationMinutes * 60 * 1000);
+        return {
+            start: { dateTime: start.toISOString(), timeZone: AGENDA_TIME_ZONE },
+            end: { dateTime: end.toISOString(), timeZone: AGENDA_TIME_ZONE },
+        };
     }
 
     async startWatch(connection: GoogleCalendarConnection, callbackUrl: string): Promise<void> {

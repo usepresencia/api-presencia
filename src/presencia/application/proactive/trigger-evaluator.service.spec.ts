@@ -438,6 +438,40 @@ describe('TriggerEvaluationListener', () => {
                 );
             });
 
+            it('reativa (update para PENDING) uma linha RUNNING: envio em andamento não impede a remarcação, e o scheduledFor novo faz a gravação condicional do executor perder o envio velho', async () => {
+                mockPrisma.triggerTask.findUnique = vi.fn().mockImplementation((args: any) => {
+                    if (args.where.idempotencyKey === 'REMINDER_24H:apt-1') {
+                        return Promise.resolve({
+                            id: 'task-24h',
+                            status: 'RUNNING',
+                            idempotencyKey: 'REMINDER_24H:apt-1',
+                        });
+                    }
+                    return Promise.resolve(null);
+                });
+
+                const event = {
+                    type: 'APPOINTMENT_RESCHEDULED',
+                    tenantId: 'tenant-1',
+                    appointmentId: 'apt-1',
+                    payload: { newDateTime: '2026-09-29T15:00:00.000Z' },
+                };
+                await listener.handle(event as any);
+
+                expect(mockPrisma.triggerTask.update).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        where: { idempotencyKey: 'REMINDER_24H:apt-1' },
+                        data: expect.objectContaining({
+                            status: 'PENDING',
+                            scheduledFor: new Date('2026-09-28T18:00:00.000Z'),
+                            attempts: 0,
+                            lastError: null,
+                            executedAt: null,
+                        }),
+                    }),
+                );
+            });
+
             it('reagendamento pra menos de 24h de distância: mantém REMINDER_24H CANCELLED (não é mais aplicável, não entra nem na lista de tarefas a recriar) e reativa só REMINDER_2H', async () => {
                 mockPrisma.triggerTask.findUnique = vi.fn().mockImplementation((args: any) => {
                     if (args.where.idempotencyKey === 'REMINDER_24H:apt-1') {

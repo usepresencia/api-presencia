@@ -1,4 +1,4 @@
-import { agendaNow, agendaToInstant } from './agenda-clock';
+import { agendaNow, agendaToInstant, startOfAgendaDay } from './agenda-clock';
 
 describe('agendaNow', () => {
     it('converte o instante real UTC para o relogio de parede de Brasilia expresso como UTC', () => {
@@ -95,5 +95,28 @@ describe('agendaToInstant', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+});
+
+describe('startOfAgendaDay', () => {
+    it('zera hora/minuto/segundo/milissegundo mantendo o dia em UTC', () => {
+        const agendaDate = new Date('2026-09-25T15:32:10.500Z');
+
+        expect(startOfAgendaDay(agendaDate).toISOString()).toBe('2026-09-25T00:00:00.000Z');
+    });
+
+    it('nao muta a data recebida', () => {
+        const agendaDate = new Date('2026-09-25T15:32:10.500Z');
+
+        startOfAgendaDay(agendaDate);
+
+        expect(agendaDate.toISOString()).toBe('2026-09-25T15:32:10.500Z');
+    });
+
+    it('combinado com agendaNow acha o inicio do dia de agenda atual, mesmo perto da virada UTC', () => {
+        // 22h30 de 25/09 em Brasilia (ja e 26/09 em UTC).
+        const now = new Date('2026-09-26T01:30:00.000Z');
+
+        expect(startOfAgendaDay(agendaNow(now)).toISOString()).toBe('2026-09-25T00:00:00.000Z');
     });
 });
