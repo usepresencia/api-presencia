@@ -81,12 +81,10 @@ it('coleta + lavagem com escalação no meio vira um agendamento de 2 itens e R$
         { findById: vi.fn().mockResolvedValue({ displayName: 'Lavanderia Sol' }) } as never,
         appointmentRepo as never,
         {
-            getAvailableSlots: vi
-                .fn()
-                .mockResolvedValue({
-                    standardStarts: [],
-                    quickFitStarts: ['2099-09-29T15:00:00.000Z'],
-                }),
+            getAvailableSlots: vi.fn().mockResolvedValue({
+                standardStarts: [],
+                quickFitStarts: ['2099-09-29T15:00:00.000Z'],
+            }),
         } as never,
         stateManager,
         { emit: vi.fn() } as never,
