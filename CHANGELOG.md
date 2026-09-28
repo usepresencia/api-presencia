@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.59](https://github.com/usepresencia/api-presencia/compare/v0.0.58...v0.0.59) (2026-09-28)
+
+### Bug Fixes
+
+- **fallback:** conflito de horario sugere um horario so ([9290192](https://github.com/usepresencia/api-presencia/commit/9290192c4cee52639245e28b284b793d1ce03fb2))
+- **prompt:** estrategia de agendamento vale em confirmacao com fluxo de agenda ativo ([9e01f06](https://github.com/usepresencia/api-presencia/commit/9e01f06a5594722c1a8966e0d1043d2639be3aae))
+- **prompt:** exemplo de recuperacao de etapa sugere um horario, nao mostra horarios ([23dc1d6](https://github.com/usepresencia/api-presencia/commit/23dc1d6f39fcc2d0149dd2c711891446a6d7d9f6))
+- **prompt:** ia oferece um horario por vez ([7562d50](https://github.com/usepresencia/api-presencia/commit/7562d501324a4299edbd3c7685b93a091185de51))
+- **prompt:** remove placeholder numerado de horario no exemplo de colchetes ([4be2652](https://github.com/usepresencia/api-presencia/commit/4be2652a6de4b325eb42490b3de7c5f9962b13b3))
+
 ### [0.0.58](https://github.com/usepresencia/api-presencia/compare/v0.0.57...v0.0.58) (2026-09-25)
 
 ### Features
