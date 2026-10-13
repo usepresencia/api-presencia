@@ -21,6 +21,7 @@ import type { PlanCode } from '@prisma/client';
 import { platformRoleSchema } from './auth.schemas';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { TenantProvisionedEvent } from '@/shared/domain/events/tenant-provisioned.event';
+import { generateTenantSlug } from '@/shared/application/tenants/tenant-slug';
 
 /** Status de workspace (Firestore) que concedem acesso ao produto. */
 const ENTITLED_WORKSPACE_STATUSES = new Set(['active', 'trial']);
@@ -542,11 +543,14 @@ export class AuthService {
                 where: { firebaseUid: workspace.ownerId },
             });
 
+            const businessName = workspace.onboarding?.businessName ?? workspaceId;
+            const slug = await generateTenantSlug(tx, businessName);
             const tenant = await tx.tenant.upsert({
                 where: { firestoreWorkspaceId: workspaceId },
                 create: {
                     id: workspaceId,
-                    name: workspace.onboarding?.businessName ?? workspaceId,
+                    name: businessName,
+                    slug,
                     firestoreWorkspaceId: workspaceId,
                     ownerUserId: ownerUser?.id ?? userId,
                 },
