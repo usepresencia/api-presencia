@@ -18,7 +18,16 @@ import {
     HttpStatus,
     Logger,
 } from '@nestjs/common';
-import { IsBoolean, IsIn, IsNotEmpty, IsString } from 'class-validator';
+import {
+    IsBoolean,
+    IsEmail,
+    IsIn,
+    IsNotEmpty,
+    IsOptional,
+    IsString,
+    Matches,
+    MaxLength,
+} from 'class-validator';
 import { PlatformRole, PlanCode, MembershipRole } from '@prisma/client';
 import type { UserRecord } from 'firebase-admin/auth';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
@@ -31,6 +40,10 @@ import { CurrentUser } from '@/shared/infrastructure/auth/current-user.decorator
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { firebaseAuth } from '@/shared/infrastructure/auth/firebase.config';
 import { MembershipsService } from '@/shared/application/tenants/memberships.service';
+import {
+    ProvisionTenantService,
+    type ProvisionTenantResult,
+} from './application/provision-tenant.service';
 import { CodedHttpException, ErrorCode } from '@/shared/domain/errors/error-codes';
 import {
     FirestoreService,
@@ -70,6 +83,28 @@ class SetTenantEntitlementDto {
     isActive!: boolean;
 }
 
+class ProvisionTenantDto {
+    @IsString()
+    @IsNotEmpty()
+    @MaxLength(120)
+    businessName!: string;
+
+    @IsString()
+    @IsNotEmpty()
+    @MaxLength(120)
+    ownerName!: string;
+
+    @IsEmail()
+    email!: string;
+
+    @IsOptional()
+    @Matches(/^\+[1-9]\d{7,14}$/, { message: 'phone deve estar no formato E.164' })
+    phone?: string;
+
+    @IsIn(Object.values(PlanCode))
+    plan!: PlanCode;
+}
+
 @Controller('platform')
 @UseGuards(FirebaseAuthGuard, PlatformStaffGuard)
 export class PlatformController {
@@ -79,6 +114,7 @@ export class PlatformController {
         private readonly prisma: PrismaService,
         private readonly memberships: MembershipsService,
         private readonly firestore: FirestoreService,
+        private readonly provisioner: ProvisionTenantService,
     ) {}
 
     @PlatformRoles('INTERNAL_ADMIN', 'INTERNAL_SUPPORT', 'INTERNAL_BILLING')
@@ -115,6 +151,13 @@ export class PlatformController {
         return [...activeItems, ...pendingItems].sort((a, b) =>
             b.createdAt.localeCompare(a.createdAt),
         );
+    }
+
+    /** Cria o cliente na hora: conta do responsável, workspace e tenant. */
+    @Post('tenants')
+    @UseGuards(PlatformAdminGuard)
+    provisionTenant(@Body() body: ProvisionTenantDto): Promise<ProvisionTenantResult> {
+        return this.provisioner.provision(body);
     }
 
     private async listPendingWorkspaces(
