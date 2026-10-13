@@ -1,9 +1,17 @@
+import { FieldValue } from 'firebase-admin/firestore';
 import { FirestoreService } from './firestore.service';
 
 const set = vi.fn();
 const create = vi.fn();
 const remove = vi.fn();
-const doc = vi.fn((id?: string) => ({ id: id ?? 'ws-auto', set, create, delete: remove }));
+const update = vi.fn();
+const doc = vi.fn((id?: string) => ({
+    id: id ?? 'ws-auto',
+    set,
+    create,
+    update,
+    delete: remove,
+}));
 const collection = vi.fn(() => ({ doc }));
 
 vi.mock('@/shared/infrastructure/auth/firebase.config', () => ({
@@ -15,6 +23,7 @@ describe('FirestoreService (escritas)', () => {
         set.mockReset().mockResolvedValue(undefined);
         create.mockReset().mockResolvedValue(undefined);
         remove.mockReset().mockResolvedValue(undefined);
+        update.mockReset().mockResolvedValue(undefined);
         doc.mockClear();
         collection.mockClear();
     });
@@ -83,5 +92,40 @@ describe('FirestoreService (escritas)', () => {
         expect(doc).toHaveBeenCalledWith('ws-1');
         expect(doc).toHaveBeenCalledWith('fb-1');
         expect(remove).toHaveBeenCalledTimes(2);
+    });
+
+    it('updateWorkspaceFields grava só os campos informados (nome em onboarding)', async () => {
+        const service = new FirestoreService();
+
+        await service.updateWorkspaceFields('ws-1', { businessName: 'Novo', planId: 'pro' });
+
+        expect(collection).toHaveBeenCalledWith('workspaces');
+        expect(doc).toHaveBeenCalledWith('ws-1');
+        expect(update).toHaveBeenCalledWith({ 'onboarding.businessName': 'Novo', planId: 'pro' });
+    });
+
+    it('updateWorkspaceFields sem campos não escreve', async () => {
+        await new FirestoreService().updateWorkspaceFields('ws-1', {});
+
+        expect(update).not.toHaveBeenCalled();
+    });
+
+    it('updateUserPhone grava o telefone ou remove o campo', async () => {
+        const service = new FirestoreService();
+
+        await service.updateUserPhone('fb-1', '+5511999999999');
+        await service.updateUserPhone('fb-1', null);
+
+        expect(collection).toHaveBeenCalledWith('users');
+        expect(update).toHaveBeenNthCalledWith(1, { phone: '+5511999999999' });
+        expect(update).toHaveBeenNthCalledWith(2, { phone: FieldValue.delete() });
+    });
+
+    it('updateUserPhone ignora quando users/{uid} não existe', async () => {
+        update.mockRejectedValue(Object.assign(new Error('not found'), { code: 5 }));
+
+        await expect(
+            new FirestoreService().updateUserPhone('fb-1', '+5511999999999'),
+        ).resolves.toBeUndefined();
     });
 });

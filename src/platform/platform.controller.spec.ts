@@ -540,3 +540,28 @@ describe('PlatformController.grantRole', () => {
         expect(memberships.syncSupportForUser).toHaveBeenCalledWith('u-1');
     });
 });
+
+describe('PlatformController.updateTenant', () => {
+    it('delega ao serviço de edição e devolve o resultado', async () => {
+        const result = { tenantId: 't1', name: 'Novo', plan: 'pro', owner: {} };
+        const updater = { update: vi.fn().mockResolvedValue(result) };
+        const controller = new PlatformController(
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            updater as never,
+        );
+
+        const body = { businessName: 'Novo', owner: { phone: null } };
+        await expect(controller.updateTenant('t1', body as never)).resolves.toBe(result);
+        expect(updater.update).toHaveBeenCalledWith('t1', body);
+    });
+
+    it('usa o acesso padrão da equipe (Admin e Suporte), sem @PlatformRoles', () => {
+        expect(
+            Reflect.getMetadata(PLATFORM_ROLES_KEY, PlatformController.prototype.updateTenant),
+        ).toBeUndefined();
+    });
+});
