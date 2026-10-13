@@ -31,6 +31,7 @@ import { CurrentUser } from '@/shared/infrastructure/auth/current-user.decorator
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { firebaseAuth } from '@/shared/infrastructure/auth/firebase.config';
 import { MembershipsService } from '@/shared/application/tenants/memberships.service';
+import { CodedHttpException, ErrorCode } from '@/shared/domain/errors/error-codes';
 import {
     FirestoreService,
     type FirestoreWorkspace,
@@ -230,8 +231,8 @@ export class PlatformController {
     }
 
     /**
-     * Concede um PlatformRole a um usuário Firebase.
-     * Seta a custom claim no Firebase Auth e upsert em PlatformAccess.
+     * Concede um PlatformRole: claim no Firebase, usuário no Postgres (criado se faltar),
+     * PlatformAccess e vínculos SUPPORT conforme o papel.
      */
     @Post('users/:uid/role')
     @UseGuards(PlatformAdminGuard)
@@ -245,19 +246,38 @@ export class PlatformController {
         const existing = (firebaseUser.customClaims ?? {}) as Record<string, unknown>;
         await firebaseAuth().setCustomUserClaims(uid, { ...existing, platformRole: body.role });
 
-        const dbUser = await this.prisma.user.findUnique({ where: { firebaseUid: uid } });
+        const dbUser =
+            (await this.prisma.user.findUnique({ where: { firebaseUid: uid } })) ??
+            (await this.createUserFromFirebase(firebaseUser));
 
-        if (dbUser) {
-            await this.prisma.platformAccess.upsert({
-                where: { userId: dbUser.id },
-                create: { userId: dbUser.id, role: body.role, grantedByUserId: admin.userId },
-                update: { role: body.role, grantedByUserId: admin.userId },
-            });
-            // Garante membership SUPPORT em todos os tenants para o usuário de plataforma
-            await this.memberships.syncSupportForUser(dbUser.id);
-        }
+        await this.prisma.platformAccess.upsert({
+            where: { userId: dbUser.id },
+            create: { userId: dbUser.id, role: body.role, grantedByUserId: admin.userId },
+            update: { role: body.role, grantedByUserId: admin.userId },
+        });
+        // Admin e Suporte ganham SUPPORT em todos os tenants; os outros papéis perdem.
+        await this.memberships.syncSupportForUser(dbUser.id);
 
         return { uid, email: firebaseUser.email, role: body.role };
+    }
+
+    private async createUserFromFirebase(firebaseUser: UserRecord): Promise<{ id: string }> {
+        if (!firebaseUser.email) {
+            throw new CodedHttpException(
+                HttpStatus.BAD_REQUEST,
+                ErrorCode.VALIDATION_ERROR,
+                'Usuário Firebase sem e-mail',
+            );
+        }
+        return this.prisma.user.create({
+            data: {
+                firebaseUid: firebaseUser.uid,
+                email: firebaseUser.email,
+                name: firebaseUser.displayName ?? firebaseUser.email.split('@')[0],
+                phone: firebaseUser.phoneNumber ?? null,
+                isFounder: false,
+            },
+        });
     }
 
     /**

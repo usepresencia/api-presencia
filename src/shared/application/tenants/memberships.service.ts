@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, ConflictException } from '@nestjs/common
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { MembershipRole } from '@prisma/client';
 import { ignoreUniqueConstraint } from '@/shared/utils/prisma.utils';
+import { STAFF_ROLES } from '@/shared/infrastructure/auth/platform-staff.guard';
 
 @Injectable()
 export class MembershipsService {
@@ -74,8 +75,9 @@ export class MembershipsService {
     }
 
     /**
-     * Garante membership SUPPORT e ProfessionalProfile em todos os tenants (incluindo sandbox) para um usuário de plataforma.
-     * Chamado quando PlatformAccess é concedido a um usuário.
+     * Garante membership SUPPORT e ProfessionalProfile em todos os tenants (incluindo sandbox) para Admin e
+     * Suporte da plataforma; para outros papéis, remove os vínculos SUPPORT.
+     * Chamado quando PlatformAccess é concedido ou alterado.
      * Usa upsert com update vazio — não sobrescreve roles ou dados de perfil já existentes.
      */
     async syncSupportForUser(userId: string): Promise<void> {
@@ -85,9 +87,16 @@ export class MembershipsService {
             }),
             this.prisma.user.findUniqueOrThrow({
                 where: { id: userId },
-                select: { name: true, avatarUrl: true },
+                select: { name: true, avatarUrl: true, platformAccess: { select: { role: true } } },
             }),
         ]);
+
+        // Só Admin e Suporte atendem clientes; Billing e Redator não ficam com SUPPORT.
+        const role = user.platformAccess?.role;
+        if (!role || !STAFF_ROLES.includes(role)) {
+            await this.removeSupportForUser(userId);
+            return;
+        }
 
         await Promise.all(
             tenants.map(async t => {
@@ -128,6 +137,7 @@ export class MembershipsService {
      */
     async syncSupportForTenant(tenantId: string): Promise<void> {
         const platformUsers = await this.prisma.platformAccess.findMany({
+            where: { role: { in: [...STAFF_ROLES] } },
             select: {
                 userId: true,
                 user: { select: { name: true, avatarUrl: true } },

@@ -440,3 +440,62 @@ describe('PlatformController: acesso por papel', () => {
         ).toBeUndefined();
     });
 });
+
+describe('PlatformController.grantRole', () => {
+    function setup(dbUser: unknown) {
+        const setCustomUserClaims = vi.fn().mockResolvedValue(undefined);
+        vi.mocked(firebaseAuth).mockReturnValue({
+            getUser: vi.fn().mockResolvedValue({
+                uid: 'fb-1',
+                email: 'ana@presencia.com.br',
+                displayName: 'Ana',
+                phoneNumber: undefined,
+                customClaims: {},
+            }),
+            setCustomUserClaims,
+        } as never);
+        const prisma = {
+            user: {
+                findUnique: vi.fn().mockResolvedValue(dbUser),
+                create: vi.fn().mockResolvedValue({ id: 'u-new' }),
+            },
+            platformAccess: { upsert: vi.fn().mockResolvedValue({}) },
+        };
+        const memberships = { syncSupportForUser: vi.fn().mockResolvedValue(undefined) };
+        const controller = new PlatformController(
+            prisma as never,
+            memberships as never,
+            {} as never,
+        );
+        return { controller, prisma, memberships };
+    }
+
+    it('cria o usuário no Postgres quando ainda não existe', async () => {
+        const { controller, prisma, memberships } = setup(null);
+
+        await controller.grantRole('fb-1', { role: 'INTERNAL_SUPPORT' }, { userId: 'admin-1' });
+
+        expect(prisma.user.create).toHaveBeenCalledWith({
+            data: {
+                firebaseUid: 'fb-1',
+                email: 'ana@presencia.com.br',
+                name: 'Ana',
+                phone: null,
+                isFounder: false,
+            },
+        });
+        expect(prisma.platformAccess.upsert).toHaveBeenCalledWith(
+            expect.objectContaining({ where: { userId: 'u-new' } }),
+        );
+        expect(memberships.syncSupportForUser).toHaveBeenCalledWith('u-new');
+    });
+
+    it('reaproveita o usuário existente', async () => {
+        const { controller, prisma, memberships } = setup({ id: 'u-1' });
+
+        await controller.grantRole('fb-1', { role: 'INTERNAL_BILLING' }, { userId: 'admin-1' });
+
+        expect(prisma.user.create).not.toHaveBeenCalled();
+        expect(memberships.syncSupportForUser).toHaveBeenCalledWith('u-1');
+    });
+});
