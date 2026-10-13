@@ -109,3 +109,62 @@ describe('GlobalExceptionFilter', () => {
         });
     });
 });
+
+describe('GlobalExceptionFilter gravando nos Logs', () => {
+    beforeEach(() => {
+        vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+        vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('grava o 5xx com a mensagem original, sem query string', () => {
+        const write = vi.fn().mockResolvedValue(undefined);
+        const err = new Error('connection refused');
+        const { host } = makeHost({
+            method: 'POST',
+            route: { path: '/api/v1/platform/tenants' },
+            headers: { 'x-tenant-id': 't1' },
+            user: { firebaseUid: 'fb-admin' },
+        });
+
+        new GlobalExceptionFilter({ write }).catch(err, host);
+
+        expect(write).toHaveBeenCalledWith({
+            correlationId: 'corr-12345678',
+            message: 'connection refused',
+            stack: err.stack,
+            code: 'INTERNAL_ERROR',
+            status: 500,
+            method: 'POST',
+            route: '/api/v1/platform/tenants',
+            path: '/api/v1/platform/tenants',
+            tenantId: 't1',
+            userUid: 'fb-admin',
+        });
+    });
+
+    it('usa o :id da rota de tenant quando não há x-tenant-id', () => {
+        const write = vi.fn().mockResolvedValue(undefined);
+        const { host } = makeHost({
+            route: { path: '/api/v1/platform/tenants/:id/members' },
+            params: { id: 't9' },
+        });
+
+        new GlobalExceptionFilter({ write }).catch(new Error('x'), host);
+
+        expect(write).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 't9' }));
+    });
+
+    it.each([
+        ['401', new HttpException('Unauthorized', 401)],
+        ['409', new CodedHttpException(409, ErrorCode.MEMBER_ALREADY_EXISTS, 'já é membro')],
+        ['404', new NotFoundException()],
+    ])('não grava %s', (_label, exception) => {
+        const write = vi.fn();
+        const { host } = makeHost();
+
+        new GlobalExceptionFilter({ write }).catch(exception, host);
+
+        expect(write).not.toHaveBeenCalled();
+    });
+});

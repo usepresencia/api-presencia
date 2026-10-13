@@ -8,6 +8,7 @@ import type { Request } from 'express';
 import { AppModule } from '@/app.module';
 import { GlobalExceptionFilter } from '@/shared/presentation/filters/http-exception.filter';
 import { correlationIdMiddleware } from '@/shared/infrastructure/logging/correlation-id';
+import { ErrorLogWriter } from '@/shared/infrastructure/logging/error-log.writer';
 
 async function bootstrap() {
     const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
@@ -43,7 +44,7 @@ async function bootstrap() {
             { path: 'webhook/whatsapp/evolution', method: RequestMethod.ALL },
         ],
     });
-    app.useGlobalFilters(new GlobalExceptionFilter());
+    app.useGlobalFilters(new GlobalExceptionFilter(app.get(ErrorLogWriter)));
     app.useGlobalPipes(
         new ValidationPipe({
             whitelist: true,
