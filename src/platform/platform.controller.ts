@@ -17,17 +17,22 @@ import {
     HttpCode,
     HttpStatus,
     Logger,
+    Query,
 } from '@nestjs/common';
 import {
     IsBoolean,
     IsEmail,
     IsIn,
+    IsInt,
+    Max,
+    Min,
     IsNotEmpty,
     IsOptional,
     IsString,
     Matches,
     MaxLength,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { PlatformRole, PlanCode, MembershipRole } from '@prisma/client';
 import type { UserRecord } from 'firebase-admin/auth';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
@@ -44,6 +49,12 @@ import {
     ProvisionTenantService,
     type ProvisionTenantResult,
 } from './application/provision-tenant.service';
+import {
+    ASSIGNABLE_ROLES,
+    PlatformMembersService,
+    type AssignableRole,
+    type PlatformMemberDto,
+} from './application/platform-members.service';
 import { CodedHttpException, ErrorCode } from '@/shared/domain/errors/error-codes';
 import {
     FirestoreService,
@@ -60,6 +71,7 @@ export interface TenantListItemDto {
     plan: PlanCode | null;
     createdAt: string;
     firestoreWorkspaceId: string | null;
+    memberCount: number;
 }
 
 export interface TenantMemberDto {
@@ -105,6 +117,52 @@ class ProvisionTenantDto {
     plan!: PlanCode;
 }
 
+class ListMembersQueryDto {
+    @IsOptional()
+    @IsString()
+    tenantId?: string;
+
+    @IsOptional()
+    @IsIn(ASSIGNABLE_ROLES)
+    role?: AssignableRole;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(100)
+    q?: string;
+
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(1)
+    page?: number;
+
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(1)
+    @Max(100)
+    pageSize?: number;
+}
+
+class AddMemberDto {
+    @IsString()
+    @IsNotEmpty()
+    @MaxLength(120)
+    name!: string;
+
+    @IsEmail()
+    email!: string;
+
+    @IsIn(ASSIGNABLE_ROLES)
+    role!: AssignableRole;
+}
+
+class ChangeMemberRoleDto {
+    @IsIn(ASSIGNABLE_ROLES)
+    role!: AssignableRole;
+}
+
 @Controller('platform')
 @UseGuards(FirebaseAuthGuard, PlatformStaffGuard)
 export class PlatformController {
@@ -115,6 +173,7 @@ export class PlatformController {
         private readonly memberships: MembershipsService,
         private readonly firestore: FirestoreService,
         private readonly provisioner: ProvisionTenantService,
+        private readonly members: PlatformMembersService,
     ) {}
 
     @PlatformRoles('INTERNAL_ADMIN', 'INTERNAL_SUPPORT', 'INTERNAL_BILLING')
@@ -122,7 +181,17 @@ export class PlatformController {
     async listTenants(): Promise<TenantListItemDto[]> {
         const tenants = await this.prisma.tenant.findMany({
             orderBy: { createdAt: 'desc' },
-            include: { owner: true, entitlement: true },
+            include: {
+                owner: true,
+                entitlement: true,
+                _count: {
+                    select: {
+                        memberships: {
+                            where: { isActive: true, role: { in: [...ASSIGNABLE_ROLES] } },
+                        },
+                    },
+                },
+            },
         });
 
         const activeItems: TenantListItemDto[] = tenants.map(t => ({
@@ -140,6 +209,7 @@ export class PlatformController {
             plan: t.entitlement?.plan ?? null,
             createdAt: t.createdAt.toISOString(),
             firestoreWorkspaceId: t.firestoreWorkspaceId,
+            memberCount: t._count?.memberships ?? 0,
         }));
 
         const knownWorkspaceIds = new Set(
@@ -186,6 +256,7 @@ export class PlatformController {
                     createdAt:
                         typeof w.createdAt === 'string' ? w.createdAt : new Date(0).toISOString(),
                     firestoreWorkspaceId: w.id,
+                    memberCount: 0,
                 }),
             ),
         );
@@ -271,6 +342,33 @@ export class PlatformController {
             role: m.role as Exclude<MembershipRole, 'SUPPORT'>,
             joinedAt: m.joinedAt ? m.joinedAt.toISOString() : null,
         }));
+    }
+
+    /** Usuários de todos os clientes (sem a equipe interna), com filtros e paginação. */
+    @Get('members')
+    listMembers(@Query() query: ListMembersQueryDto) {
+        return this.members.list(query);
+    }
+
+    /** Adiciona uma pessoa ao cliente; cria a conta quando o e-mail não tem uma. */
+    @Post('tenants/:id/members')
+    addMember(@Param('id') id: string, @Body() body: AddMemberDto) {
+        return this.members.add(id, body);
+    }
+
+    @Patch('tenants/:id/members/:userId')
+    changeMemberRole(
+        @Param('id') id: string,
+        @Param('userId') userId: string,
+        @Body() body: ChangeMemberRoleDto,
+    ): Promise<PlatformMemberDto> {
+        return this.members.changeRole(id, userId, body.role);
+    }
+
+    @Delete('tenants/:id/members/:userId')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    removeMember(@Param('id') id: string, @Param('userId') userId: string): Promise<void> {
+        return this.members.remove(id, userId);
     }
 
     /**

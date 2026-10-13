@@ -5,10 +5,11 @@ import { PlatformStaffGuard } from '@/shared/infrastructure/auth/platform-staff.
 import { FirestoreModule } from '@/shared/infrastructure/firestore/firestore.module';
 import { PlatformController } from './platform.controller';
 import { ProvisionTenantService } from './application/provision-tenant.service';
+import { PlatformMembersService } from './application/platform-members.service';
 
 @Module({
     imports: [AuthModule, TenantsModule, FirestoreModule],
     controllers: [PlatformController],
-    providers: [PlatformStaffGuard, ProvisionTenantService],
+    providers: [PlatformStaffGuard, ProvisionTenantService, PlatformMembersService],
 })
 export class PlatformModule {}

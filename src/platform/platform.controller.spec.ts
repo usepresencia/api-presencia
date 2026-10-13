@@ -229,6 +229,7 @@ describe('PlatformController.listTenants', () => {
                 plan: 'essential',
                 createdAt: '2026-04-01T18:09:52.490Z',
                 firestoreWorkspaceId: 'ws1',
+                memberCount: 0,
             },
         ]);
     });
@@ -340,6 +341,7 @@ describe('PlatformController.listTenants', () => {
             plan: 'essential',
             createdAt: '2026-03-31T21:47:55.847Z',
             firestoreWorkspaceId: 'ws-pending',
+            memberCount: 0,
         });
     });
 
@@ -424,6 +426,45 @@ describe('PlatformController.listTenants', () => {
 
         expect(result).toHaveLength(1);
         expect(result[0].id).toBe('t1');
+    });
+
+    it('traz a contagem de usuários do cliente (sem SUPPORT)', async () => {
+        const { controller, prisma } = buildController({
+            tenants: [
+                {
+                    id: 't1',
+                    name: 'Studio X',
+                    slug: 'studio-x',
+                    isSandbox: false,
+                    createdAt: new Date('2026-04-01T18:09:52.490Z'),
+                    firestoreWorkspaceId: 'ws1',
+                    owner: { firebaseUid: 'uid1', name: 'Ana', email: 'a@x.com', phone: null },
+                    entitlement: { isActive: true, plan: 'pro' },
+                    _count: { memberships: 3 },
+                },
+            ],
+        });
+
+        const result = await controller.listTenants();
+
+        expect(prisma.tenant.findMany).toHaveBeenCalledWith({
+            orderBy: { createdAt: 'desc' },
+            include: {
+                owner: true,
+                entitlement: true,
+                _count: {
+                    select: {
+                        memberships: {
+                            where: {
+                                isActive: true,
+                                role: { in: ['ADMIN', 'RECEPTION', 'PROFESSIONAL'] },
+                            },
+                        },
+                    },
+                },
+            },
+        });
+        expect(result[0].memberCount).toBe(3);
     });
 });
 
