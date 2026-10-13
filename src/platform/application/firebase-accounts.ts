@@ -69,6 +69,49 @@ export async function ensureFirebaseAccount(input: {
     }
 }
 
+export interface AccountChanges {
+    name?: string;
+    email?: string;
+    /** null remove o telefone da conta. */
+    phone?: string | null;
+}
+
+/**
+ * Atualiza nome, e-mail e telefone da conta, enviando só o que mudou. Devolve os valores
+ * anteriores dos campos alterados, para desfazer se uma etapa seguinte falhar.
+ */
+export async function updateFirebaseAccount(
+    uid: string,
+    changes: AccountChanges,
+): Promise<AccountChanges> {
+    const current = await firebaseAuth().getUser(uid);
+    const update: { displayName?: string; email?: string; phoneNumber?: string | null } = {};
+    const previous: AccountChanges = {};
+
+    if (changes.name !== undefined && changes.name !== current.displayName) {
+        update.displayName = changes.name;
+        previous.name = current.displayName ?? '';
+    }
+    if (changes.email !== undefined && changes.email !== current.email) {
+        update.email = changes.email;
+        previous.email = current.email ?? '';
+    }
+    if (changes.phone !== undefined && changes.phone !== (current.phoneNumber ?? null)) {
+        update.phoneNumber = changes.phone;
+        previous.phone = current.phoneNumber ?? null;
+    }
+    if (Object.keys(update).length === 0) return {};
+
+    try {
+        await firebaseAuth().updateUser(uid, update);
+    } catch (err) {
+        const mapped = CREATE_ERRORS[firebaseErrorCode(err) ?? ''];
+        if (mapped) throw new CodedHttpException(mapped.status, mapped.code, mapped.message);
+        throw err;
+    }
+    return previous;
+}
+
 /** Libera o login da conta nova (a sessão exige a claim `activationCompleted`). */
 export async function markAccountActivated(uid: string): Promise<void> {
     await firebaseAuth().setCustomUserClaims(uid, { activationCompleted: true });

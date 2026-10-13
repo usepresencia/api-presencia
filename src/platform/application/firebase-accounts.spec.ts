@@ -2,6 +2,7 @@ import { CodedHttpException } from '@/shared/domain/errors/error-codes';
 import {
     discardCreatedAccount,
     ensureFirebaseAccount,
+    updateFirebaseAccount,
     markAccountActivated,
     sendActivationEmail,
 } from './firebase-accounts';
@@ -11,6 +12,8 @@ const auth = {
     createUser: vi.fn(),
     setCustomUserClaims: vi.fn(),
     deleteUser: vi.fn(),
+    getUser: vi.fn(),
+    updateUser: vi.fn(),
 };
 
 vi.mock('@/shared/infrastructure/auth/firebase.config', () => ({
@@ -136,5 +139,82 @@ describe('sendActivationEmail', () => {
         await expect(sendActivationEmail('k', 'a@b.com')).resolves.toBe(false);
         vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('net')));
         await expect(sendActivationEmail('k', 'a@b.com')).resolves.toBe(false);
+    });
+});
+
+describe('updateFirebaseAccount', () => {
+    beforeEach(() => Object.values(auth).forEach(fn => fn.mockReset()));
+
+    const current = {
+        uid: 'fb-1',
+        displayName: 'Ana',
+        email: 'ana@x.com',
+        phoneNumber: '+5511900000000',
+    };
+
+    it('atualiza só o que mudou e devolve os valores anteriores para desfazer', async () => {
+        auth.getUser.mockResolvedValue(current);
+        auth.updateUser.mockResolvedValue(current);
+
+        const previous = await updateFirebaseAccount('fb-1', {
+            email: 'nova@x.com',
+            phone: '+5511999999999',
+        });
+
+        expect(auth.updateUser).toHaveBeenCalledWith('fb-1', {
+            email: 'nova@x.com',
+            phoneNumber: '+5511999999999',
+        });
+        expect(previous).toEqual({ email: 'ana@x.com', phone: '+5511900000000' });
+    });
+
+    it('phone null remove o telefone da conta', async () => {
+        auth.getUser.mockResolvedValue(current);
+        auth.updateUser.mockResolvedValue(current);
+
+        await updateFirebaseAccount('fb-1', { phone: null });
+
+        expect(auth.updateUser).toHaveBeenCalledWith('fb-1', { phoneNumber: null });
+    });
+
+    it('nome muda o displayName', async () => {
+        auth.getUser.mockResolvedValue(current);
+        auth.updateUser.mockResolvedValue(current);
+
+        const previous = await updateFirebaseAccount('fb-1', { name: 'Ana Souza' });
+
+        expect(auth.updateUser).toHaveBeenCalledWith('fb-1', { displayName: 'Ana Souza' });
+        expect(previous).toEqual({ name: 'Ana' });
+    });
+
+    it('sem mudança nenhuma não chama o Firebase', async () => {
+        auth.getUser.mockResolvedValue(current);
+
+        const previous = await updateFirebaseAccount('fb-1', {
+            name: 'Ana',
+            email: 'ana@x.com',
+            phone: '+5511900000000',
+        });
+
+        expect(auth.updateUser).not.toHaveBeenCalled();
+        expect(previous).toEqual({});
+    });
+
+    it.each([
+        ['auth/email-already-exists', 409, 'CONFLICT'],
+        ['auth/phone-number-already-exists', 409, 'CONFLICT'],
+        ['auth/invalid-phone-number', 400, 'VALIDATION_ERROR'],
+        ['auth/invalid-email', 400, 'VALIDATION_ERROR'],
+    ])('%s vira %i %s', async (firebaseCode, status, code) => {
+        auth.getUser.mockResolvedValue(current);
+        auth.updateUser.mockRejectedValue(Object.assign(new Error('x'), { code: firebaseCode }));
+
+        const err = await updateFirebaseAccount('fb-1', { email: 'b@x.com' }).catch(
+            (e: unknown) => e,
+        );
+
+        expect(err).toBeInstanceOf(CodedHttpException);
+        expect((err as CodedHttpException).getStatus()).toBe(status);
+        expect((err as CodedHttpException).code).toBe(code);
     });
 });

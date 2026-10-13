@@ -5,6 +5,7 @@
  * @module shared/infrastructure/firestore
  */
 import { Injectable } from '@nestjs/common';
+import { FieldValue } from 'firebase-admin/firestore';
 import { firebaseFirestore } from '@/shared/infrastructure/auth/firebase.config';
 
 export interface FirestoreUser {
@@ -45,6 +46,8 @@ export interface NewWorkspace {
 
 /** Código gRPC ALREADY_EXISTS devolvido por `DocumentReference.create`. */
 const ALREADY_EXISTS = 6;
+/** Código gRPC NOT_FOUND devolvido por `DocumentReference.update`. */
+const NOT_FOUND = 5;
 
 @Injectable()
 export class FirestoreService {
@@ -117,5 +120,30 @@ export class FirestoreService {
 
     async deleteUserDoc(uid: string): Promise<void> {
         await this.db.collection('users').doc(uid).delete();
+    }
+
+    /** Atualiza só os campos informados do workspace (o nome fica em `onboarding.businessName`). */
+    async updateWorkspaceFields(
+        workspaceId: string,
+        fields: { businessName?: string; planId?: FirestoreWorkspace['planId'] },
+    ): Promise<void> {
+        const data: Record<string, string> = {};
+        if (fields.businessName !== undefined)
+            data['onboarding.businessName'] = fields.businessName;
+        if (fields.planId !== undefined) data['planId'] = fields.planId;
+        if (Object.keys(data).length === 0) return;
+        await this.db.collection('workspaces').doc(workspaceId).update(data);
+    }
+
+    /** Grava (ou remove, com null) o telefone em `users/{uid}`. Sem o doc, não há o que atualizar. */
+    async updateUserPhone(uid: string, phone: string | null): Promise<void> {
+        try {
+            await this.db
+                .collection('users')
+                .doc(uid)
+                .update({ phone: phone ?? FieldValue.delete() });
+        } catch (err) {
+            if ((err as { code?: unknown }).code !== NOT_FOUND) throw err;
+        }
     }
 }

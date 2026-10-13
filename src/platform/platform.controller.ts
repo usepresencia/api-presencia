@@ -31,6 +31,7 @@ import {
     IsString,
     Matches,
     MaxLength,
+    ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { PlatformRole, PlanCode, MembershipRole } from '@prisma/client';
@@ -49,6 +50,7 @@ import {
     ProvisionTenantService,
     type ProvisionTenantResult,
 } from './application/provision-tenant.service';
+import { UpdateTenantService } from './application/update-tenant.service';
 import {
     ASSIGNABLE_ROLES,
     PlatformMembersService,
@@ -117,6 +119,40 @@ class ProvisionTenantDto {
     plan!: PlanCode;
 }
 
+class UpdateOwnerDto {
+    @IsOptional()
+    @IsString()
+    @IsNotEmpty()
+    @MaxLength(120)
+    name?: string;
+
+    @IsOptional()
+    @IsEmail()
+    email?: string;
+
+    // null remove o telefone; ausente mantém.
+    @IsOptional()
+    @Matches(/^\+[1-9]\d{7,14}$/, { message: 'phone deve estar no formato E.164' })
+    phone?: string | null;
+}
+
+class UpdateTenantDto {
+    @IsOptional()
+    @IsString()
+    @IsNotEmpty()
+    @MaxLength(120)
+    businessName?: string;
+
+    @IsOptional()
+    @IsIn(Object.values(PlanCode))
+    plan?: PlanCode;
+
+    @IsOptional()
+    @ValidateNested()
+    @Type(() => UpdateOwnerDto)
+    owner?: UpdateOwnerDto;
+}
+
 class ListMembersQueryDto {
     @IsOptional()
     @IsString()
@@ -174,6 +210,7 @@ export class PlatformController {
         private readonly firestore: FirestoreService,
         private readonly provisioner: ProvisionTenantService,
         private readonly members: PlatformMembersService,
+        private readonly updater: UpdateTenantService,
     ) {}
 
     @PlatformRoles('INTERNAL_ADMIN', 'INTERNAL_SUPPORT', 'INTERNAL_BILLING')
@@ -221,6 +258,12 @@ export class PlatformController {
         return [...activeItems, ...pendingItems].sort((a, b) =>
             b.createdAt.localeCompare(a.createdAt),
         );
+    }
+
+    /** Edita nome do negócio, plano e dados do responsável (Admin e Suporte). */
+    @Patch('tenants/:id')
+    updateTenant(@Param('id') id: string, @Body() body: UpdateTenantDto) {
+        return this.updater.update(id, body);
     }
 
     /** Cria o cliente na hora: conta do responsável, workspace e tenant. */
