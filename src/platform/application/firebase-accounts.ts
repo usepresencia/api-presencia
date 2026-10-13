@@ -69,6 +69,29 @@ export async function ensureFirebaseAccount(input: {
     }
 }
 
+export interface ExistingAccount {
+    uid: string;
+    name: string;
+    email: string;
+}
+
+/** Conta que já usa o e-mail, ou null. E-mail inválido também é "sem conta". */
+export async function findFirebaseAccountByEmail(email: string): Promise<ExistingAccount | null> {
+    const normalized = email.trim().toLowerCase();
+    try {
+        const user = await firebaseAuth().getUserByEmail(normalized);
+        return {
+            uid: user.uid,
+            name: user.displayName || user.email || normalized,
+            email: user.email ?? normalized,
+        };
+    } catch (err) {
+        const code = firebaseErrorCode(err);
+        if (code === 'auth/user-not-found' || code === 'auth/invalid-email') return null;
+        throw err;
+    }
+}
+
 export interface AccountChanges {
     name?: string;
     email?: string;
