@@ -78,7 +78,7 @@ export class MembershipsService {
      * Garante membership SUPPORT e ProfessionalProfile em todos os tenants (incluindo sandbox) para Admin e
      * Suporte da plataforma; para outros papéis, remove os vínculos SUPPORT.
      * Chamado quando PlatformAccess é concedido ou alterado.
-     * Usa upsert com update vazio — não sobrescreve roles ou dados de perfil já existentes.
+     * Usa upsert com update vazio: não sobrescreve roles ou dados de perfil já existentes.
      */
     async syncSupportForUser(userId: string): Promise<void> {
         const [tenants, user] = await Promise.all([
@@ -135,7 +135,7 @@ export class MembershipsService {
     /**
      * Garante membership SUPPORT e ProfessionalProfile para todos os usuários de plataforma em um tenant específico.
      * Chamado quando um novo tenant é criado.
-     * Usa upsert com update vazio — não sobrescreve roles ou dados de perfil já existentes.
+     * Usa upsert com update vazio: não sobrescreve roles ou dados de perfil já existentes.
      */
     async syncSupportForTenant(tenantId: string): Promise<void> {
         const platformUsers = await this.prisma.platformAccess.findMany({

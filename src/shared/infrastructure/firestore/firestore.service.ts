@@ -1,7 +1,7 @@
 /**
  * Cliente Firestore tipado: leitura dos dados do serviço de pagamento e escrita do
  * provisionamento de clientes pela plataforma.
- * Reutiliza o app Firebase Admin já inicializado — sem novas credenciais.
+ * Reutiliza o app Firebase Admin já inicializado: sem novas credenciais.
  * @module shared/infrastructure/firestore
  */
 import { Injectable } from '@nestjs/common';

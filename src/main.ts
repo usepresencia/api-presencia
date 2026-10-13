@@ -57,7 +57,7 @@ async function bootstrap() {
         !configService.get<string>('CLAIM_SESSION_SECRET')
     ) {
         Logger.warn(
-            'CLAIM_SESSION_SECRET não configurado — POST /auth/claim aberto sem autenticação. Configure em ambientes não-locais.',
+            'CLAIM_SESSION_SECRET não configurado: POST /auth/claim aberto sem autenticação. Configure em ambientes não-locais.',
             'Bootstrap',
         );
     }

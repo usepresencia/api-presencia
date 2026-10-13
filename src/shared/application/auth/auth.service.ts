@@ -118,7 +118,7 @@ export class AuthService {
      *
      * O serviço de pagamento gera um custom token (Admin SDK) com a claim
      * `activationCompleted: true`. Esse token não pode ser verificado com
-     * `verifyIdToken()` — precisa primeiro ser trocado por um ID token via
+     * `verifyIdToken()`: precisa primeiro ser trocado por um ID token via
      * Firebase Identity Toolkit REST API.
      */
     async claimSession(customToken: string) {
@@ -173,7 +173,7 @@ export class AuthService {
         }
 
         // Resolve platform role: Postgres é a fonte de verdade, mas no primeiro acesso
-        // via claim o PlatformAccess ainda não existe — lê o custom claim como fallback.
+        // via claim o PlatformAccess ainda não existe: lê o custom claim como fallback.
         const claimResult = platformRoleSchema.safeParse(decodedToken['platformRole']);
         const resolvedPlatformRole =
             user.platformAccess?.role ?? (claimResult.success ? claimResult.data : null);
@@ -350,7 +350,7 @@ export class AuthService {
                         'code' in err &&
                         (err as { code: string }).code === 'P2002';
                     if (!isUniqueConstraint) throw err;
-                    // Request concorrente já criou o registro — sem ação necessária
+                    // Request concorrente já criou o registro: sem ação necessária
                 }
             }
 
@@ -519,7 +519,7 @@ export class AuthService {
         userId: string,
     ): Promise<void> {
         if (!fsUser?.workspaceId) {
-            this.logger.warn(`[AuthService] Firestore user sem workspaceId — setup ignorado`);
+            this.logger.warn(`[AuthService] Firestore user sem workspaceId: setup ignorado`);
             return;
         }
 
@@ -617,7 +617,7 @@ export class AuthService {
 
     /**
      * Sincroniza o Entitlement e garante que o ProfessionalProfile exista.
-     * Chamado em logins subsequentes — falhas não bloqueiam o login.
+     * Chamado em logins subsequentes: falhas não bloqueiam o login.
      */
     private async syncEntitlement(userId: string, tenantId: string): Promise<void> {
         const tenant = await this.prisma.tenant.findUnique({
@@ -627,7 +627,7 @@ export class AuthService {
 
         if (!tenant?.firestoreWorkspaceId) {
             this.logger.warn(
-                `[AuthService] Tenant ${tenantId} sem firestoreWorkspaceId — sync ignorado`,
+                `[AuthService] Tenant ${tenantId} sem firestoreWorkspaceId: sync ignorado`,
             );
             return;
         }

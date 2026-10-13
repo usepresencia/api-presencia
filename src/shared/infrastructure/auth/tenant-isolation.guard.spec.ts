@@ -26,7 +26,7 @@ function prismaWithMembership(membership: unknown): PrismaService {
     } as unknown as PrismaService;
 }
 
-describe('TenantIsolationGuard — platform users', () => {
+describe('TenantIsolationGuard: platform users', () => {
     it('bloqueia INTERNAL_BILLING mesmo sendo platform user', async () => {
         const guard = new TenantIsolationGuard(prismaWithMembership(null));
         const { ctx } = makeCtx({
