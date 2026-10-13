@@ -72,6 +72,8 @@ function build(
             ),
     };
     const firestore = {
+        getFirestoreUser: vi.fn().mockResolvedValue(null),
+        getWorkspaceById: vi.fn().mockResolvedValue(null),
         createUserDocIfMissing: vi.fn().mockResolvedValue(true),
         deleteUserDoc: vi.fn().mockResolvedValue(undefined),
     };
@@ -106,7 +108,12 @@ describe('PlatformMembersService.list', () => {
         expect(db.membership.findMany).toHaveBeenCalledWith({
             where,
             include: { user: true, tenant: true },
-            orderBy: { joinedAt: 'desc' },
+            orderBy: [
+                { joinedAt: { sort: 'desc', nulls: 'last' } },
+                { createdAt: 'desc' },
+                { tenantId: 'asc' },
+                { userId: 'asc' },
+            ],
             skip: 10,
             take: 10,
         });
@@ -124,6 +131,17 @@ describe('PlatformMembersService.list', () => {
             joinedAt: '2026-10-01T12:00:00.000Z',
         });
         expect(result).toMatchObject({ total: 2, page: 2, pageSize: 10 });
+    });
+
+    it('sem joinedAt (dono que entrou pela compra), usa a data do vínculo', async () => {
+        const { service, db } = build();
+        db.membership.findMany.mockResolvedValue([
+            row('ADMIN', { joinedAt: null, createdAt: new Date('2026-09-01T10:00:00.000Z') }),
+        ]);
+
+        const result = await service.list({});
+
+        expect(result.items[0].joinedAt).toBe('2026-09-01T10:00:00.000Z');
     });
 
     it('limita pageSize a 100 e usa role exato quando filtrado', async () => {
@@ -205,6 +223,22 @@ describe('PlatformMembersService.add', () => {
         expect(discardCreatedAccount).toHaveBeenCalledWith({ uid: 'fb-1', created: true });
     });
 
+    it('conta com compra aguardando o primeiro acesso: 409 PENDING_PURCHASE', async () => {
+        const { service, db, firestore } = build({ accountCreated: false });
+        firestore.getFirestoreUser.mockResolvedValue({ workspaceId: 'ws-buy' });
+        firestore.getWorkspaceById.mockResolvedValue({ ownerId: 'fb-1', status: 'active' });
+        db.tenant.findUnique.mockImplementation(({ where }: { where: { id?: string } }) =>
+            Promise.resolve(where.id ? tenant : null),
+        );
+
+        const err = await service
+            .add('t1', { name: 'Bia', email: 'bia@x.com', role: 'ADMIN' })
+            .catch((e: unknown) => e);
+
+        expect((err as CodedHttpException).code).toBe('PENDING_PURCHASE');
+        expect(db.membership.create).not.toHaveBeenCalled();
+    });
+
     it('vínculo inativo é reativado com o papel novo', async () => {
         const { service, db } = build({ existing: row('PROFESSIONAL', { isActive: false }) });
 
@@ -225,6 +259,26 @@ describe('PlatformMembersService.add', () => {
 
         expect(db.membership.update).toHaveBeenCalledWith(
             expect.objectContaining({ data: expect.objectContaining({ role: 'RECEPTION' }) }),
+        );
+    });
+
+    it('equipe interna convertida passa a aparecer como profissional', async () => {
+        const { service, db } = build({ existing: row('SUPPORT'), accountCreated: false });
+
+        await service.add('t1', { name: 'Bia', email: 'bia@x.com', role: 'PROFESSIONAL' });
+
+        expect(db.professionalProfile.upsert).toHaveBeenCalledWith(
+            expect.objectContaining({ update: { isPlatformSupport: false } }),
+        );
+    });
+
+    it('membro novo não mexe no perfil existente', async () => {
+        const { service, db } = build();
+
+        await service.add('t1', { name: 'Bia', email: 'bia@x.com', role: 'RECEPTION' });
+
+        expect(db.professionalProfile.upsert).toHaveBeenCalledWith(
+            expect.objectContaining({ update: {} }),
         );
     });
 });

@@ -16,6 +16,7 @@ import {
     markAccountActivated,
     sendActivationEmail,
 } from './firebase-accounts';
+import { assertNoPendingPurchase } from './pending-purchase';
 
 export const ASSIGNABLE_ROLES = ['ADMIN', 'RECEPTION', 'PROFESSIONAL'] as const;
 export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
@@ -62,7 +63,7 @@ function toDto(m: MemberRow): PlatformMemberDto {
         email: m.user.email,
         phone: m.user.phone,
         role: m.role as AssignableRole,
-        joinedAt: m.joinedAt ? m.joinedAt.toISOString() : null,
+        joinedAt: (m.joinedAt ?? m.createdAt)?.toISOString() ?? null,
     };
 }
 
@@ -98,7 +99,13 @@ export class PlatformMembersService {
             this.prisma.membership.findMany({
                 where,
                 include: MEMBER_INCLUDE,
-                orderBy: { joinedAt: 'desc' },
+                // joinedAt é nulo para donos vindos da compra: desempate estável para a paginação.
+                orderBy: [
+                    { joinedAt: { sort: 'desc', nulls: 'last' } },
+                    { createdAt: 'desc' },
+                    { tenantId: 'asc' },
+                    { userId: 'asc' },
+                ],
                 skip: (page - 1) * pageSize,
                 take: pageSize,
             }),
@@ -123,6 +130,9 @@ export class PlatformMembersService {
 
         const email = input.email.trim().toLowerCase();
         const account = await ensureFirebaseAccount({ email, name: input.name });
+        if (!account.created) {
+            await assertNoPendingPurchase(this.firestore, this.prisma, account.uid);
+        }
         let userDocCreated = false;
         let member: MemberRow;
         try {
@@ -219,7 +229,8 @@ export class PlatformMembersService {
         await tx.professionalProfile.upsert({
             where: { tenantId_userId: { tenantId, userId: user.id } },
             create: { tenantId, userId: user.id, displayName: user.name },
-            update: {},
+            // Quem era suporte vira profissional visível para o cliente.
+            update: existing?.role === 'SUPPORT' ? { isPlatformSupport: false } : {},
         });
 
         return member;

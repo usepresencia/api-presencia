@@ -122,6 +122,8 @@ export class MembershipsService {
                             userId,
                             displayName: user.name,
                             photoUrl: user.avatarUrl ?? null,
+                            // Perfil técnico da equipe: nunca aparece em listagens do cliente.
+                            isPlatformSupport: true,
                         },
                         update: {},
                     })
@@ -168,6 +170,7 @@ export class MembershipsService {
                             userId: p.userId,
                             displayName: p.user.name,
                             photoUrl: p.user.avatarUrl ?? null,
+                            isPlatformSupport: true,
                         },
                         update: {},
                     })

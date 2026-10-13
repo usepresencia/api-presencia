@@ -2,6 +2,7 @@ import {
     isStaffRole,
     planAdminPendingWorkspaces,
     planSlugBackfill,
+    planWorkspaceRemoval,
 } from './clientes-usuarios-migration.plan';
 
 describe('planSlugBackfill', () => {
@@ -46,5 +47,37 @@ describe('isStaffRole', () => {
         [undefined, false],
     ])('%s -> %s', (role, expected) => {
         expect(isStaffRole(role)).toBe(expected);
+    });
+});
+
+describe('planWorkspaceRemoval', () => {
+    it('sem usuário no Postgres e users/{uid} apontando para o workspace: apaga tudo', () => {
+        expect(
+            planWorkspaceRemoval({
+                workspaceId: 'fb-1',
+                hasPostgresUser: false,
+                userDocWorkspaceId: 'fb-1',
+            }),
+        ).toEqual({ deleteUserDoc: true, deleteAccount: true });
+    });
+
+    it('com usuário no Postgres: só o workspace sai (conta e users/{uid} ficam)', () => {
+        expect(
+            planWorkspaceRemoval({
+                workspaceId: 'fb-1',
+                hasPostgresUser: true,
+                userDocWorkspaceId: 'fb-1',
+            }),
+        ).toEqual({ deleteUserDoc: false, deleteAccount: false });
+    });
+
+    it('users/{uid} apontando para outro workspace fica', () => {
+        expect(
+            planWorkspaceRemoval({
+                workspaceId: 'fb-1',
+                hasPostgresUser: false,
+                userDocWorkspaceId: 'ws-x',
+            }),
+        ).toEqual({ deleteUserDoc: false, deleteAccount: false });
     });
 });

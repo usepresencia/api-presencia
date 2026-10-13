@@ -60,3 +60,32 @@ describe('MembershipsService.syncSupportForTenant', () => {
         );
     });
 });
+
+describe('perfil profissional da equipe interna', () => {
+    it('syncSupportForUser cria o perfil marcado como suporte (fora das listagens)', async () => {
+        const prisma = buildPrisma('INTERNAL_SUPPORT');
+
+        await new MembershipsService(prisma as never).syncSupportForUser('u1');
+
+        expect(prisma.professionalProfile.upsert).toHaveBeenCalledWith(
+            expect.objectContaining({
+                create: expect.objectContaining({ isPlatformSupport: true }),
+            }),
+        );
+    });
+
+    it('syncSupportForTenant cria o perfil marcado como suporte', async () => {
+        const prisma = buildPrisma(null);
+        prisma.platformAccess.findMany.mockResolvedValue([
+            { userId: 'u1', user: { name: 'Ana', avatarUrl: null } },
+        ]);
+
+        await new MembershipsService(prisma as never).syncSupportForTenant('t1');
+
+        expect(prisma.professionalProfile.upsert).toHaveBeenCalledWith(
+            expect.objectContaining({
+                create: expect.objectContaining({ isPlatformSupport: true }),
+            }),
+        );
+    });
+});

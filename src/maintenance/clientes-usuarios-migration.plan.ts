@@ -40,6 +40,20 @@ export function planAdminPendingWorkspaces(
         }));
 }
 
+/**
+ * O que sai junto com um workspace pendente aprovado. Quem já tem usuário no Postgres
+ * (vínculo em algum cliente) mantém conta e `users/{uid}`: sem o doc, o login dela
+ * volta como não ativado. O doc só sai quando aponta para o próprio workspace removido.
+ */
+export function planWorkspaceRemoval(input: {
+    workspaceId: string;
+    hasPostgresUser: boolean;
+    userDocWorkspaceId: string | null;
+}): { deleteUserDoc: boolean; deleteAccount: boolean } {
+    const orphan = !input.hasPostgresUser && input.userDocWorkspaceId === input.workspaceId;
+    return { deleteUserDoc: orphan, deleteAccount: orphan };
+}
+
 export function isStaffRole(role: unknown): boolean {
     return typeof role === 'string' && STAFF_ROLES.includes(role as PlatformRole);
 }

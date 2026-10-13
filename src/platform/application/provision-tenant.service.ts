@@ -21,6 +21,7 @@ import {
     markAccountActivated,
     sendActivationEmail,
 } from './firebase-accounts';
+import { assertNoPendingPurchase } from './pending-purchase';
 
 export interface ProvisionTenantInput {
     businessName: string;
@@ -57,6 +58,9 @@ export class ProvisionTenantService {
             name: input.ownerName,
             phone: input.phone,
         });
+        if (!account.created) {
+            await assertNoPendingPurchase(this.firestore, this.prisma, account.uid);
+        }
 
         let workspaceId: string | null = null;
         let userDocCreated = false;

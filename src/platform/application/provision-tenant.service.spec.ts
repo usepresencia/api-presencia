@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import type { CodedHttpException } from '@/shared/domain/errors/error-codes';
 import {
     discardCreatedAccount,
     ensureFirebaseAccount,
@@ -43,9 +44,12 @@ function build(options: { accountCreated?: boolean; txFails?: boolean } = {}) {
     };
     if (options.txFails) tx.membership.create.mockRejectedValue(new Error('db down'));
     const prisma = {
+        tenant: { findUnique: vi.fn().mockResolvedValue(null) },
         $transaction: vi.fn().mockImplementation((cb: (t: unknown) => unknown) => cb(tx)),
     };
     const firestore = {
+        getFirestoreUser: vi.fn().mockResolvedValue(null),
+        getWorkspaceById: vi.fn().mockResolvedValue(null),
         createWorkspace: vi.fn().mockResolvedValue('ws-1'),
         createUserDocIfMissing: vi.fn().mockResolvedValue(true),
         deleteWorkspace: vi.fn().mockResolvedValue(undefined),
@@ -61,7 +65,7 @@ function build(options: { accountCreated?: boolean; txFails?: boolean } = {}) {
         events as never,
         config as never,
     );
-    return { service, tx, firestore, memberships, events };
+    return { service, tx, firestore, memberships, events, prisma };
 }
 
 describe('ProvisionTenantService.provision', () => {
@@ -187,5 +191,17 @@ describe('ProvisionTenantService.provision', () => {
 
         await expect(service.provision(input)).resolves.toMatchObject({ tenantId: 'ws-1' });
         expect(firestore.deleteWorkspace).not.toHaveBeenCalled();
+    });
+
+    it('conta com compra aguardando o primeiro acesso: 409 PENDING_PURCHASE sem criar nada', async () => {
+        const { service, firestore } = build({ accountCreated: false });
+        firestore.getFirestoreUser.mockResolvedValue({ workspaceId: 'ws-buy' });
+        firestore.getWorkspaceById.mockResolvedValue({ ownerId: 'fb-1', status: 'active' });
+
+        const err = await service.provision(input).catch((e: unknown) => e);
+
+        expect((err as CodedHttpException).code).toBe('PENDING_PURCHASE');
+        expect((err as CodedHttpException).getStatus()).toBe(409);
+        expect(firestore.createWorkspace).not.toHaveBeenCalled();
     });
 });

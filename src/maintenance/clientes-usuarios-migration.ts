@@ -22,6 +22,7 @@ import {
     isStaffRole,
     planAdminPendingWorkspaces,
     planSlugBackfill,
+    planWorkspaceRemoval,
 } from './clientes-usuarios-migration.plan';
 
 type Step = 'slugs' | 'pending-workspaces' | 'support-cleanup' | 'staff-backfill';
@@ -68,7 +69,14 @@ async function pendingWorkspaces(prisma: PrismaClient, apply: boolean, ids: stri
             .getUser(p.id)
             .then(u => u.email ?? '')
             .catch(() => '(sem conta)');
-        console.log(`${p.id}  ${p.businessName}  ${email}  ${p.createdAt ?? ''}`);
+        const pgUser = await prisma.user.findUnique({
+            where: { firebaseUid: p.id },
+            include: { memberships: { where: { isActive: true }, select: { tenantId: true } } },
+        });
+        const usage = pgUser
+            ? `usuário no Postgres, ${pgUser.memberships.length} vínculo(s): conta mantida`
+            : 'sem usuário no Postgres';
+        console.log(`${p.id}  ${p.businessName}  ${email}  ${p.createdAt ?? ''}  ${usage}`);
     }
     console.log(`${plan.length} workspace(s) pendente(s) criados pelo admin`);
     if (!apply) return;
@@ -79,15 +87,26 @@ async function pendingWorkspaces(prisma: PrismaClient, apply: boolean, ids: stri
         return;
     }
     for (const p of approved) {
-        await firebaseFirestore().collection('workspaces').doc(p.id).delete();
-        await firebaseFirestore().collection('users').doc(p.id).delete();
         const pgUser = await prisma.user.findUnique({ where: { firebaseUid: p.id } });
-        if (!pgUser)
+        const userDoc = await firebaseFirestore().collection('users').doc(p.id).get();
+        const removal = planWorkspaceRemoval({
+            workspaceId: p.id,
+            hasPostgresUser: pgUser !== null,
+            userDocWorkspaceId: userDoc.exists
+                ? ((userDoc.data()?.workspaceId as string | undefined) ?? null)
+                : null,
+        });
+        await firebaseFirestore().collection('workspaces').doc(p.id).delete();
+        if (removal.deleteUserDoc) {
+            await firebaseFirestore().collection('users').doc(p.id).delete();
+        }
+        if (removal.deleteAccount) {
             await firebaseAuth()
                 .deleteUser(p.id)
                 .catch(() => undefined);
+        }
         console.log(
-            `Removido: ${p.id}${pgUser ? ' (conta mantida: tem usuário no Postgres)' : ''}`,
+            `Removido: ${p.id}${removal.deleteAccount ? '' : ' (conta e users/{uid} mantidos)'}`,
         );
     }
 }
