@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.62](https://github.com/usepresencia/api-presencia/compare/v0.0.61...v0.0.62) (2026-10-13)
+
+### Features
+
+- **auth:** generate tenant slug on first login ([3cb211a](https://github.com/usepresencia/api-presencia/commit/3cb211a4398c15ff9f6d476508d4e49a87a95b52))
+- **errors:** return stable code and correlationId on error responses ([608a453](https://github.com/usepresencia/api-presencia/commit/608a453f5e99078ad4b75c6d204f0e0e17a23af5))
+- **logging:** add x-correlation-id middleware ([d0f88cb](https://github.com/usepresencia/api-presencia/commit/d0f88cb59d6aaf812a7eb550094f8e97ac2ff8e1))
+- **logging:** write 5xx errors to Firestore logs for the admin ([6bd8e59](https://github.com/usepresencia/api-presencia/commit/6bd8e59f4e41aff488435e45dff240620301942e))
+- **maintenance:** add clientes e usuarios production migration ([56e49f2](https://github.com/usepresencia/api-presencia/commit/56e49f2d03981968d63a5ec3ab99099a4448cf1d))
+- **platform:** add Firestore writes and Firebase account helpers ([3eb98dd](https://github.com/usepresencia/api-presencia/commit/3eb98dd08f5184af9949cbcd8213887457076fa2))
+- **platform:** limit tenant support access to admin and support staff ([5f19725](https://github.com/usepresencia/api-presencia/commit/5f1972512d96c8c0a0166cb0bb4a0b46d2d39bd2))
+- **platform:** manage tenant members from the admin ([be8530b](https://github.com/usepresencia/api-presencia/commit/be8530b8dca7a7e80f0c16582b7301e2bfe555a7))
+- **platform:** provision tenants immediately from the admin ([bcf915b](https://github.com/usepresencia/api-presencia/commit/bcf915b0ad9e65421d30c2bd4fae381b734a0401))
+- **platform:** restrict platform routes to admin and support staff ([becc2e3](https://github.com/usepresencia/api-presencia/commit/becc2e3bf02b1bebc2dc00d5670f35ceb931b4ba))
+- **tenants:** add tenant slug generator ([0b4004e](https://github.com/usepresencia/api-presencia/commit/0b4004ea28d50bdbd777b4c2b126f2cc327ab0a2))
+
+### Bug Fixes
+
+- **platform:** address review findings on members, staff profiles and migration ([a90d717](https://github.com/usepresencia/api-presencia/commit/a90d71769614ca5d474b0547102499b7474b259b))
+
 ### [0.0.61](https://github.com/usepresencia/api-presencia/compare/v0.0.60...v0.0.61) (2026-09-28)
 
 ### Features
