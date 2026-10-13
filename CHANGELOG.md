@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.64](https://github.com/usepresencia/api-presencia/compare/v0.0.63...v0.0.64) (2026-10-13)
+
+### Features
+
+- **platform:** move a client to an existing account by email ([a54e537](https://github.com/usepresencia/api-presencia/commit/a54e537737d623629239488a31df7ad4002b8cd0))
+
 ### [0.0.63](https://github.com/usepresencia/api-presencia/compare/v0.0.62...v0.0.63) (2026-10-13)
 
 ### Features
