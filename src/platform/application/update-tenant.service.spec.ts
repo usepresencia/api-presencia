@@ -1,9 +1,14 @@
 import { Logger } from '@nestjs/common';
 import { CodedHttpException } from '@/shared/domain/errors/error-codes';
-import { updateFirebaseAccount } from './firebase-accounts';
+import { findFirebaseAccountByEmail, updateFirebaseAccount } from './firebase-accounts';
+import { assertNoPendingPurchase } from './pending-purchase';
 import { UpdateTenantService } from './update-tenant.service';
 
-vi.mock('./firebase-accounts', () => ({ updateFirebaseAccount: vi.fn() }));
+vi.mock('./firebase-accounts', () => ({
+    updateFirebaseAccount: vi.fn(),
+    findFirebaseAccountByEmail: vi.fn(),
+}));
+vi.mock('./pending-purchase', () => ({ assertNoPendingPurchase: vi.fn() }));
 
 const owner = {
     id: 'u-1',
@@ -35,7 +40,16 @@ function build(options: { tenant?: unknown; txFails?: unknown } = {}) {
                 ),
         },
         entitlement: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+        membership: { upsert: vi.fn().mockResolvedValue({}) },
+        professionalProfile: { upsert: vi.fn().mockResolvedValue({}) },
     };
+    tx.user.upsert = vi.fn().mockResolvedValue({
+        id: 'u-9',
+        firebaseUid: 'fb-9',
+        name: 'Cesar Pisa',
+        email: 'pisa.cesar@presencia.com.br',
+        phone: '+5511988887777',
+    });
     if (options.txFails) tx.user.update.mockRejectedValue(options.txFails);
     const prisma = {
         tenant: { findUnique: vi.fn().mockResolvedValue(found) },
@@ -49,6 +63,8 @@ function build(options: { tenant?: unknown; txFails?: unknown } = {}) {
         updateUserPhone: vi.fn().mockResolvedValue(undefined),
     };
     vi.mocked(updateFirebaseAccount).mockResolvedValue({});
+    vi.mocked(findFirebaseAccountByEmail).mockResolvedValue(null);
+    vi.mocked(assertNoPendingPurchase).mockResolvedValue(undefined);
     const service = new UpdateTenantService(prisma as never, firestore as never);
     return { service, prisma, tx, firestore };
 }
@@ -209,5 +225,157 @@ describe('UpdateTenantService.update', () => {
 
         expect(firestore.updateWorkspaceFields).not.toHaveBeenCalled();
         expect(tx.tenant.update).toHaveBeenCalled();
+    });
+});
+
+describe('UpdateTenantService: e-mail que já pertence a outra conta', () => {
+    const existing = {
+        uid: 'fb-9',
+        name: 'Cesar Pisa',
+        email: 'pisa.cesar@presencia.com.br',
+    };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('sem confirmação: OWNER_EMAIL_IN_USE e nada é gravado', async () => {
+        const { service, prisma, firestore } = build();
+        vi.mocked(findFirebaseAccountByEmail).mockResolvedValue(existing);
+
+        const err = await service
+            .update('t1', { businessName: 'Novo', owner: { email: 'Pisa.Cesar@presencia.com.br' } })
+            .catch((e: unknown) => e);
+
+        expect((err as CodedHttpException).code).toBe('OWNER_EMAIL_IN_USE');
+        expect((err as CodedHttpException).getStatus()).toBe(409);
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(firestore.updateWorkspaceFields).not.toHaveBeenCalled();
+        expect(updateFirebaseAccount).not.toHaveBeenCalled();
+    });
+
+    it('confirmada: a conta existente vira responsável e Administradora', async () => {
+        const { service, tx } = build();
+        vi.mocked(findFirebaseAccountByEmail).mockResolvedValue(existing);
+
+        const result = await service.update('t1', {
+            owner: { email: 'pisa.cesar@presencia.com.br', transfer: true },
+        });
+
+        expect(assertNoPendingPurchase).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.anything(),
+            'fb-9',
+        );
+        expect(tx.user.upsert).toHaveBeenCalledWith({
+            where: { firebaseUid: 'fb-9' },
+            create: {
+                firebaseUid: 'fb-9',
+                email: 'pisa.cesar@presencia.com.br',
+                name: 'Cesar Pisa',
+                isFounder: false,
+            },
+            update: {},
+        });
+        expect(tx.tenant.update).toHaveBeenCalledWith({
+            where: { id: 't1' },
+            data: { ownerUserId: 'u-9' },
+        });
+        expect(tx.membership.upsert).toHaveBeenCalledWith({
+            where: { tenantId_userId: { tenantId: 't1', userId: 'u-9' } },
+            create: expect.objectContaining({ role: 'ADMIN', isActive: true }),
+            update: { role: 'ADMIN', isActive: true },
+        });
+        expect(tx.professionalProfile.upsert).toHaveBeenCalledWith(
+            expect.objectContaining({ update: { isPlatformSupport: false } }),
+        );
+        expect(updateFirebaseAccount).not.toHaveBeenCalled();
+        expect(tx.user.update).not.toHaveBeenCalled();
+        expect(result.owner).toEqual({
+            firebaseUid: 'fb-9',
+            name: 'Cesar Pisa',
+            email: 'pisa.cesar@presencia.com.br',
+            phone: '+5511988887777',
+        });
+    });
+
+    it('troca de responsável junto com nome do negócio e plano', async () => {
+        const { service, tx, firestore } = build();
+        vi.mocked(findFirebaseAccountByEmail).mockResolvedValue(existing);
+
+        await service.update('t1', {
+            businessName: 'Presencia Ltda.',
+            owner: { email: 'pisa.cesar@presencia.com.br', transfer: true },
+        });
+
+        expect(firestore.updateWorkspaceFields).toHaveBeenCalledWith('ws-1', {
+            businessName: 'Presencia Ltda.',
+            planId: undefined,
+        });
+        expect(tx.tenant.update).toHaveBeenCalledWith({
+            where: { id: 't1' },
+            data: { name: 'Presencia Ltda.', ownerUserId: 'u-9' },
+        });
+    });
+
+    it('troca com nome ou telefone do responsável é recusada (valem os da conta escolhida)', async () => {
+        const { service, prisma } = build();
+        vi.mocked(findFirebaseAccountByEmail).mockResolvedValue(existing);
+
+        const err = await service
+            .update('t1', {
+                owner: {
+                    email: 'pisa.cesar@presencia.com.br',
+                    transfer: true,
+                    phone: '+5511999999999',
+                },
+            })
+            .catch((e: unknown) => e);
+
+        expect((err as CodedHttpException).code).toBe('VALIDATION_ERROR');
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('conta com compra aguardando o primeiro acesso: a recusa do guard é propagada', async () => {
+        const { service, prisma } = build();
+        vi.mocked(findFirebaseAccountByEmail).mockResolvedValue(existing);
+        vi.mocked(assertNoPendingPurchase).mockRejectedValue(
+            new CodedHttpException(409, 'PENDING_PURCHASE', 'compra pendente'),
+        );
+
+        const err = await service
+            .update('t1', { owner: { email: 'pisa.cesar@presencia.com.br', transfer: true } })
+            .catch((e: unknown) => e);
+
+        expect((err as CodedHttpException).code).toBe('PENDING_PURCHASE');
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('a própria conta do responsável já tem o e-mail (Postgres defasado): atualiza sem trocar', async () => {
+        const { service, tx } = build();
+        vi.mocked(findFirebaseAccountByEmail).mockResolvedValue({
+            uid: 'fb-1',
+            name: 'Ana',
+            email: 'ana@novo.com',
+        });
+
+        await service.update('t1', { owner: { email: 'ana@novo.com' } });
+
+        expect(tx.user.update).toHaveBeenCalledWith({
+            where: { id: 'u-1' },
+            data: { email: 'ana@novo.com' },
+        });
+        expect(tx.membership.upsert).not.toHaveBeenCalled();
+    });
+
+    it('flag de troca com e-mail livre não faz nada especial', async () => {
+        const { service, tx } = build();
+
+        await service.update('t1', { owner: { email: 'livre@x.com', transfer: true } });
+
+        expect(updateFirebaseAccount).toHaveBeenCalledWith('fb-1', { email: 'livre@x.com' });
+        expect(tx.membership.upsert).not.toHaveBeenCalled();
     });
 });

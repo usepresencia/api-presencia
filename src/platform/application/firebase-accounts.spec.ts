@@ -1,6 +1,7 @@
 import { CodedHttpException } from '@/shared/domain/errors/error-codes';
 import {
     discardCreatedAccount,
+    findFirebaseAccountByEmail,
     ensureFirebaseAccount,
     updateFirebaseAccount,
     markAccountActivated,
@@ -216,5 +217,56 @@ describe('updateFirebaseAccount', () => {
         expect(err).toBeInstanceOf(CodedHttpException);
         expect((err as CodedHttpException).getStatus()).toBe(status);
         expect((err as CodedHttpException).code).toBe(code);
+    });
+});
+
+describe('findFirebaseAccountByEmail', () => {
+    beforeEach(() => Object.values(auth).forEach(fn => fn.mockReset()));
+
+    it('devolve uid, nome e e-mail da conta existente', async () => {
+        auth.getUserByEmail.mockResolvedValue({
+            uid: 'fb-9',
+            displayName: 'Cesar Pisa',
+            email: 'pisa.cesar@presencia.com.br',
+        });
+
+        await expect(findFirebaseAccountByEmail('Pisa.Cesar@presencia.com.br ')).resolves.toEqual({
+            uid: 'fb-9',
+            name: 'Cesar Pisa',
+            email: 'pisa.cesar@presencia.com.br',
+        });
+        expect(auth.getUserByEmail).toHaveBeenCalledWith('pisa.cesar@presencia.com.br');
+    });
+
+    it('sem nome na conta usa o e-mail como nome', async () => {
+        auth.getUserByEmail.mockResolvedValue({
+            uid: 'fb-9',
+            displayName: undefined,
+            email: 'a@x.com',
+        });
+
+        await expect(findFirebaseAccountByEmail('a@x.com')).resolves.toMatchObject({
+            name: 'a@x.com',
+        });
+    });
+
+    it('e-mail sem conta devolve null', async () => {
+        auth.getUserByEmail.mockRejectedValue(notFound);
+
+        await expect(findFirebaseAccountByEmail('a@x.com')).resolves.toBeNull();
+    });
+
+    it('e-mail inválido devolve null (não é erro de servidor)', async () => {
+        auth.getUserByEmail.mockRejectedValue(
+            Object.assign(new Error('x'), { code: 'auth/invalid-email' }),
+        );
+
+        await expect(findFirebaseAccountByEmail('nao-e-email')).resolves.toBeNull();
+    });
+
+    it('erro inesperado é propagado', async () => {
+        auth.getUserByEmail.mockRejectedValue(new Error('network'));
+
+        await expect(findFirebaseAccountByEmail('a@x.com')).rejects.toThrow('network');
     });
 });
