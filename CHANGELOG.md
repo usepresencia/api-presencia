@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.63](https://github.com/usepresencia/api-presencia/compare/v0.0.62...v0.0.63) (2026-10-13)
+
+### Features
+
+- **platform:** edit client business, plan and owner data ([ca26fda](https://github.com/usepresencia/api-presencia/commit/ca26fda0401babddc8447ee8ee8f1ec0bc9d31a1))
+
 ### [0.0.62](https://github.com/usepresencia/api-presencia/compare/v0.0.61...v0.0.62) (2026-10-13)
 
 ### Features
