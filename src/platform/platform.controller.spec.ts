@@ -1,10 +1,14 @@
 import { Logger, NotFoundException } from '@nestjs/common';
 import { firebaseAuth } from '@/shared/infrastructure/auth/firebase.config';
+import { findFirebaseAccountByEmail } from './application/firebase-accounts';
 import { PlatformController } from './platform.controller';
 import { PLATFORM_ROLES_KEY } from '@/shared/infrastructure/auth/platform-staff.guard';
 
 vi.mock('@/shared/infrastructure/auth/firebase.config', () => ({
     firebaseAuth: vi.fn(),
+}));
+vi.mock('./application/firebase-accounts', () => ({
+    findFirebaseAccountByEmail: vi.fn(),
 }));
 
 describe('PlatformController.getUserTenants', () => {
@@ -562,6 +566,41 @@ describe('PlatformController.updateTenant', () => {
     it('usa o acesso padrão da equipe (Admin e Suporte), sem @PlatformRoles', () => {
         expect(
             Reflect.getMetadata(PLATFORM_ROLES_KEY, PlatformController.prototype.updateTenant),
+        ).toBeUndefined();
+    });
+});
+
+describe('PlatformController.lookupAccount', () => {
+    const controller = () => new PlatformController({} as never, {} as never, {} as never);
+
+    it('e-mail com conta: devolve de quem é (sem expor o uid)', async () => {
+        vi.mocked(findFirebaseAccountByEmail).mockResolvedValue({
+            uid: 'fb-9',
+            name: 'Cesar Pisa',
+            email: 'pisa.cesar@presencia.com.br',
+        });
+
+        await expect(
+            controller().lookupAccount({ email: 'Pisa.Cesar@presencia.com.br' }),
+        ).resolves.toEqual({
+            exists: true,
+            name: 'Cesar Pisa',
+            email: 'pisa.cesar@presencia.com.br',
+        });
+        expect(findFirebaseAccountByEmail).toHaveBeenCalledWith('Pisa.Cesar@presencia.com.br');
+    });
+
+    it('e-mail sem conta', async () => {
+        vi.mocked(findFirebaseAccountByEmail).mockResolvedValue(null);
+
+        await expect(controller().lookupAccount({ email: 'livre@x.com' })).resolves.toEqual({
+            exists: false,
+        });
+    });
+
+    it('usa o acesso padrão da equipe (Admin e Suporte)', () => {
+        expect(
+            Reflect.getMetadata(PLATFORM_ROLES_KEY, PlatformController.prototype.lookupAccount),
         ).toBeUndefined();
     });
 });

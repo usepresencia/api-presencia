@@ -6,16 +6,31 @@
  * @module platform/application
  */
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
-import type { PlanCode } from '@prisma/client';
+import type { PlanCode, Prisma } from '@prisma/client';
 import { CodedHttpException, ErrorCode } from '@/shared/domain/errors/error-codes';
 import { FirestoreService } from '@/shared/infrastructure/firestore/firestore.service';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
-import { type AccountChanges, updateFirebaseAccount } from './firebase-accounts';
+import {
+    type AccountChanges,
+    type ExistingAccount,
+    findFirebaseAccountByEmail,
+    updateFirebaseAccount,
+} from './firebase-accounts';
+import { assertNoPendingPurchase } from './pending-purchase';
 
 export interface UpdateTenantInput {
     businessName?: string;
     plan?: PlanCode;
-    owner?: { name?: string; email?: string; phone?: string | null };
+    owner?: {
+        name?: string;
+        email?: string;
+        phone?: string | null;
+        /**
+         * Confirma que, se o e-mail já pertence a outra conta, o cliente passa para ela
+         * (a conta vira responsável e Administradora).
+         */
+        transfer?: boolean;
+    };
 }
 
 export interface UpdateTenantResult {
@@ -71,9 +86,36 @@ export class UpdateTenantService {
         if (input.owner?.phone !== undefined && input.owner.phone !== owner.phone) {
             ownerChanges.phone = input.owner.phone;
         }
-        const ownerChanged = Object.keys(ownerChanges).length > 0;
 
-        if (!nameChanged && !planChanged && !ownerChanged) {
+        // E-mail de outra conta: o e-mail identifica a conta e não dá para renomear a antiga.
+        // Com confirmação explícita, a conta existente passa a ser a responsável.
+        let transferTarget: ExistingAccount | null = null;
+        if (ownerChanges.email !== undefined) {
+            const found = await findFirebaseAccountByEmail(ownerChanges.email);
+            if (found && found.uid !== owner.firebaseUid) {
+                if (!input.owner?.transfer) {
+                    throw new CodedHttpException(
+                        HttpStatus.CONFLICT,
+                        ErrorCode.OWNER_EMAIL_IN_USE,
+                        'Este e-mail já pertence a outra conta',
+                    );
+                }
+                if (ownerChanges.name !== undefined || ownerChanges.phone !== undefined) {
+                    throw new CodedHttpException(
+                        HttpStatus.BAD_REQUEST,
+                        ErrorCode.VALIDATION_ERROR,
+                        'Ao passar o cliente para outra conta, valem o nome e o telefone dela',
+                    );
+                }
+                await assertNoPendingPurchase(this.firestore, this.prisma, found.uid);
+                transferTarget = found;
+            }
+        }
+        // Mudanças na conta do responsável atual (na troca de responsável, a conta antiga não muda).
+        const accountChanges: AccountChanges = transferTarget ? {} : ownerChanges;
+        const ownerChanged = Object.keys(accountChanges).length > 0;
+
+        if (!nameChanged && !planChanged && !ownerChanged && !transferTarget) {
             return this.toResult(tenant.id, tenant.name, currentPlan, owner);
         }
 
@@ -87,7 +129,7 @@ export class UpdateTenantService {
         try {
             // Primeiro o que pode ser recusado de fora (Firebase valida e-mail e telefone).
             if (ownerChanged) {
-                previousAccount = await updateFirebaseAccount(owner.firebaseUid, ownerChanges);
+                previousAccount = await updateFirebaseAccount(owner.firebaseUid, accountChanges);
             }
             if (touchesWorkspace) {
                 previousWorkspace = await this.firestore.getWorkspaceById(workspaceId);
@@ -97,25 +139,35 @@ export class UpdateTenantService {
                 });
                 workspaceWritten = true;
             }
-            if (ownerChanges.phone !== undefined) {
-                await this.firestore.updateUserPhone(owner.firebaseUid, ownerChanges.phone);
+            if (accountChanges.phone !== undefined) {
+                await this.firestore.updateUserPhone(owner.firebaseUid, accountChanges.phone);
                 phoneWritten = true;
             }
 
             // O Postgres é o ponto de confirmação: se falhar, as etapas acima são desfeitas.
             const updatedOwner = await this.prisma.$transaction(async tx => {
-                if (nameChanged) {
-                    await tx.tenant.update({ where: { id: tenant.id }, data: { name } });
-                }
+                const data: { name?: string; ownerUserId?: string } = {};
+                if (nameChanged) data.name = name;
                 if (planChanged) {
                     await tx.entitlement.updateMany({
                         where: { tenantId: tenant.id },
                         data: { plan: input.plan },
                     });
                 }
-                return ownerChanged
-                    ? tx.user.update({ where: { id: owner.id }, data: ownerChanges })
-                    : owner;
+                let newOwner = owner;
+                if (transferTarget) {
+                    newOwner = await this.transferOwnership(tx, tenant.id, transferTarget);
+                    data.ownerUserId = newOwner.id;
+                } else if (ownerChanged) {
+                    newOwner = await tx.user.update({
+                        where: { id: owner.id },
+                        data: accountChanges,
+                    });
+                }
+                if (Object.keys(data).length > 0) {
+                    await tx.tenant.update({ where: { id: tenant.id }, data });
+                }
+                return newOwner;
             });
 
             return this.toResult(
@@ -132,6 +184,43 @@ export class UpdateTenantService {
             });
             throw this.mapDatabaseError(err);
         }
+    }
+
+    /** A conta vira Administradora do cliente (o responsável antigo continua como Administrador). */
+    private async transferOwnership(
+        tx: Prisma.TransactionClient,
+        tenantId: string,
+        target: ExistingAccount,
+    ) {
+        const user = await tx.user.upsert({
+            where: { firebaseUid: target.uid },
+            create: {
+                firebaseUid: target.uid,
+                email: target.email,
+                name: target.name,
+                isFounder: false,
+            },
+            update: {},
+        });
+        const key = { tenantId_userId: { tenantId, userId: user.id } };
+        await tx.membership.upsert({
+            where: key,
+            create: {
+                tenantId,
+                userId: user.id,
+                role: 'ADMIN',
+                isActive: true,
+                joinedAt: new Date(),
+            },
+            update: { role: 'ADMIN', isActive: true },
+        });
+        await tx.professionalProfile.upsert({
+            where: key,
+            create: { tenantId, userId: user.id, displayName: user.name },
+            // Quem era da equipe interna (perfil técnico) passa a aparecer como profissional.
+            update: { isPlatformSupport: false },
+        });
+        return user;
     }
 
     private toResult(

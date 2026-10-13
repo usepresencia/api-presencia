@@ -50,6 +50,7 @@ import {
     ProvisionTenantService,
     type ProvisionTenantResult,
 } from './application/provision-tenant.service';
+import { findFirebaseAccountByEmail } from './application/firebase-accounts';
 import { UpdateTenantService } from './application/update-tenant.service';
 import {
     ASSIGNABLE_ROLES,
@@ -134,6 +135,16 @@ class UpdateOwnerDto {
     @IsOptional()
     @Matches(/^\+[1-9]\d{7,14}$/, { message: 'phone deve estar no formato E.164' })
     phone?: string | null;
+
+    // Confirma a troca de responsável quando o e-mail já pertence a outra conta.
+    @IsOptional()
+    @IsBoolean()
+    transfer?: boolean;
+}
+
+class LookupAccountQueryDto {
+    @IsEmail()
+    email!: string;
 }
 
 class UpdateTenantDto {
@@ -258,6 +269,20 @@ export class PlatformController {
         return [...activeItems, ...pendingItems].sort((a, b) =>
             b.createdAt.localeCompare(a.createdAt),
         );
+    }
+
+    /**
+     * De quem é a conta de um e-mail. O modal de edição usa para avisar que, ao salvar, o
+     * cliente passa para essa conta. Só nome e e-mail: o uid da conta não sai da API.
+     */
+    @Get('accounts/lookup')
+    async lookupAccount(
+        @Query() query: LookupAccountQueryDto,
+    ): Promise<{ exists: boolean; name?: string; email?: string }> {
+        const account = await findFirebaseAccountByEmail(query.email);
+        return account
+            ? { exists: true, name: account.name, email: account.email }
+            : { exists: false };
     }
 
     /** Edita nome do negócio, plano e dados do responsável (Admin e Suporte). */
