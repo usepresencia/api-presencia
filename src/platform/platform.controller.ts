@@ -1,5 +1,5 @@
 /**
- * Rotas de plataforma (suporte): listagem de tenants para usuários de suporte/plataforma.
+ * Rotas de plataforma: clientes (tenants), usuários e papéis internos.
  * @module platform/presentation
  * @author Presencia <@presencia.com.br>
  */
@@ -22,7 +22,10 @@ import { IsBoolean, IsIn, IsNotEmpty, IsString } from 'class-validator';
 import { PlatformRole, PlanCode, MembershipRole } from '@prisma/client';
 import type { UserRecord } from 'firebase-admin/auth';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
-import { PlatformAccessGuard } from '@/shared/infrastructure/auth/platform-access.guard';
+import {
+    PlatformRoles,
+    PlatformStaffGuard,
+} from '@/shared/infrastructure/auth/platform-staff.guard';
 import { PlatformAdminGuard } from '@/shared/infrastructure/auth/platform-admin.guard';
 import { CurrentUser } from '@/shared/infrastructure/auth/current-user.decorator';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
@@ -67,7 +70,7 @@ class SetTenantEntitlementDto {
 }
 
 @Controller('platform')
-@UseGuards(FirebaseAuthGuard, PlatformAccessGuard)
+@UseGuards(FirebaseAuthGuard, PlatformStaffGuard)
 export class PlatformController {
     private readonly logger = new Logger(PlatformController.name);
 
@@ -77,6 +80,7 @@ export class PlatformController {
         private readonly firestore: FirestoreService,
     ) {}
 
+    @PlatformRoles('INTERNAL_ADMIN', 'INTERNAL_SUPPORT', 'INTERNAL_BILLING')
     @Get('tenants')
     async listTenants(): Promise<TenantListItemDto[]> {
         const tenants = await this.prisma.tenant.findMany({

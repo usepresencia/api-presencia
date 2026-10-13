@@ -37,6 +37,16 @@ describe('TenantIsolationGuard — platform users', () => {
         await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
     });
 
+    it('bloqueia COPYWRITE mesmo sendo platform user', async () => {
+        const guard = new TenantIsolationGuard(prismaWithMembership(null));
+        const { ctx } = makeCtx({
+            userId: 'u1',
+            isPlatformUser: true,
+            platformRole: PlatformRole.COPYWRITE,
+        });
+        await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
+    });
+
     it('permite INTERNAL_SUPPORT e resolve membershipRole = SUPPORT', async () => {
         const guard = new TenantIsolationGuard(prismaWithMembership(null));
         const { ctx, request } = makeCtx({

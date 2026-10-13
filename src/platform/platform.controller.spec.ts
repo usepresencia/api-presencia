@@ -1,6 +1,7 @@
 import { Logger, NotFoundException } from '@nestjs/common';
 import { firebaseAuth } from '@/shared/infrastructure/auth/firebase.config';
 import { PlatformController } from './platform.controller';
+import { PLATFORM_ROLES_KEY } from '@/shared/infrastructure/auth/platform-staff.guard';
 
 vi.mock('@/shared/infrastructure/auth/firebase.config', () => ({
     firebaseAuth: vi.fn(),
@@ -423,5 +424,19 @@ describe('PlatformController.listTenants', () => {
 
         expect(result).toHaveLength(1);
         expect(result[0].id).toBe('t1');
+    });
+});
+
+describe('PlatformController: acesso por papel', () => {
+    it('lista de clientes aceita também o Billing (Dashboard)', () => {
+        expect(
+            Reflect.getMetadata(PLATFORM_ROLES_KEY, PlatformController.prototype.listTenants),
+        ).toEqual(['INTERNAL_ADMIN', 'INTERNAL_SUPPORT', 'INTERNAL_BILLING']);
+    });
+
+    it('demais rotas usam o padrão do PlatformStaffGuard (sem metadado)', () => {
+        expect(
+            Reflect.getMetadata(PLATFORM_ROLES_KEY, PlatformController.prototype.getTenantMembers),
+        ).toBeUndefined();
     });
 });
