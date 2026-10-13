@@ -1,0 +1,140 @@
+import { CodedHttpException } from '@/shared/domain/errors/error-codes';
+import {
+    discardCreatedAccount,
+    ensureFirebaseAccount,
+    markAccountActivated,
+    sendActivationEmail,
+} from './firebase-accounts';
+
+const auth = {
+    getUserByEmail: vi.fn(),
+    createUser: vi.fn(),
+    setCustomUserClaims: vi.fn(),
+    deleteUser: vi.fn(),
+};
+
+vi.mock('@/shared/infrastructure/auth/firebase.config', () => ({
+    firebaseAuth: () => auth,
+}));
+
+const notFound = Object.assign(new Error('no user'), { code: 'auth/user-not-found' });
+
+describe('ensureFirebaseAccount', () => {
+    beforeEach(() => Object.values(auth).forEach(fn => fn.mockReset()));
+
+    it('reaproveita a conta existente', async () => {
+        auth.getUserByEmail.mockResolvedValue({ uid: 'fb-old' });
+
+        const account = await ensureFirebaseAccount({ email: 'a@b.com', name: 'Ana' });
+
+        expect(account).toEqual({ uid: 'fb-old', created: false });
+        expect(auth.createUser).not.toHaveBeenCalled();
+    });
+
+    it('cria a conta quando o e-mail não tem uma', async () => {
+        auth.getUserByEmail.mockRejectedValue(notFound);
+        auth.createUser.mockResolvedValue({ uid: 'fb-new' });
+
+        const account = await ensureFirebaseAccount({
+            email: 'a@b.com',
+            name: 'Ana',
+            phone: '+5511999999999',
+        });
+
+        expect(auth.createUser).toHaveBeenCalledWith({
+            email: 'a@b.com',
+            displayName: 'Ana',
+            phoneNumber: '+5511999999999',
+        });
+        expect(account).toEqual({ uid: 'fb-new', created: true });
+    });
+
+    it('não envia phoneNumber vazio', async () => {
+        auth.getUserByEmail.mockRejectedValue(notFound);
+        auth.createUser.mockResolvedValue({ uid: 'fb-new' });
+
+        await ensureFirebaseAccount({ email: 'a@b.com', name: 'Ana', phone: null });
+
+        expect(auth.createUser).toHaveBeenCalledWith({ email: 'a@b.com', displayName: 'Ana' });
+    });
+
+    it.each([
+        ['auth/phone-number-already-exists', 409, 'CONFLICT'],
+        ['auth/email-already-exists', 409, 'CONFLICT'],
+        ['auth/invalid-phone-number', 400, 'VALIDATION_ERROR'],
+        ['auth/invalid-email', 400, 'VALIDATION_ERROR'],
+    ])('%s vira %i %s', async (firebaseCode, status, code) => {
+        auth.getUserByEmail.mockRejectedValue(notFound);
+        auth.createUser.mockRejectedValue(Object.assign(new Error('x'), { code: firebaseCode }));
+
+        const err = await ensureFirebaseAccount({ email: 'a@b.com', name: 'Ana' }).catch(
+            (e: unknown) => e,
+        );
+
+        expect(err).toBeInstanceOf(CodedHttpException);
+        expect((err as CodedHttpException).getStatus()).toBe(status);
+        expect((err as CodedHttpException).code).toBe(code);
+    });
+
+    it('propaga erro inesperado na busca', async () => {
+        auth.getUserByEmail.mockRejectedValue(new Error('network'));
+
+        await expect(ensureFirebaseAccount({ email: 'a@b.com', name: 'Ana' })).rejects.toThrow(
+            'network',
+        );
+    });
+});
+
+describe('markAccountActivated e discardCreatedAccount', () => {
+    beforeEach(() => Object.values(auth).forEach(fn => fn.mockReset()));
+
+    it('marca a claim de ativação', async () => {
+        await markAccountActivated('fb-new');
+        expect(auth.setCustomUserClaims).toHaveBeenCalledWith('fb-new', {
+            activationCompleted: true,
+        });
+    });
+
+    it('apaga só conta criada nesta chamada', async () => {
+        auth.deleteUser.mockResolvedValue(undefined);
+
+        await discardCreatedAccount({ uid: 'fb-old', created: false });
+        await discardCreatedAccount({ uid: 'fb-new', created: true });
+
+        expect(auth.deleteUser).toHaveBeenCalledOnce();
+        expect(auth.deleteUser).toHaveBeenCalledWith('fb-new');
+    });
+
+    it('não lança se apagar falhar', async () => {
+        auth.deleteUser.mockRejectedValue(new Error('x'));
+        await expect(
+            discardCreatedAccount({ uid: 'fb-new', created: true }),
+        ).resolves.toBeUndefined();
+    });
+});
+
+describe('sendActivationEmail', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('pede o e-mail de redefinição de senha e devolve true', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+        vi.stubGlobal('fetch', fetchMock);
+
+        await expect(sendActivationEmail('key-1', 'a@b.com')).resolves.toBe(true);
+        expect(fetchMock).toHaveBeenCalledWith(
+            'https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=key-1',
+            expect.objectContaining({
+                method: 'POST',
+                body: JSON.stringify({ requestType: 'PASSWORD_RESET', email: 'a@b.com' }),
+            }),
+        );
+    });
+
+    it('devolve false sem chave, com resposta de erro ou com falha de rede', async () => {
+        await expect(sendActivationEmail(undefined, 'a@b.com')).resolves.toBe(false);
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
+        await expect(sendActivationEmail('k', 'a@b.com')).resolves.toBe(false);
+        vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('net')));
+        await expect(sendActivationEmail('k', 'a@b.com')).resolves.toBe(false);
+    });
+});

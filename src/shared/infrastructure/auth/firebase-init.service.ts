@@ -10,7 +10,7 @@ const PEM_END = '-----END PRIVATE KEY-----';
  * - Converte \\n literais (de env vars) em newlines reais.
  * - Se a chave estiver em linha única, quebra o corpo base64 em linhas de 64 caracteres.
  */
-function normalizePrivateKeyPem(raw: string): string {
+export function normalizePrivateKeyPem(raw: string): string {
     const key = raw.replace(/\\n/g, '\n').trim();
     if (key.includes('\n')) return key;
 

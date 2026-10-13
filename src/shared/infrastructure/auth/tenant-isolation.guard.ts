@@ -35,9 +35,12 @@ export class TenantIsolationGuard implements CanActivate {
         });
 
         if (user.isPlatformUser) {
-            // INTERNAL_BILLING não opera dentro de tenants (escopo: cobrança/pagamento).
+            // INTERNAL_BILLING (cobrança) e COPYWRITE (conteúdo) não operam dentro de tenants.
             // INTERNAL_ADMIN/INTERNAL_SUPPORT entram como SUPPORT, equivalente a ADMIN do tenant.
-            if (user.platformRole === PlatformRole.INTERNAL_BILLING) {
+            if (
+                user.platformRole === PlatformRole.INTERNAL_BILLING ||
+                user.platformRole === PlatformRole.COPYWRITE
+            ) {
                 throw new ForbiddenException('Acesso a tenant não permitido para este perfil');
             }
             // Platform users always have access; use the existing membership role

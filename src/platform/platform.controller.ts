@@ -1,5 +1,5 @@
 /**
- * Rotas de plataforma (suporte): listagem de tenants para usuários de suporte/plataforma.
+ * Rotas de plataforma: clientes (tenants), usuários e papéis internos.
  * @module platform/presentation
  * @author Presencia <@presencia.com.br>
  */
@@ -17,17 +17,45 @@ import {
     HttpCode,
     HttpStatus,
     Logger,
+    Query,
 } from '@nestjs/common';
-import { IsBoolean, IsIn, IsNotEmpty, IsString } from 'class-validator';
+import {
+    IsBoolean,
+    IsEmail,
+    IsIn,
+    IsInt,
+    Max,
+    Min,
+    IsNotEmpty,
+    IsOptional,
+    IsString,
+    Matches,
+    MaxLength,
+} from 'class-validator';
+import { Type } from 'class-transformer';
 import { PlatformRole, PlanCode, MembershipRole } from '@prisma/client';
 import type { UserRecord } from 'firebase-admin/auth';
 import { FirebaseAuthGuard } from '@/shared/infrastructure/auth/firebase-auth.guard';
-import { PlatformAccessGuard } from '@/shared/infrastructure/auth/platform-access.guard';
+import {
+    PlatformRoles,
+    PlatformStaffGuard,
+} from '@/shared/infrastructure/auth/platform-staff.guard';
 import { PlatformAdminGuard } from '@/shared/infrastructure/auth/platform-admin.guard';
 import { CurrentUser } from '@/shared/infrastructure/auth/current-user.decorator';
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { firebaseAuth } from '@/shared/infrastructure/auth/firebase.config';
 import { MembershipsService } from '@/shared/application/tenants/memberships.service';
+import {
+    ProvisionTenantService,
+    type ProvisionTenantResult,
+} from './application/provision-tenant.service';
+import {
+    ASSIGNABLE_ROLES,
+    PlatformMembersService,
+    type AssignableRole,
+    type PlatformMemberDto,
+} from './application/platform-members.service';
+import { CodedHttpException, ErrorCode } from '@/shared/domain/errors/error-codes';
 import {
     FirestoreService,
     type FirestoreWorkspace,
@@ -43,6 +71,7 @@ export interface TenantListItemDto {
     plan: PlanCode | null;
     createdAt: string;
     firestoreWorkspaceId: string | null;
+    memberCount: number;
 }
 
 export interface TenantMemberDto {
@@ -66,8 +95,76 @@ class SetTenantEntitlementDto {
     isActive!: boolean;
 }
 
+class ProvisionTenantDto {
+    @IsString()
+    @IsNotEmpty()
+    @MaxLength(120)
+    businessName!: string;
+
+    @IsString()
+    @IsNotEmpty()
+    @MaxLength(120)
+    ownerName!: string;
+
+    @IsEmail()
+    email!: string;
+
+    @IsOptional()
+    @Matches(/^\+[1-9]\d{7,14}$/, { message: 'phone deve estar no formato E.164' })
+    phone?: string;
+
+    @IsIn(Object.values(PlanCode))
+    plan!: PlanCode;
+}
+
+class ListMembersQueryDto {
+    @IsOptional()
+    @IsString()
+    tenantId?: string;
+
+    @IsOptional()
+    @IsIn(ASSIGNABLE_ROLES)
+    role?: AssignableRole;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(100)
+    q?: string;
+
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(1)
+    page?: number;
+
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(1)
+    @Max(100)
+    pageSize?: number;
+}
+
+class AddMemberDto {
+    @IsString()
+    @IsNotEmpty()
+    @MaxLength(120)
+    name!: string;
+
+    @IsEmail()
+    email!: string;
+
+    @IsIn(ASSIGNABLE_ROLES)
+    role!: AssignableRole;
+}
+
+class ChangeMemberRoleDto {
+    @IsIn(ASSIGNABLE_ROLES)
+    role!: AssignableRole;
+}
+
 @Controller('platform')
-@UseGuards(FirebaseAuthGuard, PlatformAccessGuard)
+@UseGuards(FirebaseAuthGuard, PlatformStaffGuard)
 export class PlatformController {
     private readonly logger = new Logger(PlatformController.name);
 
@@ -75,13 +172,26 @@ export class PlatformController {
         private readonly prisma: PrismaService,
         private readonly memberships: MembershipsService,
         private readonly firestore: FirestoreService,
+        private readonly provisioner: ProvisionTenantService,
+        private readonly members: PlatformMembersService,
     ) {}
 
+    @PlatformRoles('INTERNAL_ADMIN', 'INTERNAL_SUPPORT', 'INTERNAL_BILLING')
     @Get('tenants')
     async listTenants(): Promise<TenantListItemDto[]> {
         const tenants = await this.prisma.tenant.findMany({
             orderBy: { createdAt: 'desc' },
-            include: { owner: true, entitlement: true },
+            include: {
+                owner: true,
+                entitlement: true,
+                _count: {
+                    select: {
+                        memberships: {
+                            where: { isActive: true, role: { in: [...ASSIGNABLE_ROLES] } },
+                        },
+                    },
+                },
+            },
         });
 
         const activeItems: TenantListItemDto[] = tenants.map(t => ({
@@ -99,6 +209,7 @@ export class PlatformController {
             plan: t.entitlement?.plan ?? null,
             createdAt: t.createdAt.toISOString(),
             firestoreWorkspaceId: t.firestoreWorkspaceId,
+            memberCount: t._count?.memberships ?? 0,
         }));
 
         const knownWorkspaceIds = new Set(
@@ -110,6 +221,13 @@ export class PlatformController {
         return [...activeItems, ...pendingItems].sort((a, b) =>
             b.createdAt.localeCompare(a.createdAt),
         );
+    }
+
+    /** Cria o cliente na hora: conta do responsável, workspace e tenant. */
+    @Post('tenants')
+    @UseGuards(PlatformAdminGuard)
+    provisionTenant(@Body() body: ProvisionTenantDto): Promise<ProvisionTenantResult> {
+        return this.provisioner.provision(body);
     }
 
     private async listPendingWorkspaces(
@@ -138,6 +256,7 @@ export class PlatformController {
                     createdAt:
                         typeof w.createdAt === 'string' ? w.createdAt : new Date(0).toISOString(),
                     firestoreWorkspaceId: w.id,
+                    memberCount: 0,
                 }),
             ),
         );
@@ -225,9 +344,36 @@ export class PlatformController {
         }));
     }
 
+    /** Usuários de todos os clientes (sem a equipe interna), com filtros e paginação. */
+    @Get('members')
+    listMembers(@Query() query: ListMembersQueryDto) {
+        return this.members.list(query);
+    }
+
+    /** Adiciona uma pessoa ao cliente; cria a conta quando o e-mail não tem uma. */
+    @Post('tenants/:id/members')
+    addMember(@Param('id') id: string, @Body() body: AddMemberDto) {
+        return this.members.add(id, body);
+    }
+
+    @Patch('tenants/:id/members/:userId')
+    changeMemberRole(
+        @Param('id') id: string,
+        @Param('userId') userId: string,
+        @Body() body: ChangeMemberRoleDto,
+    ): Promise<PlatformMemberDto> {
+        return this.members.changeRole(id, userId, body.role);
+    }
+
+    @Delete('tenants/:id/members/:userId')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    removeMember(@Param('id') id: string, @Param('userId') userId: string): Promise<void> {
+        return this.members.remove(id, userId);
+    }
+
     /**
-     * Concede um PlatformRole a um usuário Firebase.
-     * Seta a custom claim no Firebase Auth e upsert em PlatformAccess.
+     * Concede um PlatformRole: claim no Firebase, usuário no Postgres (criado se faltar),
+     * PlatformAccess e vínculos SUPPORT conforme o papel.
      */
     @Post('users/:uid/role')
     @UseGuards(PlatformAdminGuard)
@@ -241,19 +387,38 @@ export class PlatformController {
         const existing = (firebaseUser.customClaims ?? {}) as Record<string, unknown>;
         await firebaseAuth().setCustomUserClaims(uid, { ...existing, platformRole: body.role });
 
-        const dbUser = await this.prisma.user.findUnique({ where: { firebaseUid: uid } });
+        const dbUser =
+            (await this.prisma.user.findUnique({ where: { firebaseUid: uid } })) ??
+            (await this.createUserFromFirebase(firebaseUser));
 
-        if (dbUser) {
-            await this.prisma.platformAccess.upsert({
-                where: { userId: dbUser.id },
-                create: { userId: dbUser.id, role: body.role, grantedByUserId: admin.userId },
-                update: { role: body.role, grantedByUserId: admin.userId },
-            });
-            // Garante membership SUPPORT em todos os tenants para o usuário de plataforma
-            await this.memberships.syncSupportForUser(dbUser.id);
-        }
+        await this.prisma.platformAccess.upsert({
+            where: { userId: dbUser.id },
+            create: { userId: dbUser.id, role: body.role, grantedByUserId: admin.userId },
+            update: { role: body.role, grantedByUserId: admin.userId },
+        });
+        // Admin e Suporte ganham SUPPORT em todos os tenants; os outros papéis perdem.
+        await this.memberships.syncSupportForUser(dbUser.id);
 
         return { uid, email: firebaseUser.email, role: body.role };
+    }
+
+    private async createUserFromFirebase(firebaseUser: UserRecord): Promise<{ id: string }> {
+        if (!firebaseUser.email) {
+            throw new CodedHttpException(
+                HttpStatus.BAD_REQUEST,
+                ErrorCode.VALIDATION_ERROR,
+                'Usuário Firebase sem e-mail',
+            );
+        }
+        return this.prisma.user.create({
+            data: {
+                firebaseUid: firebaseUser.uid,
+                email: firebaseUser.email,
+                name: firebaseUser.displayName ?? firebaseUser.email.split('@')[0],
+                phone: firebaseUser.phoneNumber ?? null,
+                isFounder: false,
+            },
+        });
     }
 
     /**

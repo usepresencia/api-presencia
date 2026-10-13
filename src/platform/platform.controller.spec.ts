@@ -1,6 +1,7 @@
 import { Logger, NotFoundException } from '@nestjs/common';
 import { firebaseAuth } from '@/shared/infrastructure/auth/firebase.config';
 import { PlatformController } from './platform.controller';
+import { PLATFORM_ROLES_KEY } from '@/shared/infrastructure/auth/platform-staff.guard';
 
 vi.mock('@/shared/infrastructure/auth/firebase.config', () => ({
     firebaseAuth: vi.fn(),
@@ -228,6 +229,7 @@ describe('PlatformController.listTenants', () => {
                 plan: 'essential',
                 createdAt: '2026-04-01T18:09:52.490Z',
                 firestoreWorkspaceId: 'ws1',
+                memberCount: 0,
             },
         ]);
     });
@@ -339,6 +341,7 @@ describe('PlatformController.listTenants', () => {
             plan: 'essential',
             createdAt: '2026-03-31T21:47:55.847Z',
             firestoreWorkspaceId: 'ws-pending',
+            memberCount: 0,
         });
     });
 
@@ -423,5 +426,117 @@ describe('PlatformController.listTenants', () => {
 
         expect(result).toHaveLength(1);
         expect(result[0].id).toBe('t1');
+    });
+
+    it('traz a contagem de usuários do cliente (sem SUPPORT)', async () => {
+        const { controller, prisma } = buildController({
+            tenants: [
+                {
+                    id: 't1',
+                    name: 'Studio X',
+                    slug: 'studio-x',
+                    isSandbox: false,
+                    createdAt: new Date('2026-04-01T18:09:52.490Z'),
+                    firestoreWorkspaceId: 'ws1',
+                    owner: { firebaseUid: 'uid1', name: 'Ana', email: 'a@x.com', phone: null },
+                    entitlement: { isActive: true, plan: 'pro' },
+                    _count: { memberships: 3 },
+                },
+            ],
+        });
+
+        const result = await controller.listTenants();
+
+        expect(prisma.tenant.findMany).toHaveBeenCalledWith({
+            orderBy: { createdAt: 'desc' },
+            include: {
+                owner: true,
+                entitlement: true,
+                _count: {
+                    select: {
+                        memberships: {
+                            where: {
+                                isActive: true,
+                                role: { in: ['ADMIN', 'RECEPTION', 'PROFESSIONAL'] },
+                            },
+                        },
+                    },
+                },
+            },
+        });
+        expect(result[0].memberCount).toBe(3);
+    });
+});
+
+describe('PlatformController: acesso por papel', () => {
+    it('lista de clientes aceita também o Billing (Dashboard)', () => {
+        expect(
+            Reflect.getMetadata(PLATFORM_ROLES_KEY, PlatformController.prototype.listTenants),
+        ).toEqual(['INTERNAL_ADMIN', 'INTERNAL_SUPPORT', 'INTERNAL_BILLING']);
+    });
+
+    it('demais rotas usam o padrão do PlatformStaffGuard (sem metadado)', () => {
+        expect(
+            Reflect.getMetadata(PLATFORM_ROLES_KEY, PlatformController.prototype.getTenantMembers),
+        ).toBeUndefined();
+    });
+});
+
+describe('PlatformController.grantRole', () => {
+    function setup(dbUser: unknown) {
+        const setCustomUserClaims = vi.fn().mockResolvedValue(undefined);
+        vi.mocked(firebaseAuth).mockReturnValue({
+            getUser: vi.fn().mockResolvedValue({
+                uid: 'fb-1',
+                email: 'ana@presencia.com.br',
+                displayName: 'Ana',
+                phoneNumber: undefined,
+                customClaims: {},
+            }),
+            setCustomUserClaims,
+        } as never);
+        const prisma = {
+            user: {
+                findUnique: vi.fn().mockResolvedValue(dbUser),
+                create: vi.fn().mockResolvedValue({ id: 'u-new' }),
+            },
+            platformAccess: { upsert: vi.fn().mockResolvedValue({}) },
+        };
+        const memberships = { syncSupportForUser: vi.fn().mockResolvedValue(undefined) };
+        const controller = new PlatformController(
+            prisma as never,
+            memberships as never,
+            {} as never,
+        );
+        return { controller, prisma, memberships };
+    }
+
+    it('cria o usuário no Postgres quando ainda não existe', async () => {
+        const { controller, prisma, memberships } = setup(null);
+
+        await controller.grantRole('fb-1', { role: 'INTERNAL_SUPPORT' }, { userId: 'admin-1' });
+
+        expect(prisma.user.create).toHaveBeenCalledWith({
+            data: {
+                firebaseUid: 'fb-1',
+                email: 'ana@presencia.com.br',
+                name: 'Ana',
+                phone: null,
+                isFounder: false,
+            },
+        });
+        expect(prisma.platformAccess.upsert).toHaveBeenCalledWith(
+            expect.objectContaining({ where: { userId: 'u-new' } }),
+        );
+        expect(memberships.syncSupportForUser).toHaveBeenCalledWith('u-new');
+    });
+
+    it('reaproveita o usuário existente', async () => {
+        const { controller, prisma, memberships } = setup({ id: 'u-1' });
+
+        await controller.grantRole('fb-1', { role: 'INTERNAL_BILLING' }, { userId: 'admin-1' });
+
+        expect(prisma.user.create).not.toHaveBeenCalled();
+        expect(memberships.syncSupportForUser).toHaveBeenCalledWith('u-1');
     });
 });

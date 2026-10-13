@@ -26,13 +26,23 @@ function prismaWithMembership(membership: unknown): PrismaService {
     } as unknown as PrismaService;
 }
 
-describe('TenantIsolationGuard — platform users', () => {
+describe('TenantIsolationGuard: platform users', () => {
     it('bloqueia INTERNAL_BILLING mesmo sendo platform user', async () => {
         const guard = new TenantIsolationGuard(prismaWithMembership(null));
         const { ctx } = makeCtx({
             userId: 'u1',
             isPlatformUser: true,
             platformRole: PlatformRole.INTERNAL_BILLING,
+        });
+        await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
+    });
+
+    it('bloqueia COPYWRITE mesmo sendo platform user', async () => {
+        const guard = new TenantIsolationGuard(prismaWithMembership(null));
+        const { ctx } = makeCtx({
+            userId: 'u1',
+            isPlatformUser: true,
+            platformRole: PlatformRole.COPYWRITE,
         });
         await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
     });

@@ -240,6 +240,11 @@ describe('TriggerEvaluationListener', () => {
             });
 
             it('agenda o feedback pós-visita 2h após o instante real do atendimento', async () => {
+                // Relógio fixo logo após o atendimento: com o relógio real, a data do teste
+                // vira passado e cai na regra de "agendar pra agora".
+                vi.useFakeTimers({ toFake: ['Date'] });
+                vi.setSystemTime(new Date('2026-09-29T16:00:00.000Z'));
+
                 const event = {
                     type: 'APPOINTMENT_COMPLETED',
                     tenantId: 'tenant-1',

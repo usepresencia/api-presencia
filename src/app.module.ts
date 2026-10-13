@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { parseEnv } from '@/shared/config/env.schema';
 import { PrismaModule } from '@/shared/infrastructure/persistence/prisma.module';
+import { ErrorLogModule } from '@/shared/infrastructure/logging/error-log.module';
 import { RedisModule } from '@/shared/infrastructure/cache/redis.module';
 import { AgendaPersistenceModule } from '@/shared/infrastructure/persistence/agenda-persistence.module';
 import { AuthModule } from '@/shared/presentation/auth/auth.module';
@@ -23,6 +24,7 @@ import { AppService } from '@/shared/presentation/app/app.service';
             load: [() => parseEnv(process.env)],
         }),
         PrismaModule,
+        ErrorLogModule,
         RedisModule,
         AgendaPersistenceModule,
         AuthModule,

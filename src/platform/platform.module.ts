@@ -1,13 +1,15 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '@/shared/presentation/auth/auth.module';
 import { TenantsModule } from '@/shared/presentation/tenants/tenants.module';
-import { PlatformAccessGuard } from '@/shared/infrastructure/auth/platform-access.guard';
+import { PlatformStaffGuard } from '@/shared/infrastructure/auth/platform-staff.guard';
 import { FirestoreModule } from '@/shared/infrastructure/firestore/firestore.module';
 import { PlatformController } from './platform.controller';
+import { ProvisionTenantService } from './application/provision-tenant.service';
+import { PlatformMembersService } from './application/platform-members.service';
 
 @Module({
     imports: [AuthModule, TenantsModule, FirestoreModule],
     controllers: [PlatformController],
-    providers: [PlatformAccessGuard],
+    providers: [PlatformStaffGuard, ProvisionTenantService, PlatformMembersService],
 })
 export class PlatformModule {}

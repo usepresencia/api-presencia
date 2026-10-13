@@ -104,10 +104,14 @@ function buildSetupFirstLoginMocks(overrides: {
     membershipRole?: string;
     ownerUserRow?: { id: string; name: string } | null;
     workspaceStatus?: string;
+    takenSlugs?: string[];
 }) {
     const tx = {
         tenant: {
             upsert: vi.fn().mockResolvedValue({ id: 'workspace-1' }),
+            findMany: vi
+                .fn()
+                .mockResolvedValue((overrides.takenSlugs ?? []).map(slug => ({ slug }))),
         },
         membership: {
             upsert: vi.fn().mockResolvedValue({}),
@@ -176,6 +180,22 @@ function callSetupFirstLogin(service: AuthService, fsUser: unknown, userId: stri
 }
 
 describe('AuthService.setupFirstLogin', () => {
+    it('gera o slug do tenant a partir do nome do negócio', async () => {
+        const { service, tx, fsUser } = buildSetupFirstLoginMocks({
+            workspaceOwnerId: 'owner-fb-uid',
+            takenSlugs: ['negocio-teste'],
+        });
+
+        await callSetupFirstLogin(service, fsUser, 'user-1');
+
+        expect(tx.tenant.upsert).toHaveBeenCalledWith(
+            expect.objectContaining({
+                create: expect.objectContaining({ slug: 'negocio-teste-2' }),
+                update: {},
+            }),
+        );
+    });
+
     it('usa role ADMIN quando fsUser.membershipRole não está definido', async () => {
         const { service, tx, fsUser } = buildSetupFirstLoginMocks({
             workspaceOwnerId: 'owner-fb-uid',

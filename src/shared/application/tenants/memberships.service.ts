@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, ConflictException } from '@nestjs/common
 import { PrismaService } from '@/shared/infrastructure/persistence/prisma.service';
 import { MembershipRole } from '@prisma/client';
 import { ignoreUniqueConstraint } from '@/shared/utils/prisma.utils';
+import { STAFF_ROLES } from '@/shared/infrastructure/auth/platform-staff.guard';
 
 @Injectable()
 export class MembershipsService {
@@ -74,9 +75,10 @@ export class MembershipsService {
     }
 
     /**
-     * Garante membership SUPPORT e ProfessionalProfile em todos os tenants (incluindo sandbox) para um usuário de plataforma.
-     * Chamado quando PlatformAccess é concedido a um usuário.
-     * Usa upsert com update vazio — não sobrescreve roles ou dados de perfil já existentes.
+     * Garante membership SUPPORT e ProfessionalProfile em todos os tenants (incluindo sandbox) para Admin e
+     * Suporte da plataforma; para outros papéis, remove os vínculos SUPPORT.
+     * Chamado quando PlatformAccess é concedido ou alterado.
+     * Usa upsert com update vazio: não sobrescreve roles ou dados de perfil já existentes.
      */
     async syncSupportForUser(userId: string): Promise<void> {
         const [tenants, user] = await Promise.all([
@@ -85,9 +87,16 @@ export class MembershipsService {
             }),
             this.prisma.user.findUniqueOrThrow({
                 where: { id: userId },
-                select: { name: true, avatarUrl: true },
+                select: { name: true, avatarUrl: true, platformAccess: { select: { role: true } } },
             }),
         ]);
+
+        // Só Admin e Suporte atendem clientes; Billing e Redator não ficam com SUPPORT.
+        const role = user.platformAccess?.role;
+        if (!role || !STAFF_ROLES.includes(role)) {
+            await this.removeSupportForUser(userId);
+            return;
+        }
 
         await Promise.all(
             tenants.map(async t => {
@@ -113,6 +122,8 @@ export class MembershipsService {
                             userId,
                             displayName: user.name,
                             photoUrl: user.avatarUrl ?? null,
+                            // Perfil técnico da equipe: nunca aparece em listagens do cliente.
+                            isPlatformSupport: true,
                         },
                         update: {},
                     })
@@ -124,10 +135,11 @@ export class MembershipsService {
     /**
      * Garante membership SUPPORT e ProfessionalProfile para todos os usuários de plataforma em um tenant específico.
      * Chamado quando um novo tenant é criado.
-     * Usa upsert com update vazio — não sobrescreve roles ou dados de perfil já existentes.
+     * Usa upsert com update vazio: não sobrescreve roles ou dados de perfil já existentes.
      */
     async syncSupportForTenant(tenantId: string): Promise<void> {
         const platformUsers = await this.prisma.platformAccess.findMany({
+            where: { role: { in: [...STAFF_ROLES] } },
             select: {
                 userId: true,
                 user: { select: { name: true, avatarUrl: true } },
@@ -158,6 +170,7 @@ export class MembershipsService {
                             userId: p.userId,
                             displayName: p.user.name,
                             photoUrl: p.user.avatarUrl ?? null,
+                            isPlatformSupport: true,
                         },
                         update: {},
                     })
