@@ -4,6 +4,7 @@ import { TenantsModule } from '@/shared/presentation/tenants/tenants.module';
 import { PlatformStaffGuard } from '@/shared/infrastructure/auth/platform-staff.guard';
 import { FirestoreModule } from '@/shared/infrastructure/firestore/firestore.module';
 import { PlatformController } from './platform.controller';
+import { KontalProvisioningClient } from './application/kontal-provisioning.client';
 import { ProvisionTenantService } from './application/provision-tenant.service';
 import { PlatformMembersService } from './application/platform-members.service';
 import { UpdateTenantService } from './application/update-tenant.service';
@@ -13,6 +14,7 @@ import { UpdateTenantService } from './application/update-tenant.service';
     controllers: [PlatformController],
     providers: [
         PlatformStaffGuard,
+        KontalProvisioningClient,
         ProvisionTenantService,
         PlatformMembersService,
         UpdateTenantService,

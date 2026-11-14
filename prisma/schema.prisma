@@ -357,6 +357,7 @@ enum PlanCode {
   pro
   studio
   ouvidoria
+  kontal
 }
 
 enum ContactSource {

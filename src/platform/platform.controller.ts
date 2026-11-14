@@ -31,6 +31,7 @@ import {
     IsString,
     Matches,
     MaxLength,
+    ValidateIf,
     ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -118,6 +119,12 @@ class ProvisionTenantDto {
 
     @IsIn(Object.values(PlanCode))
     plan!: PlanCode;
+
+    // CNPJ da empresa, obrigatório só no plano Kontal (que cria a empresa no Kontal).
+    @ValidateIf((dto: ProvisionTenantDto) => dto.plan === 'kontal')
+    @IsString()
+    @Matches(/^(\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/, { message: 'cnpj inválido' })
+    cnpj?: string;
 }
 
 class UpdateOwnerDto {

@@ -165,6 +165,8 @@ describe('UpdateTenantService.update', () => {
     it.each([
         ['de Ouvidoria para outro', 'ouvidoria', 'pro'],
         ['para Ouvidoria', 'pro', 'ouvidoria'],
+        ['de Kontal para outro', 'kontal', 'pro'],
+        ['para Kontal', 'pro', 'kontal'],
     ])('troca de plano %s é recusada (exige configuração própria)', async (_l, from, to) => {
         const { service, prisma } = build({ tenant: tenant({ entitlement: { plan: from } }) });
 
