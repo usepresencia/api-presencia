@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 export interface KontalCompanyRequest {
@@ -26,13 +26,20 @@ export interface KontalAccessRequest {
 
 const TIMEOUT_MS = 20_000;
 
+/** Token opcional para trocar o `fetch` (testes); sem ele, usa o `fetch` global. */
+export const KONTAL_FETCH = Symbol('KONTAL_FETCH');
+
 /** Pede ao Kontal que crie a empresa de um cliente do plano Kontal e dê acesso aos usuários dela. */
 @Injectable()
 export class KontalProvisioningClient {
+    private readonly fetcher: typeof fetch;
+
     constructor(
         private readonly config: ConfigService,
-        private readonly fetcher: typeof fetch = fetch,
-    ) {}
+        @Optional() @Inject(KONTAL_FETCH) fetcher?: typeof fetch,
+    ) {
+        this.fetcher = fetcher ?? fetch;
+    }
 
     /**
      * @throws Error se o Kontal não está configurado, recusa o pedido ou não responde
