@@ -11,9 +11,22 @@ export interface KontalCompanyRequest {
     phone?: string;
 }
 
+/** Papéis que o Kontal concede a um usuário na empresa. */
+export const KONTAL_ROLES = ['OWNER', 'OPERATIONAL', 'ACCOUNTANT'] as const;
+export type KontalRole = (typeof KONTAL_ROLES)[number];
+
+export interface KontalAccessRequest {
+    /** Chave de idempotência do acesso. */
+    eventId: string;
+    email: string;
+    name?: string;
+    companyId: string;
+    role: KontalRole;
+}
+
 const TIMEOUT_MS = 20_000;
 
-/** Pede ao Kontal que crie a empresa de um cliente do plano Kontal, com o dono como `OWNER`. */
+/** Pede ao Kontal que crie a empresa de um cliente do plano Kontal e dê acesso aos usuários dela. */
 @Injectable()
 export class KontalProvisioningClient {
     constructor(
@@ -25,25 +38,32 @@ export class KontalProvisioningClient {
      * @throws Error se o Kontal não está configurado, recusa o pedido ou não responde
      */
     async provisionCompany(input: KontalCompanyRequest): Promise<{ companyId: string }> {
+        const data = await this.post<{ companyId?: string }>('companies', input, 'o cadastro');
+        if (!data.companyId) throw new Error('Resposta inesperada do Kontal.');
+        return { companyId: data.companyId };
+    }
+
+    /**
+     * Dá ao usuário o acesso à empresa no Kontal, com o papel informado.
+     * @throws Error se o Kontal não está configurado, recusa o pedido ou não responde
+     */
+    async grantAccess(input: KontalAccessRequest): Promise<void> {
+        await this.post('access', input, 'o acesso');
+    }
+
+    private async post<T>(path: string, body: unknown, subject: string): Promise<T> {
         const baseUrl = this.config.get<string>('KONTAL_API_URL');
         const key = this.config.get<string>('KONTAL_PROVISIONING_KEY');
         if (!baseUrl || !key) throw new Error('Provisionamento do Kontal não configurado.');
-        const response = await this.fetcher(
-            `${baseUrl.replace(/\/$/, '')}/provisioning/companies`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-Service-Key': key },
-                body: JSON.stringify(input),
-                signal: AbortSignal.timeout(TIMEOUT_MS),
-            },
-        );
-        const data = (await response.json().catch(() => ({}))) as {
-            companyId?: string;
-            message?: string;
-        };
+        const response = await this.fetcher(`${baseUrl.replace(/\/$/, '')}/provisioning/${path}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Service-Key': key },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
+        const data = (await response.json().catch(() => ({}))) as T & { message?: string };
         if (!response.ok)
-            throw new Error(`Kontal recusou o cadastro: ${data.message ?? response.status}`);
-        if (!data.companyId) throw new Error('Resposta inesperada do Kontal.');
-        return { companyId: data.companyId };
+            throw new Error(`Kontal recusou ${subject}: ${data.message ?? response.status}`);
+        return data;
     }
 }

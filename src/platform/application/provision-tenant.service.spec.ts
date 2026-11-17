@@ -242,6 +242,10 @@ describe('ProvisionTenantService.provision com o plano Kontal', () => {
         expect(tx.entitlement.create).toHaveBeenCalledWith({
             data: { tenantId: 'ws-1', isActive: true, plan: 'kontal', features: '{}' },
         });
+        // O id da empresa no Kontal fica no tenant, para dar acesso a novos usuários depois.
+        expect(tx.tenant.create).toHaveBeenCalledWith({
+            data: expect.objectContaining({ id: 'ws-1', kontalCompanyId: 'kc-1' }),
+        });
     });
 
     it('sem CNPJ recusa o cadastro sem criar conta, workspace nem empresa', async () => {

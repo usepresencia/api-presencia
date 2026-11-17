@@ -71,3 +71,43 @@ describe('KontalProvisioningClient', () => {
         ).rejects.toThrow();
     });
 });
+
+describe('KontalProvisioningClient.grantAccess', () => {
+    const grant = {
+        eventId: 'member:t1:bia@x.com:OPERATIONAL',
+        email: 'bia@x.com',
+        name: 'Bia',
+        companyId: 'kc-1',
+        role: 'OPERATIONAL' as const,
+    };
+
+    it('chama a rota de acesso do Kontal com a chave de serviço', async () => {
+        const fetcher = vi.fn(() => reply({ alreadyProcessed: false }));
+        await client(
+            {
+                KONTAL_API_URL: 'https://kontal.test/api/v1',
+                KONTAL_PROVISIONING_KEY: 'chave-segura',
+            },
+            fetcher as never,
+        ).grantAccess(grant);
+        const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+        expect(url).toBe('https://kontal.test/api/v1/provisioning/access');
+        expect((init.headers as Record<string, string>)['X-Service-Key']).toBe('chave-segura');
+        expect(JSON.parse(String(init.body))).toEqual(grant);
+    });
+
+    it('recusa do Kontal vira falha, sem a chave', async () => {
+        const fetcher = vi.fn(() => reply({ message: 'Empresa não encontrada' }, 404));
+        const failure = await client(
+            {
+                KONTAL_API_URL: 'https://kontal.test/api/v1',
+                KONTAL_PROVISIONING_KEY: 'chave-segura',
+            },
+            fetcher as never,
+        )
+            .grantAccess(grant)
+            .catch((error: Error) => error);
+        expect((failure as Error).message).toContain('Empresa não encontrada');
+        expect((failure as Error).message).not.toContain('chave-segura');
+    });
+});

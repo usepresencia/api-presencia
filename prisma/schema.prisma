@@ -38,6 +38,8 @@ model Tenant {
   updatedAt                 DateTime                   @updatedAt
   firestoreWorkspaceId      String?                    @unique
   isSandbox                 Boolean                    @default(false)
+  /// Empresa correspondente no Kontal, nos tenants do plano Kontal.
+  kontalCompanyId           String?                    @unique
   appointments              Appointment[]
   entitlement               Entitlement?
   memberships               Membership[]

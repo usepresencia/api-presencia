@@ -89,10 +89,18 @@ export class ProvisionTenantService {
                 workspaceId,
                 phone: input.phone,
             });
-            if (input.plan === 'kontal')
-                await this.provisionKontalCompany(workspaceId, email, input);
+            const kontalCompanyId =
+                input.plan === 'kontal'
+                    ? await this.provisionKontalCompany(workspaceId, email, input)
+                    : null;
             if (account.created) await markAccountActivated(account.uid);
-            tenant = await this.createTenantRecords(account.uid, workspaceId, email, input);
+            tenant = await this.createTenantRecords(
+                account.uid,
+                workspaceId,
+                email,
+                input,
+                kontalCompanyId,
+            );
         } catch (err) {
             await this.rollback(account, workspaceId, userDocCreated);
             throw err;
@@ -125,9 +133,9 @@ export class ProvisionTenantService {
         workspaceId: string,
         email: string,
         input: ProvisionTenantInput,
-    ): Promise<void> {
+    ): Promise<string> {
         try {
-            await this.kontal.provisionCompany({
+            const { companyId } = await this.kontal.provisionCompany({
                 eventId: `tenant:${workspaceId}`,
                 name: input.businessName,
                 cnpj: input.cnpj!.trim(),
@@ -135,6 +143,7 @@ export class ProvisionTenantService {
                 ownerName: input.ownerName,
                 ...(input.phone ? { phone: input.phone } : {}),
             });
+            return companyId;
         } catch (error) {
             this.logger.error(`Falha ao criar a empresa no Kontal: ${String(error)}`);
             throw new CodedHttpException(
@@ -150,6 +159,7 @@ export class ProvisionTenantService {
         workspaceId: string,
         email: string,
         input: ProvisionTenantInput,
+        kontalCompanyId: string | null,
     ): Promise<{ id: string; slug: string }> {
         return this.prisma.$transaction(async tx => {
             const owner = await tx.user.upsert({
@@ -170,6 +180,7 @@ export class ProvisionTenantService {
                     slug,
                     firestoreWorkspaceId: workspaceId,
                     ownerUserId: owner.id,
+                    ...(kontalCompanyId ? { kontalCompanyId } : {}),
                 },
             });
             await tx.membership.create({

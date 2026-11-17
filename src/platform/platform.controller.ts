@@ -58,7 +58,9 @@ import {
     PlatformMembersService,
     type AssignableRole,
     type PlatformMemberDto,
+    type MemberRole,
 } from './application/platform-members.service';
+import { KONTAL_ROLES } from './application/kontal-provisioning.client';
 import { CodedHttpException, ErrorCode } from '@/shared/domain/errors/error-codes';
 import {
     FirestoreService,
@@ -208,8 +210,8 @@ class AddMemberDto {
     @IsEmail()
     email!: string;
 
-    @IsIn(ASSIGNABLE_ROLES)
-    role!: AssignableRole;
+    @IsIn([...ASSIGNABLE_ROLES, ...KONTAL_ROLES])
+    role!: MemberRole;
 }
 
 class ChangeMemberRoleDto {

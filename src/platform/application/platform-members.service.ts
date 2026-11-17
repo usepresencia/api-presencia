@@ -16,10 +16,34 @@ import {
     markAccountActivated,
     sendActivationEmail,
 } from './firebase-accounts';
+import {
+    KONTAL_ROLES,
+    KontalProvisioningClient,
+    type KontalRole,
+} from './kontal-provisioning.client';
 import { assertNoPendingPurchase } from './pending-purchase';
 
 export const ASSIGNABLE_ROLES = ['ADMIN', 'RECEPTION', 'PROFESSIONAL'] as const;
 export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
+/** Papel escolhido ao adicionar: do Presencia, ou do Kontal nos tenants do plano Kontal. */
+export type MemberRole = AssignableRole | KontalRole;
+
+/** No Presencia, o membro de um tenant Kontal só serve para o login levar ao Kontal. */
+const PRESENCIA_ROLE_FOR_KONTAL: Record<KontalRole, AssignableRole> = {
+    OWNER: 'ADMIN',
+    OPERATIONAL: 'RECEPTION',
+    ACCOUNTANT: 'RECEPTION',
+};
+
+const isKontalRole = (role: string): role is KontalRole =>
+    (KONTAL_ROLES as readonly string[]).includes(role);
+
+const managedInKontal = () =>
+    new CodedHttpException(
+        HttpStatus.BAD_REQUEST,
+        ErrorCode.VALIDATION_ERROR,
+        'Os papéis e acessos deste cliente são gerenciados no Kontal.',
+    );
 
 export interface PlatformMemberDto {
     tenantId: string;
@@ -73,6 +97,7 @@ export class PlatformMembersService {
         private readonly prisma: PrismaService,
         private readonly firestore: FirestoreService,
         private readonly config: ConfigService,
+        private readonly kontal: KontalProvisioningClient,
     ) {}
 
     async list(query: MemberListQuery) {
@@ -115,16 +140,30 @@ export class PlatformMembersService {
         return { items: rows.map(toDto), total, page, pageSize };
     }
 
-    async add(tenantId: string, input: { name: string; email: string; role: AssignableRole }) {
+    async add(tenantId: string, input: { name: string; email: string; role: MemberRole }) {
         const tenant = await this.prisma.tenant.findUnique({
             where: { id: tenantId },
-            select: { id: true, firestoreWorkspaceId: true },
+            select: {
+                id: true,
+                firestoreWorkspaceId: true,
+                kontalCompanyId: true,
+                entitlement: { select: { plan: true } },
+            },
         });
         if (!tenant) {
             throw new CodedHttpException(
                 HttpStatus.NOT_FOUND,
                 ErrorCode.TENANT_NOT_FOUND,
                 'Cliente não encontrado',
+            );
+        }
+        const kontal = tenant.entitlement?.plan === 'kontal';
+        const role = this.presenciaRole(kontal, input.role);
+        if (kontal && !tenant.kontalCompanyId) {
+            throw new CodedHttpException(
+                HttpStatus.CONFLICT,
+                ErrorCode.CONFLICT,
+                'Este cliente ainda não tem empresa no Kontal.',
             );
         }
 
@@ -140,8 +179,13 @@ export class PlatformMembersService {
                 workspaceId: tenant.firestoreWorkspaceId ?? tenant.id,
             });
             if (account.created) await markAccountActivated(account.uid);
+            if (kontal)
+                await this.grantKontalAccess(tenantId, tenant.kontalCompanyId!, email, {
+                    ...input,
+                    role: input.role as KontalRole,
+                });
             member = await this.prisma.$transaction(tx =>
-                this.saveMembership(tx, tenantId, account.uid, email, input),
+                this.saveMembership(tx, tenantId, account.uid, email, { name: input.name, role }),
             );
         } catch (err) {
             if (userDocCreated) {
@@ -159,6 +203,7 @@ export class PlatformMembersService {
     }
 
     async changeRole(tenantId: string, userId: string, role: AssignableRole) {
+        await this.assertManagedHere(tenantId);
         return this.prisma.$transaction(async tx => {
             const current = await this.findActiveMember(tx, tenantId, userId);
             if (current.role === 'ADMIN' && role !== 'ADMIN') {
@@ -174,6 +219,7 @@ export class PlatformMembersService {
     }
 
     async remove(tenantId: string, userId: string): Promise<void> {
+        await this.assertManagedHere(tenantId);
         await this.prisma.$transaction(async tx => {
             const current = await this.findActiveMember(tx, tenantId, userId);
             if (current.role === 'ADMIN') await this.assertNotLastAdmin(tx, tenantId);
@@ -182,6 +228,51 @@ export class PlatformMembersService {
                 data: { isActive: false },
             });
         });
+    }
+
+    /** Papel do vínculo no Presencia; recusa papel que não é do plano do tenant. */
+    private presenciaRole(kontal: boolean, role: MemberRole): AssignableRole {
+        if (kontal && isKontalRole(role)) return PRESENCIA_ROLE_FOR_KONTAL[role];
+        if (!kontal && isAssignable(role)) return role;
+        throw new CodedHttpException(
+            HttpStatus.BAD_REQUEST,
+            ErrorCode.VALIDATION_ERROR,
+            kontal
+                ? 'Escolha um papel do Kontal: Dono, Operacional ou Contador.'
+                : 'Escolha um papel do Presencia: Administrador, Recepção ou Profissional.',
+        );
+    }
+
+    private async grantKontalAccess(
+        tenantId: string,
+        companyId: string,
+        email: string,
+        input: { name: string; role: KontalRole },
+    ): Promise<void> {
+        try {
+            await this.kontal.grantAccess({
+                eventId: `member:${tenantId}:${email}:${input.role}`,
+                email,
+                name: input.name,
+                companyId,
+                role: input.role,
+            });
+        } catch {
+            throw new CodedHttpException(
+                HttpStatus.BAD_GATEWAY,
+                ErrorCode.INTERNAL_ERROR,
+                'Não foi possível dar o acesso no Kontal. Tente de novo.',
+            );
+        }
+    }
+
+    /** Nos tenants do plano Kontal, papéis e acessos mudam no próprio Kontal. */
+    private async assertManagedHere(tenantId: string): Promise<void> {
+        const tenant = await this.prisma.tenant.findUnique({
+            where: { id: tenantId },
+            select: { entitlement: { select: { plan: true } } },
+        });
+        if (tenant?.entitlement?.plan === 'kontal') throw managedInKontal();
     }
 
     private async saveMembership(
