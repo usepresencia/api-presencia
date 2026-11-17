@@ -31,6 +31,7 @@ import {
     IsString,
     Matches,
     MaxLength,
+    ValidateIf,
     ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -57,7 +58,9 @@ import {
     PlatformMembersService,
     type AssignableRole,
     type PlatformMemberDto,
+    type MemberRole,
 } from './application/platform-members.service';
+import { KONTAL_ROLES } from './application/kontal-provisioning.client';
 import { CodedHttpException, ErrorCode } from '@/shared/domain/errors/error-codes';
 import {
     FirestoreService,
@@ -118,6 +121,12 @@ class ProvisionTenantDto {
 
     @IsIn(Object.values(PlanCode))
     plan!: PlanCode;
+
+    // CNPJ da empresa, obrigatório só no plano Kontal (que cria a empresa no Kontal).
+    @ValidateIf((dto: ProvisionTenantDto) => dto.plan === 'kontal')
+    @IsString()
+    @Matches(/^(\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/, { message: 'cnpj inválido' })
+    cnpj?: string;
 }
 
 class UpdateOwnerDto {
@@ -201,8 +210,8 @@ class AddMemberDto {
     @IsEmail()
     email!: string;
 
-    @IsIn(ASSIGNABLE_ROLES)
-    role!: AssignableRole;
+    @IsIn([...ASSIGNABLE_ROLES, ...KONTAL_ROLES])
+    role!: MemberRole;
 }
 
 class ChangeMemberRoleDto {

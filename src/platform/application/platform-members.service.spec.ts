@@ -35,7 +35,13 @@ const row = (role: string, extra: Record<string, unknown> = {}) => ({
 });
 
 function build(
-    options: { existing?: unknown; adminCount?: number; accountCreated?: boolean } = {},
+    options: {
+        existing?: unknown;
+        adminCount?: number;
+        accountCreated?: boolean;
+        tenantRow?: unknown;
+        kontalFails?: boolean;
+    } = {},
 ) {
     vi.mocked(ensureFirebaseAccount).mockResolvedValue({
         uid: 'fb-1',
@@ -46,7 +52,7 @@ function build(
     vi.mocked(sendActivationEmail).mockResolvedValue(true);
 
     const db = {
-        tenant: { findUnique: vi.fn().mockResolvedValue(tenant) },
+        tenant: { findUnique: vi.fn().mockResolvedValue(options.tenantRow ?? tenant) },
         user: { upsert: vi.fn().mockResolvedValue(user) },
         membership: {
             findUnique: vi.fn().mockResolvedValue(options.existing ?? null),
@@ -78,12 +84,15 @@ function build(
         deleteUserDoc: vi.fn().mockResolvedValue(undefined),
     };
     const config = { get: vi.fn().mockReturnValue('web-key') };
+    const kontal = { grantAccess: vi.fn().mockResolvedValue(undefined) };
+    if (options.kontalFails) kontal.grantAccess.mockRejectedValue(new Error('Kontal fora do ar'));
     const service = new PlatformMembersService(
         prisma as never,
         firestore as never,
         config as never,
+        kontal as never,
     );
-    return { service, db, firestore };
+    return { service, db, firestore, kontal };
 }
 
 beforeEach(() => vi.clearAllMocks());
@@ -347,5 +356,87 @@ describe('PlatformMembersService.changeRole e remove', () => {
         const err = await service.remove('t1', 'u-1').catch((e: unknown) => e);
 
         expect((err as CodedHttpException).code).toBe('MEMBER_NOT_FOUND');
+    });
+});
+
+describe('PlatformMembersService com tenant do plano Kontal', () => {
+    const kontalTenant = {
+        ...tenant,
+        entitlement: { plan: 'kontal' },
+        kontalCompanyId: 'kc-1',
+    };
+    const input = { name: 'Bia', email: ' Bia@X.com ', role: 'OPERATIONAL' as const };
+
+    it('dá o acesso no Kontal com o papel escolhido e cria o vínculo no Presencia', async () => {
+        const { service, db, kontal } = build({ tenantRow: kontalTenant });
+
+        await service.add('t1', input);
+
+        expect(kontal.grantAccess).toHaveBeenCalledWith({
+            eventId: 'member:t1:bia@x.com:OPERATIONAL',
+            email: 'bia@x.com',
+            name: 'Bia',
+            companyId: 'kc-1',
+            role: 'OPERATIONAL',
+        });
+        // O vínculo no Presencia só serve para o login levar ao Kontal: papel de menor privilégio.
+        expect(db.membership.create).toHaveBeenCalledWith({
+            data: expect.objectContaining({ tenantId: 't1', role: 'RECEPTION' }),
+            include: expect.anything(),
+        });
+    });
+
+    it('o dono do Kontal vira administrador do vínculo no Presencia', async () => {
+        const { service, db } = build({ tenantRow: kontalTenant });
+
+        await service.add('t1', { ...input, role: 'OWNER' });
+
+        expect(db.membership.create).toHaveBeenCalledWith({
+            data: expect.objectContaining({ role: 'ADMIN' }),
+            include: expect.anything(),
+        });
+    });
+
+    it('papel do Presencia num tenant Kontal é recusado, e o inverso também', async () => {
+        const kontalTenantBuild = build({ tenantRow: kontalTenant });
+        await expect(
+            kontalTenantBuild.service.add('t1', { ...input, role: 'PROFESSIONAL' }),
+        ).rejects.toMatchObject({ status: 400 });
+        expect(kontalTenantBuild.kontal.grantAccess).not.toHaveBeenCalled();
+
+        const plain = build({ tenantRow: { ...tenant, entitlement: { plan: 'pro' } } });
+        await expect(plain.service.add('t1', { ...input, role: 'OWNER' })).rejects.toMatchObject({
+            status: 400,
+        });
+        expect(plain.kontal.grantAccess).not.toHaveBeenCalled();
+    });
+
+    it('empresa do Kontal desconhecida é recusada sem criar conta', async () => {
+        const { service, kontal } = build({
+            tenantRow: { ...kontalTenant, kontalCompanyId: null },
+        });
+
+        await expect(service.add('t1', input)).rejects.toMatchObject({ status: 409 });
+        expect(kontal.grantAccess).not.toHaveBeenCalled();
+        expect(ensureFirebaseAccount).not.toHaveBeenCalled();
+    });
+
+    it('se o Kontal falha, desfaz a conta criada e não cria o vínculo', async () => {
+        const { service, db } = build({ tenantRow: kontalTenant, kontalFails: true });
+
+        await expect(service.add('t1', input)).rejects.toThrow();
+
+        expect(db.membership.create).not.toHaveBeenCalled();
+        expect(discardCreatedAccount).toHaveBeenCalled();
+    });
+
+    it('trocar o papel ou remover num tenant Kontal é feito no Kontal', async () => {
+        const { service, db } = build({ tenantRow: kontalTenant });
+
+        await expect(service.changeRole('t1', 'u-1', 'ADMIN')).rejects.toMatchObject({
+            status: 400,
+        });
+        await expect(service.remove('t1', 'u-1')).rejects.toMatchObject({ status: 400 });
+        expect(db.membership.update).not.toHaveBeenCalled();
     });
 });

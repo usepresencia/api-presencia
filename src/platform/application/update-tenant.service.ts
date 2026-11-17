@@ -40,7 +40,8 @@ export interface UpdateTenantResult {
     owner: { firebaseUid: string; name: string; email: string; phone: string | null };
 }
 
-const OUVIDORIA: PlanCode = 'ouvidoria';
+/** Planos que têm configuração própria no produto e não se trocam por esta tela. */
+const PRODUCT_PLANS: readonly (PlanCode | null)[] = ['ouvidoria', 'kontal'];
 
 @Injectable()
 export class UpdateTenantService {
@@ -68,12 +69,13 @@ export class UpdateTenantService {
         const name = input.businessName?.trim();
         const nameChanged = name !== undefined && name !== tenant.name;
         const planChanged = input.plan !== undefined && input.plan !== currentPlan;
-        if (planChanged && (currentPlan === OUVIDORIA || input.plan === OUVIDORIA)) {
-            // A ouvidoria tem configuração própria (gestor em `funcionarios`); não se troca por aqui.
+        const lockedPlan = PRODUCT_PLANS.find(plan => plan === currentPlan || plan === input.plan);
+        if (planChanged && lockedPlan) {
+            // Ouvidoria (gestor em `funcionarios`) e Kontal (empresa própria) não se trocam por aqui.
             throw new CodedHttpException(
                 HttpStatus.BAD_REQUEST,
                 ErrorCode.VALIDATION_ERROR,
-                'O plano Ouvidoria não pode ser trocado por esta tela',
+                `O plano ${lockedPlan === 'kontal' ? 'Kontal' : 'Ouvidoria'} não pode ser trocado por esta tela`,
             );
         }
 

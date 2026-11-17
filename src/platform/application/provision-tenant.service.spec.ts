@@ -23,7 +23,9 @@ const input: ProvisionTenantInput = {
     plan: 'pro',
 };
 
-function build(options: { accountCreated?: boolean; txFails?: boolean } = {}) {
+function build(
+    options: { accountCreated?: boolean; txFails?: boolean; kontalFails?: boolean } = {},
+) {
     vi.mocked(ensureFirebaseAccount).mockResolvedValue({
         uid: 'fb-1',
         created: options.accountCreated ?? true,
@@ -58,14 +60,18 @@ function build(options: { accountCreated?: boolean; txFails?: boolean } = {}) {
     const memberships = { syncSupportForTenant: vi.fn().mockResolvedValue(undefined) };
     const events = { emit: vi.fn() };
     const config = { get: vi.fn().mockReturnValue('web-key') };
+    const kontal = { provisionCompany: vi.fn().mockResolvedValue({ companyId: 'kc-1' }) };
+    if (options.kontalFails)
+        kontal.provisionCompany.mockRejectedValue(new Error('Kontal fora do ar'));
     const service = new ProvisionTenantService(
         prisma as never,
         firestore as never,
         memberships as never,
         events as never,
         config as never,
+        kontal as never,
     );
-    return { service, tx, firestore, memberships, events, prisma };
+    return { service, tx, firestore, memberships, events, prisma, kontal };
 }
 
 describe('ProvisionTenantService.provision', () => {
@@ -203,5 +209,71 @@ describe('ProvisionTenantService.provision', () => {
         expect((err as CodedHttpException).code).toBe('PENDING_PURCHASE');
         expect((err as CodedHttpException).getStatus()).toBe(409);
         expect(firestore.createWorkspace).not.toHaveBeenCalled();
+    });
+});
+
+describe('ProvisionTenantService.provision com o plano Kontal', () => {
+    const kontalInput: ProvisionTenantInput = {
+        ...input,
+        businessName: 'Kontal Empresa',
+        plan: 'kontal',
+        cnpj: '58.605.846/0001-35',
+    };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('cria a empresa no Kontal com o dono e depois o tenant com o plano kontal', async () => {
+        const { service, kontal, tx } = build();
+
+        await service.provision(kontalInput);
+
+        expect(kontal.provisionCompany).toHaveBeenCalledWith({
+            eventId: 'tenant:ws-1',
+            name: 'Kontal Empresa',
+            cnpj: '58.605.846/0001-35',
+            ownerEmail: 'ana@studio.com',
+            ownerName: 'Ana Souza',
+            phone: '+5511999999999',
+        });
+        expect(tx.entitlement.create).toHaveBeenCalledWith({
+            data: { tenantId: 'ws-1', isActive: true, plan: 'kontal', features: '{}' },
+        });
+        // O id da empresa no Kontal fica no tenant, para dar acesso a novos usuários depois.
+        expect(tx.tenant.create).toHaveBeenCalledWith({
+            data: expect.objectContaining({ id: 'ws-1', kontalCompanyId: 'kc-1' }),
+        });
+    });
+
+    it('sem CNPJ recusa o cadastro sem criar conta, workspace nem empresa', async () => {
+        const { service, kontal, firestore } = build();
+
+        await expect(service.provision({ ...kontalInput, cnpj: undefined })).rejects.toMatchObject({
+            status: 400,
+        });
+        expect(kontal.provisionCompany).not.toHaveBeenCalled();
+        expect(firestore.createWorkspace).not.toHaveBeenCalled();
+        expect(ensureFirebaseAccount).not.toHaveBeenCalled();
+    });
+
+    it('se o Kontal falha, desfaz o workspace e a conta e não cria o tenant', async () => {
+        const { service, tx, firestore } = build({ kontalFails: true });
+
+        await expect(service.provision(kontalInput)).rejects.toThrow();
+
+        expect(tx.tenant.create).not.toHaveBeenCalled();
+        expect(firestore.deleteWorkspace).toHaveBeenCalledWith('ws-1');
+        expect(discardCreatedAccount).toHaveBeenCalled();
+    });
+
+    it('outros planos nunca chamam o Kontal', async () => {
+        const { service, kontal } = build();
+
+        await service.provision({ ...input, cnpj: '58.605.846/0001-35' });
+
+        expect(kontal.provisionCompany).not.toHaveBeenCalled();
     });
 });

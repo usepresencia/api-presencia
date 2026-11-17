@@ -27,7 +27,7 @@ export interface FirestoreUser {
 export interface FirestoreWorkspace {
     ownerId: string;
     status: string;
-    planId: 'essential' | 'pro' | 'studio' | 'ouvidoria';
+    planId: 'essential' | 'pro' | 'studio' | 'ouvidoria' | 'kontal';
     createdAt: string;
     sourcePaymentId?: string;
     onboarding?: {

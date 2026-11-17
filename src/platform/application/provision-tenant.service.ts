@@ -5,10 +5,11 @@
  * mas no momento do cadastro.
  * @module platform/application
  */
-import { Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { PlanCode } from '@prisma/client';
+import { CodedHttpException, ErrorCode } from '@/shared/domain/errors/error-codes';
 import { generateTenantSlug } from '@/shared/application/tenants/tenant-slug';
 import { MembershipsService } from '@/shared/application/tenants/memberships.service';
 import { TenantProvisionedEvent } from '@/shared/domain/events/tenant-provisioned.event';
@@ -21,6 +22,7 @@ import {
     markAccountActivated,
     sendActivationEmail,
 } from './firebase-accounts';
+import { KontalProvisioningClient } from './kontal-provisioning.client';
 import { assertNoPendingPurchase } from './pending-purchase';
 
 export interface ProvisionTenantInput {
@@ -29,6 +31,8 @@ export interface ProvisionTenantInput {
     email: string;
     phone?: string;
     plan: PlanCode;
+    /** CNPJ da empresa; obrigatório no plano Kontal. */
+    cnpj?: string;
 }
 
 export interface ProvisionTenantResult {
@@ -49,10 +53,18 @@ export class ProvisionTenantService {
         private readonly memberships: MembershipsService,
         private readonly events: EventEmitter2,
         private readonly config: ConfigService,
+        private readonly kontal: KontalProvisioningClient,
     ) {}
 
     async provision(input: ProvisionTenantInput): Promise<ProvisionTenantResult> {
         const email = input.email.trim().toLowerCase();
+        if (input.plan === 'kontal' && !input.cnpj?.trim()) {
+            throw new CodedHttpException(
+                HttpStatus.BAD_REQUEST,
+                ErrorCode.VALIDATION_ERROR,
+                'Informe o CNPJ para o plano Kontal',
+            );
+        }
         const account = await ensureFirebaseAccount({
             email,
             name: input.ownerName,
@@ -77,8 +89,18 @@ export class ProvisionTenantService {
                 workspaceId,
                 phone: input.phone,
             });
+            const kontalCompanyId =
+                input.plan === 'kontal'
+                    ? await this.provisionKontalCompany(workspaceId, email, input)
+                    : null;
             if (account.created) await markAccountActivated(account.uid);
-            tenant = await this.createTenantRecords(account.uid, workspaceId, email, input);
+            tenant = await this.createTenantRecords(
+                account.uid,
+                workspaceId,
+                email,
+                input,
+                kontalCompanyId,
+            );
         } catch (err) {
             await this.rollback(account, workspaceId, userDocCreated);
             throw err;
@@ -106,11 +128,38 @@ export class ProvisionTenantService {
         };
     }
 
+    /** Cria a empresa no Kontal antes do tenant; se o Kontal falha, o cadastro todo é desfeito. */
+    private async provisionKontalCompany(
+        workspaceId: string,
+        email: string,
+        input: ProvisionTenantInput,
+    ): Promise<string> {
+        try {
+            const { companyId } = await this.kontal.provisionCompany({
+                eventId: `tenant:${workspaceId}`,
+                name: input.businessName,
+                cnpj: input.cnpj!.trim(),
+                ownerEmail: email,
+                ownerName: input.ownerName,
+                ...(input.phone ? { phone: input.phone } : {}),
+            });
+            return companyId;
+        } catch (error) {
+            this.logger.error(`Falha ao criar a empresa no Kontal: ${String(error)}`);
+            throw new CodedHttpException(
+                HttpStatus.BAD_GATEWAY,
+                ErrorCode.INTERNAL_ERROR,
+                'Não foi possível criar a empresa no Kontal. Confira o CNPJ e tente de novo.',
+            );
+        }
+    }
+
     private createTenantRecords(
         uid: string,
         workspaceId: string,
         email: string,
         input: ProvisionTenantInput,
+        kontalCompanyId: string | null,
     ): Promise<{ id: string; slug: string }> {
         return this.prisma.$transaction(async tx => {
             const owner = await tx.user.upsert({
@@ -131,6 +180,7 @@ export class ProvisionTenantService {
                     slug,
                     firestoreWorkspaceId: workspaceId,
                     ownerUserId: owner.id,
+                    ...(kontalCompanyId ? { kontalCompanyId } : {}),
                 },
             });
             await tx.membership.create({
