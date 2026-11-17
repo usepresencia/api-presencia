@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.65](https://github.com/usepresencia/api-presencia/compare/v0.0.64...v0.0.65) (2026-11-17)
+
+### Features
+
+- **platform:** adiciona o plano Kontal e cria a empresa no cadastro do cliente ([2b74a38](https://github.com/usepresencia/api-presencia/commit/2b74a3800709d3e218664229fe414c9f0e0ecb08))
+- **platform:** usa os papéis do Kontal ao adicionar usuários em clientes do plano Kontal ([ddf1a94](https://github.com/usepresencia/api-presencia/commit/ddf1a9481384b0d2372758f74212e9235dac483a))
+
 ### [0.0.64](https://github.com/usepresencia/api-presencia/compare/v0.0.63...v0.0.64) (2026-10-13)
 
 ### Features
