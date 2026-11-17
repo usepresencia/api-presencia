@@ -410,13 +410,23 @@ export class AuthService {
         let isActivationCompleted = user.activationCompleted;
         const fsUser = await this.firestore.getFirestoreUser(user.firebaseUid);
 
+        // Convidado só do Kontal: sem ativação nem empresa no Presencia, o login o leva ao Kontal.
+        if (
+            user.hasKontalAccess &&
+            fsUser?.activationStatus !== 'completed' &&
+            (await this.getUserMemberships(user.userId)).length === 0
+        )
+            return { user: this.customerUser(user), tenants: [], isFirstLogin: false };
+
         // Auto-heal: Se o token estiver pendente, mas no Firestore já está Ativo,
         // sincroniza o Firebase Auth para incluir a claim e permite o login.
         if (!isActivationCompleted && fsUser?.activationStatus === 'completed') {
             this.logger.log(
                 `[AuthService] Token stale para ${user.firebaseUid}. Atualizando custom claims.`,
             );
+            const { customClaims } = await firebaseAuth().getUser(user.firebaseUid);
             await firebaseAuth().setCustomUserClaims(user.firebaseUid, {
+                ...customClaims,
                 activationCompleted: true,
             });
             isActivationCompleted = true;
@@ -466,18 +476,7 @@ export class AuthService {
         });
 
         return {
-            user: {
-                id: user.userId,
-                firebaseUid: user.firebaseUid,
-                email: user.email,
-                name: user.name,
-                avatarUrl: user.avatarUrl,
-                phone: user.phone,
-                isFounder: user.isFounder,
-                isPlatformUser: false as const,
-                platformRole: null,
-                hasKontalAccess: user.hasKontalAccess ?? false,
-            },
+            user: this.customerUser(user),
             tenants: memberships.map(m => ({
                 tenantId: m.tenantId,
                 tenantName: m.tenant.name,
@@ -489,6 +488,22 @@ export class AuthService {
                 plan: m.tenant.entitlement?.plan ?? null,
             })),
             isFirstLogin,
+        };
+    }
+
+    /** Dados do usuário de cliente (não plataforma) devolvidos na sessão. */
+    private customerUser(user: SessionUser & { isPlatformUser: false }) {
+        return {
+            id: user.userId,
+            firebaseUid: user.firebaseUid,
+            email: user.email,
+            name: user.name,
+            avatarUrl: user.avatarUrl,
+            phone: user.phone,
+            isFounder: user.isFounder,
+            isPlatformUser: false as const,
+            platformRole: null,
+            hasKontalAccess: user.hasKontalAccess ?? false,
         };
     }
 

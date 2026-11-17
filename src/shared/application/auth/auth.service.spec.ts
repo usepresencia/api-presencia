@@ -408,4 +408,116 @@ describe('AuthService.createSession (usuário regular)', () => {
         } as never);
         expect(result.user).toMatchObject({ hasKontalAccess: true });
     });
+
+    it('convidado só do Kontal, sem ativação do Presencia, recebe a sessão sem empresas', async () => {
+        const getUserMemberships = vi.fn().mockResolvedValue([]);
+        const service = new AuthService(
+            {
+                membership: { findMany: vi.fn().mockResolvedValue([]) },
+                tenant: { findUnique: vi.fn().mockResolvedValue(null) },
+            } as never,
+            { linkByUserIdentity: vi.fn().mockResolvedValue(undefined) } as never,
+            { getFirestoreUser: vi.fn().mockResolvedValue(null) } as never,
+            {} as never,
+            { emit: vi.fn() } as never,
+        );
+        const setupFirstLogin = vi.spyOn(service as never, 'setupFirstLogin' as never);
+        vi.spyOn(service, 'getUserMemberships').mockImplementation(getUserMemberships);
+        const result = await service.createSession({
+            isPlatformUser: false,
+            userId: 'user-2',
+            firebaseUid: 'fb-2',
+            email: 'convidado@example.com',
+            name: 'Convidado',
+            avatarUrl: null,
+            phone: null,
+            isFounder: false,
+            activationCompleted: false,
+            hasKontalAccess: true,
+            memberships: [],
+        } as never);
+        expect(result).toMatchObject({
+            user: { hasKontalAccess: true },
+            tenants: [],
+            isFirstLogin: false,
+        });
+        expect(setupFirstLogin).not.toHaveBeenCalled();
+    });
+
+    it('o auto-heal da ativação mantém as outras claims da conta', async () => {
+        const getUser = vi.fn().mockResolvedValue({
+            customClaims: { kontalMemberships: [{ companyId: 'c1', role: 'OWNER' }] },
+        });
+        const setCustomUserClaims = vi.fn().mockResolvedValue(undefined);
+        vi.mocked(firebaseAuth).mockReturnValue({ getUser, setCustomUserClaims } as never);
+        const service = new AuthService(
+            {
+                membership: { findMany: vi.fn().mockResolvedValue([]) },
+                tenant: { findUnique: vi.fn().mockResolvedValue(null) },
+            } as never,
+            { linkByUserIdentity: vi.fn().mockResolvedValue(undefined) } as never,
+            {
+                getFirestoreUser: vi.fn().mockResolvedValue({ activationStatus: 'completed' }),
+            } as never,
+            {} as never,
+            { emit: vi.fn() } as never,
+        );
+        vi.spyOn(service, 'getUserMemberships').mockResolvedValue([{ tenantId: 't1' }] as never);
+        vi.spyOn(service as never, 'syncEntitlement' as never).mockResolvedValue(
+            undefined as never,
+        );
+        await service
+            .createSession({
+                isPlatformUser: false,
+                userId: 'user-3',
+                firebaseUid: 'fb-3',
+                email: 'dono@example.com',
+                name: 'Dono',
+                avatarUrl: null,
+                phone: null,
+                isFounder: false,
+                activationCompleted: false,
+                memberships: [],
+            } as never)
+            .catch(() => undefined);
+        expect(setCustomUserClaims).toHaveBeenCalledWith('fb-3', {
+            kontalMemberships: [{ companyId: 'c1', role: 'OWNER' }],
+            activationCompleted: true,
+        });
+    });
+
+    it('quem comprou o Presencia e também foi convidado no Kontal ainda ganha o tenant no primeiro login', async () => {
+        const service = new AuthService(
+            {
+                membership: { findMany: vi.fn().mockResolvedValue([]) },
+                tenant: { findUnique: vi.fn().mockResolvedValue(null) },
+            } as never,
+            { linkByUserIdentity: vi.fn().mockResolvedValue(undefined) } as never,
+            {
+                getFirestoreUser: vi.fn().mockResolvedValue({ activationStatus: 'completed' }),
+            } as never,
+            {} as never,
+            { emit: vi.fn() } as never,
+        );
+        vi.spyOn(service, 'getUserMemberships').mockResolvedValue([]);
+        const setupFirstLogin = vi
+            .spyOn(service as never, 'setupFirstLogin' as never)
+            .mockResolvedValue(undefined as never);
+        await service
+            .createSession({
+                isPlatformUser: false,
+                userId: 'user-4',
+                firebaseUid: 'fb-4',
+                email: 'comprador@example.com',
+                name: 'Comprador',
+                avatarUrl: null,
+                phone: null,
+                isFounder: false,
+                activationCompleted: true,
+                hasKontalAccess: true,
+                memberships: [],
+            } as never)
+            .catch(() => undefined);
+        expect(setupFirstLogin).toHaveBeenCalled();
+    });
 });
