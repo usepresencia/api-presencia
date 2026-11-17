@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.67](https://github.com/usepresencia/api-presencia/compare/v0.0.66...v0.0.67) (2026-11-17)
+
+### Bug Fixes
+
+- **platform:** deixa o Nest montar o cliente de provisionamento do Kontal ([89ad3e8](https://github.com/usepresencia/api-presencia/commit/89ad3e854927444e6e28b0f4125f1243d4becef7))
+
 ### [0.0.66](https://github.com/usepresencia/api-presencia/compare/v0.0.65...v0.0.66) (2026-11-17)
 
 ### Features
