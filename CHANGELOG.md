@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.66](https://github.com/usepresencia/api-presencia/compare/v0.0.65...v0.0.66) (2026-11-17)
+
+### Features
+
+- **auth:** informa na sessão se o usuário tem acesso ao Kontal ([c5f27e3](https://github.com/usepresencia/api-presencia/commit/c5f27e3e694c8aca8d2dfc88a67a1eba7f2b78b6))
+
+### Bug Fixes
+
+- **auth:** dá sessão sem empresas ao convidado só do Kontal e preserva as claims na ativação ([082b69e](https://github.com/usepresencia/api-presencia/commit/082b69e5ff6b0c0b5e78443cf4420b906957563d))
+
 ### [0.0.65](https://github.com/usepresencia/api-presencia/compare/v0.0.64...v0.0.65) (2026-11-17)
 
 ### Features
