@@ -7,6 +7,7 @@ import { platformRoleSchema } from '@/shared/application/auth/auth.schemas';
 import { firebaseAuth } from './firebase.config';
 import { PrismaService } from '../persistence/prisma.service';
 import { ignoreUniqueConstraint } from '@/shared/utils/prisma.utils';
+import { hasKontalAccess } from './kontal-access';
 
 const userInclude = {
     memberships: {
@@ -92,6 +93,7 @@ export class FirebaseAuthStrategy extends PassportStrategy(Strategy, 'firebase')
                 isFounder: user.isFounder,
                 memberships: user.memberships.map(toMembershipShape),
                 activationCompleted: decodedToken['activationCompleted'] === true,
+                hasKontalAccess: hasKontalAccess(decodedToken),
             };
 
             // Resolve platform role: Postgres é a fonte de verdade após o primeiro login.

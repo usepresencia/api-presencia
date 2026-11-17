@@ -30,6 +30,8 @@ export type SessionUser =
           phone: string | null;
           isFounder: boolean;
           activationCompleted: boolean;
+          /** Tem acesso a alguma empresa do Kontal (claim `kontalMemberships`). */
+          hasKontalAccess?: boolean;
           memberships: SessionUserMembership[];
           platformRole?: undefined;
       }
@@ -43,6 +45,8 @@ export type SessionUser =
           phone: string | null;
           isFounder: boolean;
           activationCompleted: boolean;
+          /** Tem acesso a alguma empresa do Kontal (claim `kontalMemberships`). */
+          hasKontalAccess?: boolean;
           memberships: SessionUserMembership[];
           platformRole: PlatformRole;
       };

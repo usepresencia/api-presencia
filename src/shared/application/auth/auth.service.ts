@@ -388,6 +388,7 @@ export class AuthService {
                     isFounder: user.isFounder,
                     isPlatformUser: true as const,
                     platformRole: user.platformRole,
+                    hasKontalAccess: user.hasKontalAccess ?? false,
                 },
                 tenants: allTenants.map(t => {
                     const m = membershipMap.get(t.id);
@@ -475,6 +476,7 @@ export class AuthService {
                 isFounder: user.isFounder,
                 isPlatformUser: false as const,
                 platformRole: null,
+                hasKontalAccess: user.hasKontalAccess ?? false,
             },
             tenants: memberships.map(m => ({
                 tenantId: m.tenantId,

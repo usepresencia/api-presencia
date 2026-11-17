@@ -379,4 +379,33 @@ describe('AuthService.createSession (usuário regular)', () => {
             expect.objectContaining({ tenantId: 'tenant-2', plan: null }),
         ]);
     });
+
+    it('a sessão diz se o usuário tem acesso ao Kontal', async () => {
+        const service = new AuthService(
+            {
+                membership: { findMany: vi.fn().mockResolvedValue([]) },
+                tenant: { findUnique: vi.fn().mockResolvedValue(null) },
+            } as never,
+            { linkByUserIdentity: vi.fn().mockResolvedValue(undefined) } as never,
+            {
+                getFirestoreUser: vi.fn().mockResolvedValue({ activationStatus: 'completed' }),
+            } as never,
+            {} as never,
+            { emit: vi.fn() } as never,
+        );
+        const result = await service.createSession({
+            isPlatformUser: false,
+            userId: 'user-1',
+            firebaseUid: 'fb-1',
+            email: 'convidado@example.com',
+            name: 'Convidado',
+            avatarUrl: null,
+            phone: null,
+            isFounder: false,
+            activationCompleted: true,
+            hasKontalAccess: true,
+            memberships: [],
+        } as never);
+        expect(result.user).toMatchObject({ hasKontalAccess: true });
+    });
 });
