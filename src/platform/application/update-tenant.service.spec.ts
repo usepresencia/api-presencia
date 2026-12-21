@@ -167,6 +167,8 @@ describe('UpdateTenantService.update', () => {
         ['para Ouvidoria', 'pro', 'ouvidoria'],
         ['de Kontal para outro', 'kontal', 'pro'],
         ['para Kontal', 'pro', 'kontal'],
+        ['de Enterprise para outro', 'enterprise', 'pro'],
+        ['para Enterprise', 'pro', 'enterprise'],
     ])('troca de plano %s é recusada (exige configuração própria)', async (_l, from, to) => {
         const { service, prisma } = build({ tenant: tenant({ entitlement: { plan: from } }) });
 
@@ -174,6 +176,20 @@ describe('UpdateTenantService.update', () => {
 
         expect((err as CodedHttpException).code).toBe('VALIDATION_ERROR');
         expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['ouvidoria', 'Ouvidoria'],
+        ['kontal', 'Kontal'],
+        ['enterprise', 'Enterprise'],
+    ])('a mensagem da recusa nomeia o plano %s', async (plan, label) => {
+        const { service } = build({ tenant: tenant({ entitlement: { plan } }) });
+
+        const err = await service.update('t1', { plan: 'pro' }).catch((e: unknown) => e);
+
+        expect((err as CodedHttpException).message).toBe(
+            `O plano ${label} não pode ser trocado por esta tela`,
+        );
     });
 
     it('e-mail já usado em outro usuário do Postgres: 409 e desfaz a conta e o Firestore', async () => {
