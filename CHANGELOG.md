@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.0.68](https://github.com/usepresencia/api-presencia/compare/v0.0.67...v0.0.68) (2026-12-21)
+
+### Features
+
+- **platform:** adiciona o plano Enterprise ([24d5080](https://github.com/usepresencia/api-presencia/commit/24d5080562f66c2be5d4492a3953114ecf3792b2))
+
 ### [0.0.67](https://github.com/usepresencia/api-presencia/compare/v0.0.66...v0.0.67) (2026-11-17)
 
 ### Bug Fixes
