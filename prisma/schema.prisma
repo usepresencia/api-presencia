@@ -360,6 +360,7 @@ enum PlanCode {
   studio
   ouvidoria
   kontal
+  enterprise
 }
 
 enum ContactSource {

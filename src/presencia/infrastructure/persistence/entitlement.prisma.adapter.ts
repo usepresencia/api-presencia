@@ -10,6 +10,8 @@ const PLAN_TO_LEVEL: Record<PlanCode, PresenciaLevel> = {
     ouvidoria: 1,
     // O Kontal não usa a assistente do Presencia; o nível 1 é o mínimo.
     kontal: 1,
+    // O Enterprise só usa os formulários do admin; o nível 1 é o mínimo.
+    enterprise: 1,
 };
 
 @Injectable()

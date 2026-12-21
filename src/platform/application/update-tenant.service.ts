@@ -41,7 +41,13 @@ export interface UpdateTenantResult {
 }
 
 /** Planos que têm configuração própria no produto e não se trocam por esta tela. */
-const PRODUCT_PLANS: readonly (PlanCode | null)[] = ['ouvidoria', 'kontal'];
+const PRODUCT_PLANS: readonly (PlanCode | null)[] = ['ouvidoria', 'kontal', 'enterprise'];
+
+const PRODUCT_PLAN_LABELS: Partial<Record<PlanCode, string>> = {
+    ouvidoria: 'Ouvidoria',
+    kontal: 'Kontal',
+    enterprise: 'Enterprise',
+};
 
 @Injectable()
 export class UpdateTenantService {
@@ -71,11 +77,12 @@ export class UpdateTenantService {
         const planChanged = input.plan !== undefined && input.plan !== currentPlan;
         const lockedPlan = PRODUCT_PLANS.find(plan => plan === currentPlan || plan === input.plan);
         if (planChanged && lockedPlan) {
-            // Ouvidoria (gestor em `funcionarios`) e Kontal (empresa própria) não se trocam por aqui.
+            // Ouvidoria (gestor em `funcionarios`), Kontal (empresa própria) e Enterprise (acesso direto
+            // ao admin de formulários) não se trocam por aqui.
             throw new CodedHttpException(
                 HttpStatus.BAD_REQUEST,
                 ErrorCode.VALIDATION_ERROR,
-                `O plano ${lockedPlan === 'kontal' ? 'Kontal' : 'Ouvidoria'} não pode ser trocado por esta tela`,
+                `O plano ${PRODUCT_PLAN_LABELS[lockedPlan]} não pode ser trocado por esta tela`,
             );
         }
 
